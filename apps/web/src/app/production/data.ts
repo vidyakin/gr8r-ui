@@ -58,6 +58,10 @@ export interface Item {
   params: SpecParamDef[];
   /** Недействительная спецификация: в новых документах не предлагается */
   isInvalid: boolean;
+  /** Дата начала действия версии спецификации */
+  validFrom: string | null;
+  /** Дата окончания действия версии спецификации */
+  validTo: string | null;
   createdAt: string;
   updatedAt: string;
   lines: BomLine[];
@@ -149,6 +153,20 @@ export interface NeedRow {
   deficit: string;
   /** Сколько нужно выпустить (полуфабрикат) */
   produce: string;
+  /** Аналоги, способные закрыть дефицит по свободному остатку */
+  substitutes?: {
+    covered: string;
+    remainingDeficit: string;
+    allocations: {
+      substituteProductId: string;
+      substituteName: string;
+      substituteUnitCode: string;
+      ratio: string;
+      priority: number;
+      originalCoveredQty: string;
+      substituteQty: string;
+    }[];
+  };
 }
 
 /** Развёртка спецификации на количество: потребность в материалах, работах и полуфабрикатах */

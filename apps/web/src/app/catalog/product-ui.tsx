@@ -18,6 +18,7 @@ import { attributeAsField, flattenTree, useAttributes, useCatalogApi, useSupplie
 import { StockLevelsTab } from './stock-levels';
 import { ProductUnitsSection } from './product-units';
 import { ProductKitSection } from './product-kits';
+import { ProductSubstitutesSection } from './ProductSubstitutesSection';
 import { useDefaultOrganization } from '../docs/data';
 import { vatLabel } from '../docs/vat';
 import { ProductPartnerArticles } from '../docs/partner-codes';
@@ -458,6 +459,7 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
         </DrawerSection>
         {p.kind === 'goods' && p.isKit && <ProductKitSection product={p} />}
         {p.kind === 'goods' && <ProductUnitsSection product={p} />}
+        {p.kind === 'goods' && <ProductSubstitutesSection productId={p.id} canWrite={canWrite} />}
         <StockLevelsTab productId={p.id} />
         <ProductPartnerArticles productId={p.id} baseUnit={p.unitCode} />
         {!p.parentProductId && (

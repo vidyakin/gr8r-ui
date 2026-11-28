@@ -730,3 +730,123 @@ export function computeProductionCost(lines: ProductionCostLine[], overheadPct: 
   const overhead = pctOf(materials + works, dec(overheadPct));
   return { materials: fmt(materials), works: fmt(works), overhead: fmt(overhead), total: fmt(materials + works + overhead) };
 }
+
+/* ---------------- версии спецификаций и аналоги ---------------- */
+
+export interface BomVersionCandidate {
+  id: string;
+  validFrom?: string | null;
+  validTo?: string | null;
+  isInvalid?: boolean;
+  archivedAt?: unknown | null;
+  createdAt?: string | Date | number | null;
+}
+
+/** Выбор действующей версии спецификации на дату (YYYY-MM-DD):
+    - недействительные (isInvalid) и архивные (archivedAt) пропускаются;
+    - дата должна попадать в [validFrom, validTo] (пустые границы — без ограничения);
+    - при нескольких совпадениях приоритет у версии с более поздним validFrom, затем с заданным validTo. */
+export function selectBomForDate<T extends BomVersionCandidate>(boms: readonly T[], date: string): T | null {
+  const active = boms.filter(b => {
+    if (b.isInvalid || b.archivedAt != null) return false;
+    if (b.validFrom && date < b.validFrom) return false;
+    if (b.validTo && date > b.validTo) return false;
+    return true;
+  });
+  if (!active.length) return null;
+  const ts = (v: string | Date | number | null | undefined): number => {
+    if (v == null) return 0;
+    if (typeof v === 'number') return v;
+    return new Date(v).getTime() || 0;
+  };
+  return [...active].sort((a, b) => {
+    const af = a.validFrom ?? '';
+    const bf = b.validFrom ?? '';
+    if (af !== bf) return bf.localeCompare(af);
+    const aBounded = a.validTo ? 1 : 0;
+    const bBounded = b.validTo ? 1 : 0;
+    if (aBounded !== bBounded) return bBounded - aBounded;
+    if (a.validTo && b.validTo && a.validTo !== b.validTo) return a.validTo.localeCompare(b.validTo);
+    return ts(b.createdAt) - ts(a.createdAt);
+  })[0]!;
+}
+
+export interface SubstituteSpec {
+  substituteProductId: string;
+  /** Сколько единиц аналога заменяет 1 единицу основного материала */
+  ratio: string;
+  /** Приоритет подбора (меньше — выше) */
+  priority: number;
+  note?: string | null;
+}
+
+export interface SubstituteAllocation {
+  substituteProductId: string;
+  ratio: string;
+  priority: number;
+  /** Сколько основного материала закрыто этим аналогом */
+  originalCoveredQty: string;
+  /** Сколько единиц аналога требуется списать */
+  substituteQty: string;
+}
+
+export interface SubstituteResolution {
+  /** Сколько дефицита основного материала удалось закрыть аналогами */
+  covered: string;
+  /** Оставшийся непокрытый дефицит основного материала */
+  remainingDeficit: string;
+  allocations: SubstituteAllocation[];
+}
+
+/** Подбор аналогов для закрытия дефицита материала по приоритетам и свободным остаткам (decimal.ts, без float) */
+export function resolveSubstitutes(
+  deficit: string,
+  substitutes: readonly SubstituteSpec[],
+  freeStockByProduct: ReadonlyMap<string, string> | Record<string, string>,
+): SubstituteResolution {
+  const target = dec(deficit);
+  if (target <= 0n) return { covered: fmt(0n, 3), remainingDeficit: fmt(0n, 3), allocations: [] };
+
+  const getFree = (id: string): Dec => {
+    const raw = freeStockByProduct instanceof Map ? freeStockByProduct.get(id) : (freeStockByProduct as Record<string, string | undefined>)[id];
+    const d = dec(raw ?? '0');
+    return d > 0n ? d : 0n;
+  };
+
+  const sorted = [...substitutes].sort((a, b) => a.priority - b.priority);
+  const allocations: SubstituteAllocation[] = [];
+  let remaining = target;
+
+  for (const s of sorted) {
+    if (remaining <= 0n) break;
+    const ratio = dec(s.ratio);
+    if (ratio <= 0n) continue;
+    const free = getFree(s.substituteProductId);
+    if (free <= 0n) continue;
+
+    // Сколько основного материала может покрыть свободный остаток аналога
+    const canCover = div(free, ratio);
+    if (canCover <= 0n) continue;
+
+    const fullCover = canCover >= remaining;
+    const coverOriginal = fullCover ? remaining : canCover;
+    const usedSub = fullCover ? mul(remaining, ratio) : free;
+    if (coverOriginal <= 0n || usedSub <= 0n) continue;
+
+    allocations.push({
+      substituteProductId: s.substituteProductId,
+      ratio: s.ratio,
+      priority: s.priority,
+      originalCoveredQty: fmt(coverOriginal, 3),
+      substituteQty: fmt(usedSub, 3),
+    });
+    remaining -= coverOriginal;
+  }
+
+  const covered = target - remaining;
+  return {
+    covered: fmt(covered > 0n ? covered : 0n, 3),
+    remainingDeficit: fmt(remaining > 0n ? remaining : 0n, 3),
+    allocations,
+  };
+}

@@ -97,6 +97,10 @@ export const itemCreate = z.object({
   params: specParams.default([]),
   /** Недействительна: устаревшая спецификация — в новых документах не предлагается */
   isInvalid: z.boolean().default(false),
+  /** Дата начала действия версии спецификации (включительно) */
+  validFrom: isoDate.nullish(),
+  /** Дата окончания действия версии спецификации (включительно) */
+  validTo: isoDate.nullish(),
   /** Дней на изготовление (рабочих): дата запуска = дата выпуска минус это число по рабочему календарю */
   leadDays: z.coerce.number().int().min(0).max(365).default(0),
 });
@@ -210,7 +214,21 @@ export const explodeQuery = z.object({
   warehouseId: uuid.optional(),
   /** Значения параметров изделия JSON-объектом (предпросмотр формул в интерфейсе) */
   params: z.string().trim().max(4000).optional(),
+  /** Дата заказа/развёртки для выбора актуальной версии спецификации */
+  date: isoDate.optional(),
 });
+
+/** Аналог / замена материала */
+export const productSubstituteCreate = z.object({
+  id: clientId,
+  substituteProductId: uuid,
+  /** Сколько единиц аналога заменяет 1 единицу основного материала */
+  ratio: positive(1e9).default('1'),
+  /** Приоритет подбора (меньше — выше) */
+  priority: z.coerce.number().int().min(1).max(1000).default(1),
+  note: z.string().trim().max(500).default(''),
+});
+export const productSubstituteUpdate = toPatch(productSubstituteCreate.omit({ id: true, substituteProductId: true }));
 /** Печатные формы спецификации: кратко (свои строки) и развёрнуто (все переделы до исходных материалов) */
 export const BOM_PRINT_FORMS = ['short', 'expanded'] as const;
 export type BomPrintForm = (typeof BOM_PRINT_FORMS)[number];

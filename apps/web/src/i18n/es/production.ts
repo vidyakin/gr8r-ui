@@ -379,6 +379,8 @@ export const production: Widen<typeof C> = {
     bomLeadDays: 'Días de antelación',
     bomNeedFor: 'Necesario para',
     bomInvalid: 'No válido',
+    validFrom: 'Válido desde',
+    validTo: 'Válido hasta',
     bomNoStages: 'Sin etapas',
     bomNoPriceLabel: '{count} material no tiene precio y se contabiliza sin costo',
     bomNoPriceLabelPlural: '{count} materiales no tienen precio y se contabilizan sin costo',

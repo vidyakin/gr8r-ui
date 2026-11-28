@@ -379,6 +379,8 @@ export const production = {
     bomLeadDays: 'Lead days',
     bomNeedFor: 'Need for',
     bomInvalid: 'Invalid',
+    validFrom: 'Valid from',
+    validTo: 'Valid to',
     bomNoStages: 'No stages',
     bomNoPriceLabel: '{count} material has no price and is counted as free',
     bomNoPriceLabelPlural: '{count} materials have no price and are counted as free',
