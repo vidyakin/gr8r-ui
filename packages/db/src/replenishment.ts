@@ -28,6 +28,7 @@ import { supplierForProduct } from './materials';
 import { createProductionOrder, GOOD_QTY, loadProductionGraph } from './production';
 import { calendarContext } from './planning';
 import { planOrderedQty } from './production-plans';
+import { loadObjectDemandFlows } from './replenishment-objects';
 import { lastSupplierPrice, supplierHistory } from './stock-levels';
 import { companies, documentLines, documents, manufacturedItems, productManufacturing, productionComponents, productionHeaders, productionItems, productionPlanLines, productionPlans, products, stockBalances, stockLevels, stockReservations, warehouses, workCenters } from './schema';
 
@@ -51,6 +52,8 @@ export interface NeedsQuery {
   /** Источники: заказы (покупателей, поставщикам, на производство) и планы */
   source: 'all' | 'orders' | 'plan';
   productId?: string;
+  /** Учитывать спрос по материалам из планов и смет активных объектов */
+  includeObjects?: boolean;
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -130,6 +133,10 @@ export interface NeedsCalcRow {
   demand: ProductFlow[];
   /** Заказ покупателя, под который нужен заказ */
   customerOrderId: string | null;
+  /** Объект строительства, если потребность пришла из плана/сметы объекта */
+  objectId: string | null;
+  /** Код объекта строительства */
+  objectNumber: string | null;
   /** Что производим вместо закупки */
   itemId: string | null;
   /** Сумма заказа по цене поставщика (видна admin и owner) */
@@ -168,9 +175,49 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
   const safety: SafetyInput = { safetyDays: 0, historyPeriods: 6, ...safetyInput };
   const empty = (): NeedsResult => ({ rows: [], periods, today: now, from, method: query.method, step: query.step, byWarehouse: query.byWarehouse, safety: { leadDays: 0, safetyDays: safety.safetyDays ?? 0, safetyPct: safety.safetyPct ?? '0', historyPeriods: safety.historyPeriods ?? 0 } });
 
+  const whs = await db.select({ id: warehouses.id, name: warehouses.name, isDefault: warehouses.isDefault }).from(warehouses);
+  const whNames = new Map(whs.map(w => [w.id, w.name]));
+  // документ без склада относится к складу по умолчанию (так его и проводит склад)
+  const defaultWh = whs.find(w => w.isDefault)?.id ?? null;
+
   const all = await db.select().from(stockLevels);
   // по складам действуют нормы складов, по компании — строка без склада: иначе один товар дал бы несколько рекомендаций
-  const levels = all.filter(l => (query.productId ? l.productId === query.productId : true) && (query.byWarehouse ? l.warehouseId !== null : l.warehouseId === null));
+  const levels: {
+    productId: string;
+    warehouseId: string | null;
+    replenishment: 'purchase' | 'production' | 'transfer';
+    sourceWarehouseId: string | null;
+    minQty: string;
+    maxQty: string;
+    minOrderQty: string | null;
+    orderMultiple: string | null;
+    safetyLeadDays: number;
+  }[] = all.filter(l => (query.productId ? l.productId === query.productId : true) && (query.byWarehouse ? l.warehouseId !== null : l.warehouseId === null));
+
+  const objectDemand = query.includeObjects !== false ? await loadObjectDemandFlows(db, query.productId) : [];
+  if (objectDemand.length) {
+    const mfgAll = await db.select({ productId: productManufacturing.productId, replenishment: productManufacturing.replenishment }).from(productManufacturing);
+    const mfgMode = new Map(mfgAll.map(m => [m.productId, m.replenishment]));
+    const existingKeys = new Set(levels.map(l => `${l.productId}:${l.warehouseId ?? ''}`));
+    for (const f of objectDemand) {
+      const whId = query.byWarehouse ? (f.warehouseId ?? defaultWh) : null;
+      if (query.byWarehouse && !whId) continue;
+      const k = `${f.productId}:${whId ?? ''}`;
+      if (existingKeys.has(k)) continue;
+      existingKeys.add(k);
+      levels.push({
+        productId: f.productId,
+        warehouseId: whId,
+        replenishment: mfgMode.get(f.productId) ?? 'purchase',
+        sourceWarehouseId: null,
+        minQty: '0.000',
+        maxQty: '0.000',
+        minOrderQty: null,
+        orderMultiple: null,
+        safetyLeadDays: 0,
+      });
+    }
+  }
   if (!levels.length) return empty();
   const productIds = [...new Set(levels.map(l => l.productId))];
   const prods = await db.select().from(products).where(inArray(products.id, productIds));
@@ -188,11 +235,8 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
     .groupBy(stockReservations.warehouseId, stockReservations.productId);
   const incoming = await incomingFlows(db, productIds, query);
   const demand = await demandFlows(db, productIds, query);
+  if (objectDemand.length) demand.push(...objectDemand.filter(f => productIds.includes(f.productId)));
   const companyNames = new Map((await db.select({ id: companies.id, name: companies.name }).from(companies)).map(c => [c.id, c.name]));
-  const whs = await db.select({ id: warehouses.id, name: warehouses.name, isDefault: warehouses.isDefault }).from(warehouses);
-  const whNames = new Map(whs.map(w => [w.id, w.name]));
-  // документ без склада относится к складу по умолчанию (так его и проводит склад)
-  const defaultWh = whs.find(w => w.isDefault)?.id ?? null;
   const history = query.method === 'sales_statistics' ? await salesPerDay(db, productIds, from, query.step, safety.historyPeriods ?? 6, defaultWh) : new Map<string, string>();
   const inWarehouse = (f: ProductFlow, warehouseId: string | null) => !query.byWarehouse || !warehouseId || (f.warehouseId ?? defaultWh) === warehouseId;
 
@@ -262,6 +306,8 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
       incoming: inc,
       demand: dem,
       customerOrderId: dem.find(d => d.source === 'customer_order')?.documentId ?? null,
+      objectId: dem.find(d => d.objectId)?.objectId ?? null,
+      objectNumber: dem.find(d => d.objectId)?.objectNumber ?? null,
       itemId: made?.id ?? null,
       amount: rec > 0n ? maskCost(fmt(dec(price) * rec / 1000000n, 2), role) : null,
     });
@@ -462,6 +508,8 @@ export interface NeedsDraftLine {
   date?: string | null;
   /** Заказ покупателя (для группировки «отдельно под каждый заказ») */
   customerOrderId?: string | null;
+  /** Объект строительства (попадает в создаваемый supplier_order / stock_transfer) */
+  objectId?: string | null;
   /** Цена: пусто — последняя цена поставщика */
   price?: string | null;
   /** Поставщик строки (выбран на шаге «Планирование»): пусто — поставщик товара по умолчанию */
@@ -539,7 +587,7 @@ export async function createNeedsDrafts(
     const source = input.replenishment === 'purchase' ? (supplierOf.get(line) ?? '—') : input.replenishment === 'transfer' ? (line.sourceWarehouseId ?? '—') : (input.workCenterId ?? line.workCenterId ?? '—');
     // склад-получатель — тоже часть ключа: один документ приходует на один склад.
     // «отдельно под каждый заказ покупателя» добавляет заказ покупателя в ключ группировки
-    const key = `${input.replenishment}|${source}|${line.warehouseId ?? ''}${input.perCustomerOrder && line.customerOrderId ? `|${line.customerOrderId}` : ''}|${dateOf([line])}`;
+    const key = `${input.replenishment}|${source}|${line.warehouseId ?? ''}${input.perCustomerOrder && line.customerOrderId ? `|${line.customerOrderId}` : ''}${line.objectId ? `|obj:${line.objectId}` : ''}|${dateOf([line])}`;
     groups.set(key, [...(groups.get(key) ?? []), line]);
   }
   const orders: NeedsDraftsResult['orders'] = [];
@@ -562,6 +610,7 @@ export async function createNeedsDrafts(
         type: 'supplier_order',
         counterpartyId: supplierId,
         warehouseId: lines[0]!.warehouseId ?? undefined,
+        objectId: lines[0]!.objectId ?? null,
         date,
         comment: input.comment ?? '',
         lines: rows.map(r => ({ productId: r.productId, qty: r.qty, price: r.price, discountPct: '0' })),
@@ -607,6 +656,7 @@ export async function createNeedsDrafts(
         type: 'stock_transfer',
         warehouseId: source,
         targetWarehouseId: lines[0]!.warehouseId ?? null,
+        objectId: lines[0]!.objectId ?? null,
         date,
         comment: input.comment ?? '',
         lines: lines.map(l => ({ productId: l.productId, qty: l.qty, price: '0', discountPct: '0' })),

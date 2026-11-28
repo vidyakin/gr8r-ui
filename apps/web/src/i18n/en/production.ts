@@ -32,6 +32,8 @@ export const productionEnums = {
     supplier_order: 'Supplier order',
     production_order: 'Production order',
     plan: 'Plan',
+    object_plan: 'Object plan',
+    object_estimate: 'Object estimate',
   },
   /** Метод расчёта потребности */
   needsMethod: {
@@ -708,6 +710,7 @@ export const production = {
     modeHint: 'By warehouse — needs per warehouse, including transfers. By company — needs in total.',
     byWarehouse: 'By warehouse',
     byCompany: 'By company',
+    includeObjects: 'Include objects',
     replenishment: 'Replenishment',
     method: 'Method',
     step: 'Step',

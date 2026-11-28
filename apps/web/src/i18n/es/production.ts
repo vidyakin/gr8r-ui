@@ -34,6 +34,8 @@ export const productionEnums: Widen<typeof E> = {
     supplier_order: 'Pedido a proveedor',
     production_order: 'Orden de producción',
     plan: 'Plan',
+    object_plan: 'Plan de obra',
+    object_estimate: 'Presupuesto de obra',
   },
   /** Método de cálculo de necesidades */
   needsMethod: {
@@ -706,6 +708,7 @@ export const production: Widen<typeof C> = {
     modeHint: 'Por almacén: necesidades por almacén, incluidos traslados. Por empresa: necesidades totales.',
     byWarehouse: 'Por almacén',
     byCompany: 'Por empresa',
+    includeObjects: 'Incluir obras',
     replenishment: 'Reposición',
     method: 'Método',
     step: 'Paso',

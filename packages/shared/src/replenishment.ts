@@ -61,6 +61,8 @@ export interface StockFlow {
   source: string;
   documentId?: string | null;
   label?: string | null;
+  objectId?: string | null;
+  objectNumber?: string | null;
 }
 
 /** Период прогноза остатка */

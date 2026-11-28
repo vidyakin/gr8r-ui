@@ -28,6 +28,8 @@ export const productionEnums: Widen<typeof E> = {
     supplier_order: 'Заказ поставщику',
     production_order: 'Заказ на производство',
     plan: 'План',
+    object_plan: 'План объекта',
+    object_estimate: 'Смета объекта',
   },
   needsMethod: {
     min_stock: 'До минимума',
@@ -682,6 +684,7 @@ export const production: Widen<typeof C> = {
     modeHint: 'По складам — потребности по каждому складу, включая перемещения. По компании — суммарно.',
     byWarehouse: 'По складам',
     byCompany: 'По компании',
+    includeObjects: 'Учитывать объекты',
     replenishment: 'Способ пополнения',
     method: 'Метод',
     step: 'Шаг',
