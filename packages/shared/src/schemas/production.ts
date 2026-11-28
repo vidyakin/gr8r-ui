@@ -449,6 +449,12 @@ export const stockLevelInput = z.object({
   replenishment: z.enum(STOCK_REPLENISHMENT),
   /** Склад-источник: обязателен для перемещения */
   sourceWarehouseId: uuid.nullish(),
+  /** Минимальная партия заказа (MOQ) */
+  minOrderQty: nonNeg(1e9).nullish(),
+  /** Кратность партии заказа */
+  orderMultiple: nonNeg(1e9).nullish(),
+  /** Буфер на приёмку / ОТК, дней */
+  safetyLeadDays: z.coerce.number().int().min(0).max(365).default(0),
 });
 /** Нормы запаса товара заменяются целиком: строка без склада — норма по компании */
 export const stockLevelsSet = z.object({

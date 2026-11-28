@@ -1016,6 +1016,13 @@
       "when": 1796439600000,
       "tag": "0154_work_plan_weekly",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796526000000,
+      "tag": "0155_mrp_lot_sizing",
+      "breakpoints": true
     }
   ]
 }

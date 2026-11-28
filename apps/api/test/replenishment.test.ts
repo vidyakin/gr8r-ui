@@ -459,3 +459,37 @@ describe('review fixes (stage 5)', () => {
     expect(docs.every((d: any) => d.warehouseId === shop)).toBe(true);
   });
 });
+
+describe('lot sizing and safety lead buffer', () => {
+  test('stock levels store MOQ, orderMultiple and safetyLeadDays, and calculate applies them', async () => {
+    const prod = (await mk(owner, '/products', { name: `Лот ${uniq()}`, unitCode: '006', price: 100, purchasePrice: 50, vatRate: 'none', defaultSupplierId: supplier, leadDays: 3 })).id;
+    const saved = await levels(prod, [
+      { warehouseId: null, minQty: '10', maxQty: '12', replenishment: 'purchase', minOrderQty: '15', orderMultiple: '5', safetyLeadDays: 2 },
+    ]);
+    expect(saved.status).toBe(200);
+    expect(saved.body.items[0]).toMatchObject({
+      minOrderQty: '15.000',
+      orderMultiple: '5.000',
+      safetyLeadDays: 2,
+    });
+
+    // остаток 2, min 10, max 12 → исходный дефицит = 10; MOQ = 15, кратность 5 → к заказу 15;
+    // при заказе покупателя на 2 в текущем периоде: 12 + 2 - 0 = 14 → MOQ 15, кратность 5 → 15.
+    // проверим случай: остаток 0, min 10, max 16 → исходный дефицит 16, MOQ 15, кратность 5 → 20
+    await levels(prod, [
+      { warehouseId: null, minQty: '10', maxQty: '16', replenishment: 'purchase', minOrderQty: '15', orderMultiple: '5', safetyLeadDays: 2 },
+    ]);
+    const calc = await owner.get(`/production/needs/calculate?byWarehouse=false&productId=${prod}&from=${monday(0)}&periods=2`);
+    expect(calc.status).toBe(200);
+    const row = calc.body.rows.find((r: any) => r.productId === prod);
+    expect(row).toBeDefined();
+    expect(row.rawRecommendation).toBe('16.000');
+    expect(row.recommendation).toBe('20.000');
+    expect(row.minOrderQty).toBe('15.000');
+    expect(row.orderMultiple).toBe('5.000');
+    expect(row.safetyLeadDays).toBe(2);
+    expect(row.dueDate).toBe(monday(0));
+    // dueDate (monday(0)) минус (leadDays 3 + safetyLeadDays 2 = 5 дней)
+    expect(row.orderDate).toBe(fromMonday(0, -5));
+  });
+});

@@ -207,9 +207,14 @@ export interface NeedsCalcRow {
   minQty: string;
   maxQty: string;
   forecast: { period: string; opening: string; incoming: string; consumption: string; closing: string; order: string }[];
+  rawRecommendation: string;
   recommendation: string;
+  minOrderQty: string | null;
+  orderMultiple: string | null;
+  safetyLeadDays: number;
   overdue: string;
   dueDate: string | null;
+  orderDate: string | null;
   avgPerDay: string;
   leadDays: number;
   supplierId: string | null;

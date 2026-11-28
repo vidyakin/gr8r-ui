@@ -2,9 +2,11 @@
    с рекомендацией по правилу мин./макс., методики по продажам, потребности плана. */
 import { describe, expect, test } from 'bun:test';
 import {
+  applyLotSizing,
   averageQty,
   loadVsCapacity,
   minMaxRecommendation,
+  orderDateWithBuffer,
   periodCapacity,
   planPeriodOf,
   planPeriods,
@@ -208,5 +210,40 @@ describe('needs of the plan', () => {
       { itemId: 's1', periodStart: '2026-10-01', qty: '30.000' },
       { itemId: 's1', periodStart: '2026-10-08', qty: '20.000' },
     ]);
+  });
+});
+
+describe('lot sizing and safety lead buffer', () => {
+  test('zero or negative deficit stays zero even with MOQ and multiple', () => {
+    expect(applyLotSizing('0', { minOrderQty: '10', orderMultiple: '5' })).toBe('0.000');
+    expect(applyLotSizing('-3', { minOrderQty: '10', orderMultiple: '5' })).toBe('0.000');
+  });
+
+  test('no MOQ and no multiple keeps exact deficit rounded to thousandths', () => {
+    expect(applyLotSizing('7.5', {})).toBe('7.500');
+    expect(applyLotSizing('7.5', { minOrderQty: null, orderMultiple: null })).toBe('7.500');
+  });
+
+  test('MOQ raises small deficit up to minOrderQty', () => {
+    expect(applyLotSizing('3', { minOrderQty: '10' })).toBe('10.000');
+    expect(applyLotSizing('12', { minOrderQty: '10' })).toBe('12.000');
+  });
+
+  test('orderMultiple rounds up to nearest multiple without float drift', () => {
+    expect(applyLotSizing('10', { orderMultiple: '5' })).toBe('10.000');
+    expect(applyLotSizing('10.001', { orderMultiple: '5' })).toBe('15.000');
+    expect(applyLotSizing('0.6', { orderMultiple: '0.25' })).toBe('0.750');
+    expect(applyLotSizing('0.3', { orderMultiple: '0.1' })).toBe('0.300');
+  });
+
+  test('MOQ + orderMultiple applies MOQ first then rounds up to multiple', () => {
+    expect(applyLotSizing('7', { minOrderQty: '12', orderMultiple: '5' })).toBe('15.000');
+    expect(applyLotSizing('16', { minOrderQty: '12', orderMultiple: '5' })).toBe('20.000');
+  });
+
+  test('orderDateWithBuffer shifts dueDate back by leadDays + safetyLeadDays', () => {
+    expect(orderDateWithBuffer('2026-10-15', 3, 2)).toBe('2026-10-10');
+    expect(orderDateWithBuffer('2026-10-15', 3, 0)).toBe('2026-10-12');
+    expect(orderDateWithBuffer('2026-10-15', 0, 0)).toBe('2026-10-15');
   });
 });

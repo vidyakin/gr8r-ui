@@ -36,8 +36,8 @@ interface LineEdit {
   sourceWarehouseId?: string;
 }
 
-/** Самая ранняя дата поступления строки: сегодня + срок (у перемещения срока нет) — сервер ставит так же */
-const earliestDate = (r: NeedsCalcRow, mode: StockReplenishment): string => new Date(Date.now() + (mode === 'transfer' ? 0 : r.leadDays) * 864e5).toISOString().slice(0, 10);
+/** Самая ранняя дата поступления строки: сегодня + срок + буфер ОТК (у перемещения срока нет) — сервер ставит так же */
+const earliestDate = (r: NeedsCalcRow, mode: StockReplenishment): string => new Date(Date.now() + ((mode === 'transfer' ? 0 : r.leadDays) + (r.safetyLeadDays ?? 0)) * 864e5).toISOString().slice(0, 10);
 
 const DEFAULT_PARAMS: NeedsCalcParams = {
   replenishment: 'all',
@@ -340,16 +340,27 @@ export function ProductionNeedsPage() {
                             ) : (
                               <span className="faint">—</span>
                             )}
+                            {r.rawRecommendation !== r.recommendation && (
+                              <div className="faint" style={{ fontSize: 11, marginTop: 2 }}>
+                                {tt('production.needs.rawDeficitHint', { qty: r.rawRecommendation })}
+                              </div>
+                            )}
                           </td>
                           <td className="r num">{Number(r.overdue) > 0 ? <span className="num">{r.overdue}</span> : <span className="faint">—</span>}</td>
                           <td className="num muted">
                             {step === 'planning' && canWrite ? (
-                              // дата поступления: правится, но не раньше «сегодня + срок»
+                              // дата поступления: правится, но не раньше «сегодня + срок + буфер»
                               <DateInput aria-label={tt('production.needs.dateFor', { name: r.productName })} min={earliestDate(r, modeOf(r))} value={dateOf(r)} onChange={v => edit(r, { date: v })} size="sm" />
                             ) : r.dueDate ? (
                               fmtDate(parse(r.dueDate))
                             ) : (
                               '—'
+                            )}
+                            {(r.orderDate || r.safetyLeadDays > 0) && (
+                              <div className="faint" style={{ fontSize: 11, marginTop: 2 }}>
+                                {r.orderDate ? `${tt('production.needs.col.orderDate')}: ${fmtDate(parse(r.orderDate))}` : ''}
+                                {r.safetyLeadDays > 0 ? `${r.orderDate ? ' · ' : ''}${tt('production.needs.bufferDays', { days: r.safetyLeadDays })}` : ''}
+                              </div>
                             )}
                           </td>
                           <td className="r num col-aux">{r.amount ?? <span className="faint">—</span>}</td>
