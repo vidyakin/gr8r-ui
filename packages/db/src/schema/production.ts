@@ -129,6 +129,10 @@ export const manufacturedItems = pgTable(
     params: jsonb('params').$type<SpecParamDef[]>().notNull().default([]),
     /** Недействительна: устаревшая спецификация — в новых документах не предлагается и по умолчанию не выбирается */
     isInvalid: boolean('is_invalid').notNull().default(false),
+    /** Дата начала действия версии спецификации (включительно; пусто — без ограничения снизу) */
+    validFrom: date('valid_from'),
+    /** Дата окончания действия версии спецификации (включительно; пусто — бессрочно) */
+    validTo: date('valid_to'),
     /** Дней на изготовление (рабочих, по календарю воркспейса): дата запуска = дата выпуска минус lead_days */
     leadDays: integer('lead_days').notNull().default(0),
     createdAt: createdAt(),
@@ -144,7 +148,38 @@ export const manufacturedItems = pgTable(
     check('manufactured_items_mode_chk', sql`${t.mode} in ('assembly','disassembly')`),
     check('manufactured_items_batch_chk', sql`${t.batchQty} > 0 and ${t.overheadPct} >= 0`),
     check('manufactured_items_lead_chk', sql`${t.leadDays} >= 0`),
+    check('manufactured_items_valid_dates_chk', sql`${t.validTo} is null or ${t.validFrom} is null or ${t.validTo} >= ${t.validFrom}`),
     uniqueIndex('manufactured_items_ws_code_uq').on(t.workspaceId, sql`lower(${t.code})`).where(sql`${t.code} <> ''`),
+  ],
+);
+
+/** Аналоги / замены материалов: при дефиците основного товара можно использовать аналог с коэффициентом замены */
+export const productSubstitutes = pgTable(
+  'product_substitutes',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Основной товар (материал), который заменяем */
+    productId: uuid('product_id').notNull(),
+    /** Товар-аналог (замена) */
+    substituteProductId: uuid('substitute_product_id').notNull(),
+    /** Коэффициент замены: сколько единиц аналога нужно на 1 единицу основного товара */
+    ratio: numeric('ratio', { precision: 18, scale: 6 }).notNull().default('1'),
+    /** Приоритет подбора (меньше — выше приоритет) */
+    priority: integer('priority').notNull().default(1),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('product_substitutes_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'product_substitutes_product_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.substituteProductId], foreignColumns: [products.workspaceId, products.id], name: 'product_substitutes_substitute_fk' }).onDelete('cascade'),
+    check('product_substitutes_diff_chk', sql`${t.productId} <> ${t.substituteProductId}`),
+    check('product_substitutes_ratio_chk', sql`${t.ratio} > 0`),
+    check('product_substitutes_priority_chk', sql`${t.priority} >= 1`),
+    uniqueIndex('product_substitutes_ws_pair_uq').on(t.workspaceId, t.productId, t.substituteProductId),
+    index('product_substitutes_ws_product_idx').on(t.workspaceId, t.productId, t.priority),
   ],
 );
 

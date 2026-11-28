@@ -4,7 +4,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { asc, and, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { pctFromSettings, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
+import { pctFromSettings, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, resolveSpecForProduct, resolveSubstitutesForDeficits, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
 import {
   bomLineCreate,
   bomLineUpdate,
@@ -306,6 +306,8 @@ export const itemRoutes = crud({
     await assertProductionKind(ctx, body.productionKindId);
     assertSingleStage(body.mode, body.productionKindId);
     await assertParamsFree(ctx, body.productId, body.params ?? []);
+    if (body.validFrom && body.validTo && body.validTo < body.validFrom)
+      throw new AppError(422, 'invalid_date_range', 'Valid to date must be on or after valid from date', { issues: [{ path: 'validTo', message: 'Must be on or after validFrom' }] });
     return {};
   },
   prepareUpdate: async (ctx, existing, body) => {
@@ -313,6 +315,10 @@ export const itemRoutes = crud({
     if (body.productionKindId !== undefined) await assertProductionKind(ctx, body.productionKindId);
     assertSingleStage(body.mode ?? existing.mode, body.productionKindId !== undefined ? body.productionKindId : existing.productionKindId);
     if (body.params !== undefined) await assertParamsFree(ctx, body.productId ?? existing.productId, body.params);
+    const vf = body.validFrom !== undefined ? body.validFrom : existing.validFrom;
+    const vt = body.validTo !== undefined ? body.validTo : existing.validTo;
+    if (vf && vt && vt < vf)
+      throw new AppError(422, 'invalid_date_range', 'Valid to date must be on or after valid from date', { issues: [{ path: 'validTo', message: 'Must be on or after validFrom' }] });
     // вид спецификации задаёт набор строк, а доли стоимости выходов должны давать 100 %
     const mode = (body.mode ?? existing.mode) as 'assembly' | 'disassembly';
     await assertSpecComposition(ctx, existing.id, mode);
@@ -471,7 +477,12 @@ export const itemRoutes = crud({
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
     const q = c.req.valid('query');
-    await loadItem(ctx, id);
+    const item = await loadItem(ctx, id);
+    let targetId = id;
+    if (q.date && item.productId) {
+      const resolved = await resolveSpecForProduct(ctx.db, ctx.workspaceId, item.productId, q.date);
+      if (resolved) targetId = resolved.itemId;
+    }
     if (q.warehouseId) {
       const [w] = await ctx.db.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, q.warehouseId)).limit(1);
       if (!w) throw notFound('warehouse');
@@ -484,7 +495,7 @@ export const itemRoutes = crud({
     const params = parseParamJson(q.params);
     let explosion: Explosion;
     try {
-      explosion = explodeBom(g.items.map(i => toInput(i, byItem.get(i.id) ?? [], specs.get(i.id)?.keys ?? [], i.id === id ? params : undefined)), id, q.qty);
+      explosion = explodeBom(g.items.map(i => toInput(i, byItem.get(i.id) ?? [], specs.get(i.id)?.keys ?? [], i.id === targetId ? params : undefined)), targetId, q.qty);
     } catch (e) {
       if (e instanceof BomCycleError) throw new AppError(422, 'bom_cycle', e.message, { path: e.path });
       if (e instanceof BomFormulaError) throw new AppError(422, 'formula_error', e.message);
@@ -498,14 +509,27 @@ export const itemRoutes = crud({
       .where(q.warehouseId ? eq(stockBalances.warehouseId, q.warehouseId) : undefined)
       .groupBy(stockBalances.productId);
     const needs = computeNeeds(explosion, new Map(rows.map(r => [r.productId, r.available])));
+    const substMap = await resolveSubstitutesForDeficits(
+      ctx.db,
+      needs.materials.filter(m => m.productId).map(m => ({ productId: m.productId!, deficit: m.deficit })),
+      q.warehouseId,
+    );
     const prod = new Map(g.mats.map(p => [p.id, p]));
     const items = new Map(g.items.map(i => [i.id, i]));
     return c.json({
-      itemId: id,
+      itemId: targetId,
       qty: explosion.qty,
       batchQty: explosion.batchQty,
       warehouseId: q.warehouseId ?? null,
-      materials: needs.materials.map(m => ({ ...m, name: prod.get(m.productId ?? '')?.name ?? m.productId, unitCode: prod.get(m.productId ?? '')?.unitCode ?? null })),
+      materials: needs.materials.map(m => {
+        const sub = m.productId ? substMap.get(m.productId) : undefined;
+        return {
+          ...m,
+          name: prod.get(m.productId ?? '')?.name ?? m.productId,
+          unitCode: prod.get(m.productId ?? '')?.unitCode ?? null,
+          ...(sub && sub.allocations.length ? { substitutes: sub } : {}),
+        };
+      }),
       // расходы подрядчику: в себестоимость входят, но в потребность (остатки склада) не попадают
       expenses: explosion.materials.filter(m => m.expense).map(m => ({ productId: m.productId, name: prod.get(m.productId ?? '')?.name ?? m.productId, unitCode: prod.get(m.productId ?? '')?.unitCode ?? null, qty: m.qty })),
       semis: needs.semis.map(s => ({ ...s, name: items.get(s.itemId ?? '')?.name ?? s.itemId, unitCode: items.get(s.itemId ?? '')?.unitCode ?? null })),

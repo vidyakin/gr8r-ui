@@ -20,6 +20,7 @@ import { parseNumber, t, useT } from '@/i18n';
 import { LineDialog } from './line-dialog';
 import { ParamEditor } from './params-editor';
 import { ItemProductField } from './item-product';
+import { DateInput } from '@/components/erp/date-picker';
 import { NumberField } from '@/components/erp/number-field';
 
 const trimZeros = (s: string) => (s.includes('.') ? s.replace(/\.?0+$/, '') : s);
@@ -437,6 +438,14 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         <label>
           <span className="label">{tt('production.item.bomNeedFor')}</span>
           <NumParam label={tt('production.item.bomNeedFor')} decimal min={0} value={Number(needQty)} onCommit={v => v > 0 && setNeedQty(String(v))} />
+        </label>
+        <label>
+          <span className="label">{tt('production.item.validFrom')}</span>
+          <DateInput size="sm" aria-label={tt('production.item.validFrom')} value={item.validFrom ?? ''} max={item.validTo ?? undefined} disabled={!canWrite} onChange={v => m.updateItem.mutate({ id: item.id, patch: { validFrom: v || null } })} />
+        </label>
+        <label>
+          <span className="label">{tt('production.item.validTo')}</span>
+          <DateInput size="sm" aria-label={tt('production.item.validTo')} value={item.validTo ?? ''} min={item.validFrom ?? undefined} disabled={!canWrite} onChange={v => m.updateItem.mutate({ id: item.id, patch: { validTo: v || null } })} />
         </label>
         <label>
           <span className="label">{tt('production.item.bomInvalid')}</span>

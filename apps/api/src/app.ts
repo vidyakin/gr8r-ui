@@ -63,6 +63,7 @@ import { secretRoutes } from './routes/secrets';
 import { caseFormRoutes, caseRoutes, caseSlaRoutes } from './routes/cases';
 import { emailRoutes, mailboxRoutes } from './routes/email';
 import { bankConnectionRoutes, paymentLinkRoutes } from './routes/integrations';
+import { productSubstituteRoutes } from './routes/product-substitutes';
 import { integrationsRoutes } from './routes/integrations-1c';
 import { serviceRoutes } from './routes/services';
 import { contractRoutes, tariffPlanRoutes } from './routes/contracts';
@@ -192,6 +193,7 @@ function buildTenantApi() {
     .route('/products', productRoutes)
     .route('/products', variantRoutes)
     .route('/products', productPartnerRoutes)
+    .route('/products', productSubstituteRoutes)
     .route('/work-centers', workCenterRoutes)
     .route('/manufactured-items', itemRoutes)
     .route('/bom-lines', bomLineRoutes)
