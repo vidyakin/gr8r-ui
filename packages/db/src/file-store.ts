@@ -14,12 +14,18 @@ export interface FileStore {
   put(key: string, data: Uint8Array, mime?: string | null): Promise<void>;
   /** null — объекта нет */
   get(key: string): Promise<Uint8Array | null>;
+  stat(key: string): Promise<{ size: number } | null>;
+  getRange(key: string, start: number, end: number, knownSize?: number): Promise<{ data: Uint8Array; totalSize: number } | null>;
   delete(key: string): Promise<void>;
   /** Объекты с префиксом (для сборки мусора); постранично сам обходит стор */
   list(prefix: string): Promise<StoredObject[]>;
 }
 
+export const KB_MAX_VIDEO_BYTES_DEFAULT = 500 * 1024 * 1024;
+
 export const attachmentKey = (workspaceId: string, attachmentId: string, version: number) => `${workspaceId}/${attachmentId}/${version}`;
+
+export const kbObjectKey = (wsId: string, itemId: string, version: number) => `${wsId}/kb/${itemId}/${version}`;
 
 export const sha256Hex = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 
@@ -31,6 +37,20 @@ export class MemoryFileStore implements FileStore {
   }
   async get(key: string) {
     return this.objects.get(key)?.data ?? null;
+  }
+  async stat(key: string) {
+    const o = this.objects.get(key);
+    return o ? { size: o.data.length } : null;
+  }
+  async getRange(key: string, start: number, end: number, _knownSize?: number) {
+    const o = this.objects.get(key);
+    if (!o) return null;
+    const totalSize = o.data.length;
+    if (totalSize === 0) return { data: new Uint8Array(0), totalSize: 0 };
+    const safeStart = Math.max(0, start);
+    const safeEnd = Math.min(totalSize - 1, end);
+    if (safeStart > safeEnd) return { data: new Uint8Array(0), totalSize };
+    return { data: o.data.subarray(safeStart, safeEnd + 1), totalSize };
   }
   async delete(key: string) {
     this.objects.delete(key);
@@ -75,9 +95,33 @@ export class S3FileStore implements FileStore {
     await this.client.write(key, data, { type: mime || 'application/octet-stream' });
   }
   async get(key: string) {
-    const f = this.client.file(key);
-    if (!(await f.exists())) return null;
-    return new Uint8Array(await f.arrayBuffer());
+    try {
+      return new Uint8Array(await this.client.file(key).arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+  async stat(key: string) {
+    try {
+      const s = await this.client.file(key).stat();
+      return { size: s.size };
+    } catch {
+      return null;
+    }
+  }
+  async getRange(key: string, start: number, end: number, knownSize?: number) {
+    let totalSize = knownSize;
+    if (totalSize === undefined) {
+      const meta = await this.stat(key);
+      if (!meta) return null;
+      totalSize = meta.size;
+    }
+    if (totalSize === 0) return { data: new Uint8Array(0), totalSize: 0 };
+    const safeStart = Math.max(0, start);
+    const safeEnd = Math.min(totalSize - 1, end);
+    if (safeStart > safeEnd) return { data: new Uint8Array(0), totalSize };
+    const slice = this.client.file(key).slice(safeStart, safeEnd + 1);
+    return { data: new Uint8Array(await slice.arrayBuffer()), totalSize };
   }
   async delete(key: string) {
     await this.client.delete(key);
@@ -97,6 +141,7 @@ export class S3FileStore implements FileStore {
 /** Настройки хранилища из окружения. Без S3_ENDPOINT / S3_BUCKET хранилища нет: загрузка отвечает 503 storage_unavailable */
 export interface StorageSettings {
   maxFileBytes: number;
+  maxVideoBytes: number;
   /** Квота воркспейса по умолчанию, байт (STORAGE_QUOTA_BYTES; null — без ограничения) */
   defaultQuotaBytes: number | null;
   /** Через сколько дней после архива вложения воркер удаляет объекты из S3 */
@@ -111,6 +156,7 @@ const int = (v: string | undefined) => {
 export function storageSettings(env: Record<string, string | undefined> = process.env): StorageSettings {
   return {
     maxFileBytes: int(env.FILE_MAX_BYTES) || FILE_MAX_BYTES_DEFAULT,
+    maxVideoBytes: int(env.KB_MAX_VIDEO_BYTES) || KB_MAX_VIDEO_BYTES_DEFAULT,
     defaultQuotaBytes: int(env.STORAGE_QUOTA_BYTES),
     archiveRetentionDays: int(env.ATTACHMENT_RETENTION_DAYS) ?? 30,
   };

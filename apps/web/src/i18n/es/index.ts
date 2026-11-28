@@ -48,6 +48,7 @@ import { shifts } from './shifts';
 import { agentTokens } from './agent-tokens';
 import { departments } from './departments';
 import { whiteboards } from './whiteboards';
+import { kb } from './kb';
 import { chats } from './chats';
 import { mining } from './mining';
 
@@ -56,4 +57,4 @@ import { icExport } from './ic-export';
 import { icExchange } from './ic-exchange';
 import { icSync } from './ic-sync';
 
-export const es = { icLinks, icExport, icExchange, icSync, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, chats, mining };
+export const es = { icLinks, icExport, icExchange, icSync, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };

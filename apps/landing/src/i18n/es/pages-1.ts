@@ -182,6 +182,17 @@ export const esPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
         ],
         screen: 'Ajustes de organización: selección de paquete por país (EAU y paquetes regionales), divisa e IVA',
       },
+      {
+        title: 'Documentos y base de conocimiento con IA',
+        text: 'Repositorio corporativo unificado de conocimiento y archivos: carpetas estructuradas, editor de notas estilo Notion, almacenamiento S3 con visor nativo en el navegador y búsqueda híbrida con IA (RAG).',
+        list: [
+          'Jerarquía de carpetas con permisos granulares (todo el espacio, departamentos seleccionados, personales) y aislamiento RLS en base de datos',
+          'Editor WYSIWYG integrado estilo Notion: encabezados, tablas, listas de verificación y menú slash',
+          'Almacenamiento transparente en S3 y visualización directa en el navegador sin servicios externos: PDF (paginación y zoom), DOCX, Excel XLSX/CSV (pestañas de hojas) y video en streaming',
+          'Búsqueda instantánea de texto completo (FTS) y búsqueda híbrida con IA (RAG) — pregunta sobre documentos de la empresa y obtén respuestas con enlaces a las fuentes dentro de tus permisos',
+        ],
+        screen: 'Documentos y base de conocimiento con IA: árbol de carpetas con permisos, editor estilo Notion, visor PDF/XLSX en navegador y búsqueda RAG con citas',
+      },
     ],
     chain: [
       ['crm', 'Cliente, responsable y fuente de captación.'],
@@ -196,6 +207,7 @@ export const esPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
       ['¿Cómo obtengo el PDF imprimible?', 'Desde el propio documento puedes abrir y descargar el PDF. Varias facturas pueden exportarse en un solo archivo.'],
       ['¿Necesita el proveedor una cuenta para usar el Portal de proveedores?', 'No. El proveedor accede mediante un enlace seguro rotable donde ve solo sus pedidos de compra, puede confirmar, marcar enviado o rechazar, indicar la fecha prevista de envío, comentar y subir facturas (PDF, imágenes, XLSX) directamente al pedido.'],
       ['¿Admite FutureERP múltiples países y divisas?', 'Sí. Los paquetes modulares por país (CountryPack) se configuran por organización con tasas de IVA locales, divisas, validación fiscal, formularios y extractos bancarios — incluyendo EAU (AED, IVA 5%/0%/exento, TRN, IBAN) y paquetes regionales extensibles como Kazajistán.'],
+      ['¿Cómo funcionan la base de conocimiento, archivos y búsqueda IA en Documentos?', 'Documentos y base de conocimiento con IA incluye jerarquía de carpetas con permisos (todo el espacio, departamentos seleccionados o personales) protegidos con PostgreSQL RLS, editor WYSIWYG estilo Notion (encabezados, tablas, checklists, menú slash), almacenamiento S3 con visor integrado en navegador para PDF (paginación y zoom), DOCX, XLSX/CSV (pestañas) y video en streaming, además de FTS instantáneo y búsqueda híbrida AI (RAG) que responde con citas de fuentes según los permisos del usuario.'],
     ],
   },
 };

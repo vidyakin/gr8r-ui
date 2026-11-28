@@ -15,6 +15,7 @@ import { enqueueWebhooksForEvent } from './webhooks';
 import { renderPdf } from './pdf/render';
 import { archiveStoreFromEnv, pdfStoreFromEnv, type PdfStore } from './pdf/storage';
 import { createZip, type ZipEntry } from './pdf/zip';
+import { handleKbIndexItem, KB_INDEX_JOB } from './kb-index';
 
 export type EventRow = typeof events.$inferSelect;
 export type JobRow = typeof jobs.$inferSelect;
@@ -195,6 +196,8 @@ export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise
     if (!isUuid(runId)) throw new Error('flow.run job: payload.runId must be a uuid');
     await executeRun(h.sql, job.workspaceId, runId);
   },
+  /** Индексация документа раздела «Документы» (извлечение текста, чанкинг и опциональные эмбеддинги) */
+  [KB_INDEX_JOB]: handleKbIndexItem,
   /** Закрытие периода: косвенные затраты распределяются на выпуски, себестоимость цепочки пересчитывается.
       Результат и предупреждения — в production_cost_closings.totals; ошибка месяца не мешает остальным месяцам периода */
   'production.close_period': async (job, h) => {

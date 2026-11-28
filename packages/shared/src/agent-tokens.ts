@@ -27,6 +27,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/activity', ['projects']],
   ['/whiteboards', ['projects']],
   ['/chats', ['projects']],
+  ['/kb', ['projects']],
   // CRM: сделки, лиды, реклама, план продаж
   ['/deals', ['crm']],
   ['/deal-pipelines', ['crm']],

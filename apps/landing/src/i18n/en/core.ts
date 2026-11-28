@@ -63,6 +63,7 @@ export const enCore: Pick<Dict, 'alternative' | 'nav' | 'hero' | 'player' | 'mor
       ['Supplier portal', 'secure rotatable link for vendors: purchase orders, shipping updates, comments, and invoice uploads'],
       ['Country packs', 'multi-country & multi-currency per organization: UAE (AED, VAT 5%, TRN, IBAN) and modular regional packs'],
       ['REST API & webhooks', 'public API v1 (OpenAPI 3.0.3), Bearer tokens, and HMAC-SHA256 outgoing webhooks'],
+      ['Documents & AI Knowledge Base', 'folder hierarchy with RLS permissions, Notion-style editor, S3 + in-browser PDF/DOCX/XLSX/video viewer, FTS & AI RAG with source citations'],
     ],
     platform: 'Each company’s data is isolated at the database level. Interface available in Russian, English, and Spanish. Can be self-hosted on your own server.',
   },

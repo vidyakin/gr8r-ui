@@ -87,6 +87,7 @@ import {
   Hourglass,
   PenTool,
   MessageSquare,
+  BookOpen,
 } from 'lucide-react';
 import type { PositionSection } from '@erp/shared';
 import { hasKey, t, type TKey } from '@/i18n';
@@ -108,6 +109,7 @@ export const SECTIONS = {
   projects: { path: '/projects', name: 'Projects', icon: FolderKanban },
   tasks: { path: '/tasks', name: 'Tasks', icon: ListChecks },
   whiteboards: { path: '/whiteboards', name: 'Whiteboards', icon: PenTool },
+  documents: { path: '/documents', name: 'Documents', icon: BookOpen },
   chats: { path: '/chats', name: 'Chats', icon: MessageSquare },
   calendar: { path: '/calendar', name: 'Calendar', icon: Calendar },
   timeline: { path: '/timeline', name: 'Timeline', icon: ChartGantt },
@@ -322,6 +324,7 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   projects: 'projects',
   tasks: 'projects',
   whiteboards: 'projects',
+  documents: 'projects',
   mytasks: 'projects',
   calendar: 'projects',
   timeline: 'projects',
