@@ -156,7 +156,7 @@ export const toInput = (item: ItemRow, lines: LineRow[], paramKeys: string[] = [
   overheadPct: item.overheadPct,
   paramKeys,
   params,
-  lines: lines.map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, qtyExpr: l.qtyExpr, condition: l.condition })),
+  lines: lines.map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, overlapPct: l.overlapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, qtyExpr: l.qtyExpr, condition: l.condition })),
 });
 
 /* ---------------- продукция и спецификации ---------------- */
@@ -356,6 +356,7 @@ export const itemRoutes = crud({
         qty: body.kind === 'work' ? '1' : body.qty!,
         unitCode,
         scrapPct: body.kind === 'material' ? (body.scrapPct ?? '0') : '0',
+        overlapPct: body.kind === 'work' ? (body.overlapPct ?? '0') : '0',
         hours: body.kind === 'work' ? (body.hours ?? '0') : '0',
         rate: body.kind === 'work' ? (body.rate ?? null) : null,
         fixedCost: body.kind === 'work' ? (body.fixedCost ?? null) : null,

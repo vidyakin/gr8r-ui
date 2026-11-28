@@ -4,12 +4,15 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
+  addOperationAltWorkCenter,
   addOperationRate,
   assignOperations,
   canSeeCost,
   createPieceworkFromDocument,
   createPieceworkOrder,
+  deleteOperationAltWorkCenter,
   getOperationAssignment,
+  listOperationAltWorkCenters,
   listOperationRates,
   listOperations,
   listOrderOperations,
@@ -18,10 +21,13 @@ import {
   pieceworkDetail,
   pieceworkReport,
   setOperationSpec,
+  updateOperationAltWorkCenter,
   updatePieceworkOrder,
 } from '@erp/db';
 import {
   idParam,
+  operationAltWorkCenterCreate,
+  operationAltWorkCenterUpdate,
   operationDone,
   operationRateCreate,
   operationRateQuery,
@@ -53,13 +59,35 @@ export const pieceworkRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     return c.json({ items: await listOperations(ctx.db, ctx.workspaceId) });
   })
-  // норма времени и участок по умолчанию операции
+  // норма времени, переналадка и участок по умолчанию операции
   .put('/operations/:id', write, zValidator('param', idParam, validationHook), zValidator('json', operationSet, validationHook), async c => {
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
     const productId = c.req.valid('param').id;
-    await setOperationSpec(ctx.db, docCtx(ctx), { productId, normHours: body.normHours, workCenterId: body.workCenterId });
-    return c.json({ productId, normHours: body.normHours, workCenterId: body.workCenterId ?? null });
+    await setOperationSpec(ctx.db, docCtx(ctx), { productId, normHours: body.normHours, setupHours: body.setupHours, workCenterId: body.workCenterId });
+    return c.json({ productId, normHours: body.normHours, setupHours: body.setupHours, workCenterId: body.workCenterId ?? null });
+  })
+  // альтернативные участки операции
+  .get('/operations/:id/alt-work-centers', zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json({ items: await listOperationAltWorkCenters(ctx.db, ctx.workspaceId, c.req.valid('param').id) });
+  })
+  .post('/operations/:id/alt-work-centers', write, zValidator('param', idParam, validationHook), zValidator('json', operationAltWorkCenterCreate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const body = c.req.valid('json');
+    const operationId = c.req.valid('param').id;
+    const id = await addOperationAltWorkCenter(ctx.db, docCtx(ctx), { operationId, workCenterId: body.workCenterId, priority: body.priority, efficiency: body.efficiency });
+    return c.json({ id }, 201);
+  })
+  .patch('/operations/alt-work-centers/:id', write, zValidator('param', idParam, validationHook), zValidator('json', operationAltWorkCenterUpdate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await updateOperationAltWorkCenter(ctx.db, docCtx(ctx), c.req.valid('param').id, c.req.valid('json'));
+    return c.json({ id: c.req.valid('param').id, updated: true as const });
+  })
+  .delete('/operations/alt-work-centers/:id', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await deleteOperationAltWorkCenter(ctx.db, docCtx(ctx), c.req.valid('param').id);
+    return c.json({ id: c.req.valid('param').id, deleted: true as const });
   })
   // история расценок операции
   .get('/operation-rates', zValidator('query', operationRateQuery, validationHook), async c => {

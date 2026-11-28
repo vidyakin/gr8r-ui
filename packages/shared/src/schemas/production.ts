@@ -119,6 +119,8 @@ export const bomLineCreate = z
     qty: positive(1e9).optional(),
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: nonNeg(100).optional(),
     /** output: доля стоимости исходного товара, % (если задана хоть одна — заданы все, сумма 100) */
     costShare: nonNeg(1000).nullish(),
     childItemId: uuid.nullish(),
@@ -182,6 +184,8 @@ export const bomLineUpdate = z
     /** null — только у работы: отвязать операцию каталога (у остальных строк товар обязателен, проверка в обработчике) */
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: nonNeg(100).optional(),
     /** output: доля стоимости исходного товара, % */
     costShare: nonNeg(1000).nullish(),
     childItemId: uuid.optional(),
@@ -533,15 +537,25 @@ export const needsPostCreate = z.object({ documentIds: z.array(uuid).min(1).max(
 
 /* ---------------- операции, исполнители и сдельный наряд ---------------- */
 
-/** Операция — вид номенклатуры: норма времени на единицу и участок по умолчанию */
+/** Операция — вид номенклатуры: норма времени на единицу, переналадка и участок по умолчанию */
 export const operationSet = z.object({
   /** Товар каталога с видом «операция» */
   productId: uuid,
   /** Норма времени на единицу продукции, ч */
   normHours: nonNeg(1e6).default('0'),
+  /** Время переналадки (на партию), ч */
+  setupHours: nonNeg(1e6).default('0'),
   /** Участок по умолчанию */
   workCenterId: uuid.nullish(),
 });
+
+/** Альтернативный участок операции */
+export const operationAltWorkCenterCreate = z.object({
+  workCenterId: uuid,
+  priority: z.number().int().min(1).max(1000).default(1),
+  efficiency: positive(100).default('1'),
+});
+export const operationAltWorkCenterUpdate = toPatch(operationAltWorkCenterCreate.omit({ workCenterId: true }));
 
 /** Расценка операции: история с датой начала действия (в наряд идёт расценка на дату наряда) */
 export const operationRateCreate = z.object({
@@ -879,6 +893,25 @@ export const moveOperationInput = z.object({
   memberId: uuid.nullish(),
   /** Новый участок */
   workCenterId: uuid.nullish(),
+});
+
+/** Параметры автопланирования заказа (прямое или обратное от срока) */
+export const scheduleOrderInput = z.object({
+  direction: z.enum(['forward', 'backward']).default('forward'),
+  dueDate: isoDate.optional(),
+});
+
+/** Пакетное перепланирование по конечной мощности (APS) */
+export const rescheduleBatchInput = z.object({
+  dryRun: z.boolean().default(false),
+  from: isoDate.optional(),
+  direction: z.enum(['forward', 'backward']).default('forward'),
+});
+
+/** Расчёт реальной даты готовности (CTP) */
+export const ctpQuery = z.object({
+  itemId: uuid,
+  qty: positive(1e9).default('1'),
 });
 
 /* ---------------- закрытие периода ---------------- */
