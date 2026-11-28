@@ -491,6 +491,8 @@ export const needsCalculateQuery = z.object({
     safetyPct: z.coerce.number().min(-100).max(1000).optional(),
     /** Сколько прошлых периодов брать для средних продаж */
     historyPeriods: z.coerce.number().int().min(1).max(60).default(6),
+    /** Учитывать спрос по материалам из планов и смет активных объектов */
+    includeObjects: z.stringbool().default(true),
   });
 
 /** Черновики заказов по рассчитанной потребности */
@@ -526,6 +528,8 @@ export const needsOrdersCreate = z.object({
         date: isoDate.nullish(),
         /** Заказ покупателя, ради которого заказываем (для «отдельно под каждый заказ») */
         customerOrderId: uuid.nullish(),
+        /** Объект строительства, для которого заказывается материал (попадает в контроль бюджета) */
+        objectId: uuid.nullish(),
         /** Цена за единицу: пусто — последняя цена поставщика */
         price: nonNeg(1e9).nullish(),
       }),

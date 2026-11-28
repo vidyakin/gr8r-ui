@@ -26,7 +26,7 @@ const STEPS: { id: Step; name: string }[] = [
   { id: 'planning', name: 'Planning' },
   { id: 'orders', name: 'Orders' },
 ];
-const SOURCE_LABEL: Record<string, string> = { customer_order: 'Customer order', supplier_order: 'Supplier order', production_order: 'Production order', plan: 'Plan' };
+const SOURCE_LABEL: Record<string, string> = { customer_order: 'Customer order', supplier_order: 'Supplier order', production_order: 'Production order', plan: 'Plan', object_plan: 'Object plan', object_estimate: 'Object estimate' };
 
 /** Правки строки на шаге Planning: способ пополнения, дата поступления и источник (участок или склад-источник) */
 interface LineEdit {
@@ -48,6 +48,7 @@ const DEFAULT_PARAMS: NeedsCalcParams = {
   source: 'all',
   safetyDays: 0,
   historyPeriods: 6,
+  includeObjects: true,
 };
 
 /** Значение «Все склады» в списке: Radix Select не принимает пустую строку */
@@ -100,7 +101,7 @@ export function ProductionNeedsPage() {
 
   const create = async () => {
     if (!selected.length) return;
-    const byMode = new Map<StockReplenishment, { productId: string; warehouseId: string | null; sourceWarehouseId: string | null; workCenterId: string | null; qty: string; date: string | null; customerOrderId: string | null; price: string | null; supplierId: string | null }[]>();
+    const byMode = new Map<StockReplenishment, { productId: string; warehouseId: string | null; sourceWarehouseId: string | null; workCenterId: string | null; qty: string; date: string | null; customerOrderId: string | null; objectId: string | null; price: string | null; supplierId: string | null }[]>();
     for (const r of selected) {
       const q = qtyOf(r);
       if (Number(q) <= 0) continue;
@@ -116,6 +117,7 @@ export function ProductionNeedsPage() {
           qty: q,
           date: dateOf(r),
           customerOrderId: r.customerOrderId,
+          objectId: r.objectId,
           price: null,
           supplierId: mode === 'purchase' ? supplierOf(r) : null,
         },
@@ -237,6 +239,10 @@ export function ProductionNeedsPage() {
                 <Checkbox aria-label={tt('production.needs.byWarehouse')} checked={params.byWarehouse} onChange={e => set({ byWarehouse: e.target.checked })} />
                 {tt('production.needs.byWarehouse')}
               </label>
+              <label className="row" style={{ gap: 8, alignItems: 'center', height: 'var(--h-md)', fontSize: 13 }}>
+                <Checkbox aria-label={tt('production.needs.includeObjects')} checked={params.includeObjects} onChange={e => set({ includeObjects: e.target.checked })} />
+                {tt('production.needs.includeObjects')}
+              </label>
               <label className="field" style={{ width: 150 }}>
                 <span className="label">{tt('production.needs.safetyDays')}</span>
                 <NumberField decimal step={0.1} min={0} max={365} value={params.safetyDays} aria-label={tt('production.needs.safetyDays')} onChange={v => set({ safetyDays: v || 0 })} />
@@ -307,7 +313,14 @@ export function ProductionNeedsPage() {
                             </td>
                           )}
                           <td className="trunc">{r.productName}</td>
-                          <td className="trunc muted">{r.warehouseName ?? tt('production.needs.company')}</td>
+                          <td className="trunc muted">
+                            {r.warehouseName ?? tt('production.needs.company')}
+                            {r.objectNumber && (
+                              <div className="faint" style={{ fontSize: 11 }}>
+                                {r.objectNumber}
+                              </div>
+                            )}
+                          </td>
                           <td className="muted">
                             {step === 'planning' && canWrite ? (
                               <select className="select" aria-label={tt('production.needs.replenishmentFor', { name: r.productName })} value={modeOf(r)} onChange={e => edit(r, { replenishment: e.target.value as StockReplenishment })}>

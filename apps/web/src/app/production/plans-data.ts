@@ -222,9 +222,11 @@ export interface NeedsCalcRow {
   price: string | null;
   priceDate: string | null;
   suppliers: { supplierId: string; name: string; price: string | null; date: string | null }[];
-  incoming: { date: string; qty: string; source: string; documentId: string | null; label: string | null }[];
-  demand: { date: string; qty: string; source: string; documentId: string | null; label: string | null }[];
+  incoming: { date: string; qty: string; source: string; documentId: string | null; label: string | null; objectId?: string | null; objectNumber?: string | null }[];
+  demand: { date: string; qty: string; source: string; documentId: string | null; label: string | null; objectId?: string | null; objectNumber?: string | null }[];
   customerOrderId: string | null;
+  objectId: string | null;
+  objectNumber: string | null;
   itemId: string | null;
   amount: string | null;
 }
@@ -252,6 +254,7 @@ export interface NeedsCalcParams {
   safetyDays: number;
   safetyPct?: string;
   historyPeriods: number;
+  includeObjects: boolean;
 }
 
 export const calcKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'needs-calc', ...rest] as const;
@@ -270,6 +273,7 @@ export function useNeedsCalculation(params: NeedsCalcParams, enabled: boolean) {
         source: params.source,
         safetyDays: String(params.safetyDays),
         historyPeriods: String(params.historyPeriods),
+        includeObjects: String(params.includeObjects),
       });
       if (params.from) sp.set('from', params.from);
       if (params.warehouseId) sp.set('warehouseId', params.warehouseId);
