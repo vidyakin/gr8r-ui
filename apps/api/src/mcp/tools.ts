@@ -130,6 +130,35 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
   );
 
   server.registerTool(
+    'kb_search',
+    {
+      description: 'Full-text search across Knowledge Base documents and notes / Полнотекстовый поиск по разделу «Документы»',
+      inputSchema: {
+        q: z.string().trim().min(1).max(500).describe('Search query / Поисковый запрос'),
+        folderId: uuidArg('Optional folder id / Id папки (необязательно)').optional(),
+        kind: z.enum(['note', 'pdf', 'docx', 'video', 'file']).optional().describe('Document kind filter / Тип документа'),
+        limit: z.number().int().min(1).max(50).optional().describe('Max results, default 20 / Максимум результатов'),
+      },
+      annotations: ro,
+    },
+    async ({ q, folderId, kind, limit }) => answer(await call('/kb/search', { q, folderId, kind, limit })),
+  );
+
+  server.registerTool(
+    'kb_ask',
+    {
+      description: 'Ask a question to the Knowledge Base AI assistant (hybrid RAG with source citations) / Задать вопрос базе знаний с ИИ-ответом и сносками на источники',
+      inputSchema: {
+        question: z.string().trim().min(1).max(2000).describe('Question / Вопрос'),
+        folderId: uuidArg('Optional folder id / Id папки (необязательно)').optional(),
+        limit: z.number().int().min(1).max(30).optional().describe('Max source chunks, default 8 / Максимум фрагментов'),
+      },
+      annotations: ro,
+    },
+    async ({ question, folderId, limit }) => answer(await call('/kb/ask', { question, folderId, limit })),
+  );
+
+  server.registerTool(
     'get_entity',
     {
       description: 'Get one record by kind and id / Карточка записи по виду и id',

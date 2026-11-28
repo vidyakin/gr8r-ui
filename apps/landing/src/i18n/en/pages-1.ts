@@ -182,6 +182,17 @@ export const enPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
         ],
         screen: 'Organization settings: country pack selection (UAE, regional packs), currency, and VAT rates',
       },
+      {
+        title: 'Documents & AI Knowledge Base',
+        text: 'A unified company knowledge base and file repository: structured folders, a Notion-style note editor, cloud S3 storage with native in-browser viewers, and hybrid AI search (RAG).',
+        list: [
+          'Folder hierarchy with granular permissions (entire workspace, selected departments, personal) enforced via database-level RLS',
+          'Built-in Notion-style WYSIWYG note editor with headings, tables, checklists, and slash menu',
+          'Transparent S3 cloud storage and native in-browser viewing with no third-party tools: PDF (pagination & zoom), DOCX, Excel XLSX/CSV (sheet tabs), and video streaming',
+          'Instant full-text search (FTS) and hybrid AI search (RAG) — ask questions across company documents and get answers with source citations, strictly scoped to user permissions',
+        ],
+        screen: 'Documents & AI Knowledge Base: permissioned folder tree, Notion-style editor, in-browser PDF/XLSX preview, and RAG AI search with citations',
+      },
     ],
     chain: [
       ['crm', 'Customer, owner, and acquisition source.'],
@@ -196,6 +207,7 @@ export const enPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
       ['How do we get a printable PDF?', 'Open the print view right from any document and download PDF. Multiple invoices can be exported as one archive.'],
       ['Do suppliers need a workspace account to use the Supplier Portal?', 'No. Vendors open a secure rotatable link that shows only their own purchase orders. They can confirm, mark shipped, or decline orders, set expected ship dates, leave comments, and upload invoices (PDF, images, XLSX) directly into the order.'],
       ['Does FutureERP support multiple countries and currencies?', 'Yes. Modular Country Packs are configured per organization with local VAT rates, currencies, tax ID checksum validation, print forms, and bank statements — including UAE (AED, VAT 5%/0%/exempt, TRN, IBAN) alongside extensible regional packs such as Kazakhstan.'],
+      ['How do the knowledge base, file storage, and AI search work in Documents?', 'Documents & AI Knowledge Base provides a folder hierarchy with granular access (workspace, selected departments, personal) enforced by PostgreSQL RLS, a Notion-style WYSIWYG editor (headings, tables, checklists, slash menu), S3 storage with in-browser viewing for PDF (pagination & zoom), DOCX, XLSX/CSV (sheet tabs), and streaming video, plus instant FTS and hybrid AI search (RAG) that answers with source citations strictly within the user’s permissions.'],
     ],
   },
 };

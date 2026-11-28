@@ -42,6 +42,7 @@ export const enModules: Dict['modules'] = {
       ['Quotes', 'built from options and grouped line items'],
       ['Supplier portal', 'secure rotatable link with no account needed: vendors view orders, confirm/ship/decline, comment, and upload invoices'],
       ['Country packs', 'modular per-organization VAT rates, currencies, tax ID validation, and forms — including UAE (AED, VAT 5%, TRN, IBAN)'],
+      ['Documents & AI Knowledge Base', 'folders with workspace/department/personal RLS access, Notion-style editor, S3 storage with in-browser PDF, DOCX, XLSX/CSV & video viewer, FTS and RAG AI search with source links'],
     ],
     caption: 'Recording: a customer is selected on an invoice, a product line is added, price fills from the price tier, totals recalculate, and the document is posted.',
   },

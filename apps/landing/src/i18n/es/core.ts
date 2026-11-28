@@ -63,6 +63,7 @@ export const esCore: Pick<Dict, 'alternative' | 'nav' | 'hero' | 'player' | 'mor
       ['Portal de proveedores', 'enlace seguro rotable sin cuenta: pedidos del proveedor, estado de envío, comentarios y carga de facturas'],
       ['Paquetes por país', 'multipaís y multidivisa por organización: EAU (AED, IVA 5%, TRN, IBAN) y paquetes regionales modulares'],
       ['REST API y webhooks', 'API pública v1 (OpenAPI 3.0.3), tokens Bearer y webhooks salientes HMAC-SHA256'],
+      ['Documentos y base de conocimiento con IA', 'jerarquía de carpetas con permisos RLS, editor estilo Notion, S3 + visor en navegador de PDF/DOCX/XLSX/video, FTS y búsqueda AI RAG con citas de fuentes'],
     ],
     platform: 'Los datos de cada empresa están aislados a nivel de base de datos. Interfaz en ruso, inglés y español. Puede desplegarse en tu propio servidor.',
   },

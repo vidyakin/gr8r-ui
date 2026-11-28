@@ -38,6 +38,7 @@ export const SECTION_OF_API_PATH: ReadonlyMap<string, PositionSection> = new Map
   ['/bom-lines', 'production'],
   ['/whiteboards', 'projects'],
   ['/chats', 'projects'],
+  ['/kb', 'projects'],
 ]);
 
 /** Тип вида номенклатуры совпадает с видом товара каталога */

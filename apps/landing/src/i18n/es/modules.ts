@@ -42,6 +42,7 @@ export const esModules: Dict['modules'] = {
       ['Presupuestos', 'armados con opciones y grupos de partidas'],
       ['Portal de proveedores', 'enlace seguro rotable sin cuenta: pedidos propios, confirmar/enviar/rechazar, comentarios y carga de facturas'],
       ['Paquetes por país', 'IVA, divisas, validación fiscal y formularios por organización — incluyendo EAU (AED, IVA 5%, TRN, IBAN)'],
+      ['Documentos y base de conocimiento con IA', 'carpetas con permisos RLS (espacio, departamentos, personales), editor estilo Notion, S3 con visor integrado de PDF, DOCX, XLSX/CSV y video, FTS y búsqueda RAG con enlaces a fuentes'],
     ],
     caption: 'Grabación: se elige cliente en la factura, se añade un producto, el precio se toma de la tarifa, se recalculan totales y se contabiliza.',
   },

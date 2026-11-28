@@ -1,0 +1,553 @@
+/* Стили раздела «Документы»: просмотрщик и TipTap WYSIWYG-редактор */
+.kb-viewer {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.kb-viewer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.kb-title-input {
+  flex: 1 1 220px;
+  min-width: 160px;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  padding: 4px 8px;
+  outline: none;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.kb-title-input:hover {
+  border-color: var(--border);
+}
+
+.kb-title-input:focus {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.kb-viewer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.kb-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.kb-viewer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.kb-viewer-stack {
+  max-width: 920px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------- TipTap WYSIWYG ---------- */
+.kb-note-wrap {
+  max-width: 860px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.kb-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+
+.kb-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.kb-editor-content .ProseMirror {
+  min-height: 440px;
+  padding: 24px 28px;
+  outline: none;
+  font-size: var(--fs-md);
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.kb-editor-content .ProseMirror p {
+  margin: 0 0 10px;
+}
+
+.kb-editor-content .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-4);
+  pointer-events: none;
+  height: 0;
+}
+
+.kb-editor-content .ProseMirror h1 {
+  font-size: 1.65em;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 20px 0 10px;
+}
+
+.kb-editor-content .ProseMirror h2 {
+  font-size: 1.35em;
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 18px 0 8px;
+}
+
+.kb-editor-content .ProseMirror h3 {
+  font-size: 1.12em;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 14px 0 6px;
+}
+
+.kb-editor-content .ProseMirror ul,
+.kb-editor-content .ProseMirror ol {
+  padding-left: 22px;
+  margin: 6px 0 12px;
+}
+
+.kb-editor-content .ProseMirror ul {
+  list-style: disc;
+}
+
+.kb-editor-content .ProseMirror ol {
+  list-style: decimal;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] li > label {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  user-select: none;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] li > div {
+  flex: 1 1 auto;
+}
+
+.kb-editor-content .ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div p {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.kb-editor-content .ProseMirror blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 2px 0 2px 14px;
+  margin: 12px 0;
+  color: var(--text-2);
+}
+
+.kb-editor-content .ProseMirror code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+}
+
+.kb-editor-content .ProseMirror pre {
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 12px 14px;
+  margin: 12px 0;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  overflow-x: auto;
+}
+
+.kb-editor-content .ProseMirror pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.kb-editor-content .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 18px 0;
+}
+
+.kb-editor-content .ProseMirror a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kb-editor-content .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 14px 0;
+  table-layout: fixed;
+}
+
+.kb-editor-content .ProseMirror th,
+.kb-editor-content .ProseMirror td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  min-width: 72px;
+  vertical-align: top;
+  position: relative;
+}
+
+.kb-editor-content .ProseMirror th {
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.kb-editor-content .ProseMirror .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.kb-slash-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 228px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-pop);
+}
+
+.kb-slash-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.kb-slash-item:hover,
+.kb-slash-item.is-active {
+  background: var(--surface-2);
+}
+
+/* ---------- Viewers (PDF / Video / DOCX / File) ---------- */
+.kb-viewer-body--pdf {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.kb-pdf-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kb-pdf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+
+.kb-pdf-page-input {
+  width: 56px;
+  height: 26px;
+  padding: 2px 6px;
+  text-align: center;
+  font-size: var(--fs-xs);
+}
+
+.kb-pdf-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-pdf-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px 24px;
+  background: var(--sunken);
+}
+
+.kb-pdf-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  box-shadow: var(--shadow-card);
+  background: #fff;
+}
+
+.kb-pdf-canvas {
+  display: block;
+}
+
+.kb-pdf-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: auto;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.kb-pdf-rendering {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 4px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.kb-video-player {
+  width: 100%;
+  max-height: 540px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: #000;
+}
+
+.kb-file-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.kb-file-card-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.kb-file-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.kb-section-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+
+.kb-extracted-text {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 16px 20px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--fs);
+  line-height: 1.6;
+  color: var(--text-2);
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+/* ---------- DOCX & XLSX Viewers ---------- */
+.kb-doc-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kb-doc-text-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.kb-docx-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 24px;
+  background: var(--sunken);
+}
+
+.kb-docx-host .docx-wrapper {
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.kb-docx-host .docx-wrapper > section.docx {
+  box-shadow: var(--shadow-card);
+  margin-bottom: 16px;
+}
+
+.kb-xlsx-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.kb-xlsx-notice {
+  padding: 8px 16px;
+  font-size: var(--fs-xs);
+  color: var(--amber);
+  background: var(--amber-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.kb-xlsx-table {
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+  color: var(--text);
+  min-width: 100%;
+}
+
+.kb-xlsx-table th,
+.kb-xlsx-table td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  white-space: pre-wrap;
+  max-width: 340px;
+  vertical-align: top;
+}
+
+.kb-xlsx-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: center;
+}
+
+.kb-xlsx-corner {
+  position: sticky;
+  left: 0;
+  z-index: 3 !important;
+  min-width: 40px;
+  background: var(--surface-2);
+}
+
+.kb-xlsx-row-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-weight: 500;
+  text-align: right;
+  min-width: 40px;
+  user-select: none;
+}
