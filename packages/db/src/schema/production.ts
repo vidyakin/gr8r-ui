@@ -304,6 +304,12 @@ export const stockLevels = pgTable(
     replenishment: text('replenishment', { enum: ['purchase', 'production', 'transfer'] }).notNull().default('purchase'),
     /** Склад-источник (только для перемещения) */
     sourceWarehouseId: uuid('source_warehouse_id'),
+    /** Минимальная партия заказа (MOQ), пусто — без ограничения */
+    minOrderQty: numeric('min_order_qty', { precision: 18, scale: 3 }),
+    /** Кратность партии заказа (округление вверх), пусто — без кратности */
+    orderMultiple: numeric('order_multiple', { precision: 18, scale: 3 }),
+    /** Буфер на приёмку / ОТК в днях */
+    safetyLeadDays: integer('safety_lead_days').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -313,6 +319,7 @@ export const stockLevels = pgTable(
     foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'stock_levels_warehouse_fk' }),
     foreignKey({ columns: [t.workspaceId, t.sourceWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'stock_levels_source_fk' }),
     check('stock_levels_qty_chk', sql`${t.minQty} >= 0 and ${t.maxQty} >= ${t.minQty}`),
+    check('stock_levels_lot_sizing_chk', sql`(${t.minOrderQty} is null or ${t.minOrderQty} >= 0) and (${t.orderMultiple} is null or ${t.orderMultiple} >= 0) and ${t.safetyLeadDays} >= 0`),
     check('stock_levels_replenishment_chk', sql`${t.replenishment} in ('purchase','production','transfer')`),
     // перемещению нужен склад-источник, отличный от склада-получателя
     // перемещение — только на конкретный склад: у нормы по компании склада-получателя нет

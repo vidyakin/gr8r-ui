@@ -5,10 +5,12 @@
    Правила и чистые расчёты — packages/shared/src/replenishment.ts, нормы запаса — packages/db/src/stock-levels.ts. */
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
+  applyLotSizing,
   dec,
   explodeBom,
   withItemParams,
   fmt,
+  orderDateWithBuffer,
   startBeforeLead,
   salesMinMax,
   salesStatistics,
@@ -96,12 +98,22 @@ export interface NeedsCalcRow {
   maxQty: string;
   /** Прогноз остатка по периодам */
   forecast: ForecastPeriod[];
-  /** Рекомендуемое количество к заказу */
+  /** Исходный дефицит до применения MOQ и кратности партии */
+  rawRecommendation: string;
+  /** Рекомендуемое количество к заказу (с учётом MOQ и кратности партии) */
   recommendation: string;
+  /** Минимальная партия заказа (MOQ) */
+  minOrderQty: string | null;
+  /** Кратность партии заказа */
+  orderMultiple: string | null;
+  /** Буфер на приёмку / ОТК, дней */
+  safetyLeadDays: number;
   /** Просрочено: движения с прошедшей датой и добор до максимума при остатке ниже минимума */
   overdue: string;
   /** Дата потребности: начало периода, где нужен заказ */
   dueDate: string | null;
+  /** Дата размещения заказа с учётом срока поставки/изготовления и буфера на приёмку/ОТК */
+  orderDate: string | null;
   /** Средние продажи в день (методики по продажам) */
   avgPerDay: string;
   /** Срок поставки, дней */
@@ -198,20 +210,23 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
     const dem = demand.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
     const avgPerDay = history.get(query.byWarehouse && level.warehouseId ? `${level.productId}:${level.warehouseId}` : level.productId) ?? '0.000';
     const leadDays = made ? (made.leadDays ?? 0) : (product.leadDays ?? 0);
-    let recommendation = '0.000';
+    let rawRecommendation = '0.000';
     let overdue = '0.000';
     let forecast: ForecastPeriod[] = [];
     if (query.method === 'orders') {
       const f = stockForecast({ balance: fmt(balance, 3), periods, incoming: inc, demand: dem, minQty: level.minQty, maxQty: level.maxQty, today: now });
-      recommendation = f.recommendation;
+      rawRecommendation = f.recommendation;
       overdue = f.overdue;
       forecast = f.periods;
     } else if (query.method === 'sales_minmax') {
-      recommendation = salesMinMax(fmt(balance, 3), level.minQty, level.maxQty);
+      rawRecommendation = salesMinMax(fmt(balance, 3), level.minQty, level.maxQty);
       forecast = stockForecast({ balance: fmt(balance, 3), periods, incoming: [], demand: [], minQty: level.minQty, maxQty: level.maxQty, today: now }).periods;
     } else {
-      recommendation = salesStatistics({ avgPerDay, leadDays: String(leadDays), balance: fmt(balance, 3), safetyDays: String(safety.safetyDays ?? 0), safetyPct: safety.safetyPct ?? null });
+      rawRecommendation = salesStatistics({ avgPerDay, leadDays: String(leadDays), balance: fmt(balance, 3), safetyDays: String(safety.safetyDays ?? 0), safetyPct: safety.safetyPct ?? null });
     }
+    const recommendation = applyLotSizing(rawRecommendation, { minOrderQty: level.minOrderQty, orderMultiple: level.orderMultiple });
+    const dueDate = dueDateOf(forecast, inc);
+    const orderDate = dueDate ? orderDateWithBuffer(dueDate, level.replenishment === 'transfer' ? 0 : leadDays, level.safetyLeadDays) : null;
     const supplierId = level.replenishment === 'purchase' ? await supplierForProduct(db, level.productId) : null;
     const last = supplierId ? await lastSupplierPrice(db, level.productId, supplierId) : { price: null, date: null };
     const price = last.price ?? product.purchasePrice;
@@ -229,9 +244,14 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
       minQty: level.minQty,
       maxQty: level.maxQty,
       forecast,
+      rawRecommendation,
       recommendation,
+      minOrderQty: level.minOrderQty,
+      orderMultiple: level.orderMultiple,
+      safetyLeadDays: level.safetyLeadDays,
       overdue,
-      dueDate: dueDateOf(forecast, inc),
+      dueDate,
+      orderDate,
       avgPerDay,
       leadDays,
       supplierId,
@@ -479,16 +499,25 @@ export async function createNeedsDrafts(
       .map(s => [s.productId, s.defaultItemId!] as const),
   );
   const cal = await calendarContext(db, ctx.workspaceId);
-  // дата поступления — дата дефицита, но не раньше «сегодня + срок» (поставки или изготовления): прошлую дату заказ не исполнит
+  // дата поступления — дата дефицита, но не раньше «сегодня + срок + буфер» (поставки или изготовления): прошлую дату заказ не исполнит
+  const prodIds = [...new Set(input.lines.map(l => l.productId))];
   const leadOf = new Map<string, number>();
-  for (const p of await db.select({ id: products.id, leadDays: products.leadDays }).from(products).where(inArray(products.id, [...new Set(input.lines.map(l => l.productId))])))
-    leadOf.set(p.id, p.leadDays);
+  if (prodIds.length) {
+    for (const p of await db.select({ id: products.id, leadDays: products.leadDays }).from(products).where(inArray(products.id, prodIds)))
+      leadOf.set(p.id, p.leadDays);
+  }
   if (input.replenishment === 'production')
     for (const [productId, itemId] of itemOf) {
       const [it] = await db.select({ leadDays: manufacturedItems.leadDays }).from(manufacturedItems).where(eq(manufacturedItems.id, itemId)).limit(1);
       if (it) leadOf.set(productId, it.leadDays);
     }
-  const earliest = (l: NeedsDraftLine): string => (input.replenishment === 'transfer' ? today() : shiftDays(today(), leadOf.get(l.productId) ?? 0));
+  const safetyOf = new Map<string, number>();
+  if (prodIds.length) {
+    for (const sl of await db.select({ productId: stockLevels.productId, warehouseId: stockLevels.warehouseId, safetyLeadDays: stockLevels.safetyLeadDays }).from(stockLevels).where(inArray(stockLevels.productId, prodIds)))
+      safetyOf.set(`${sl.productId}:${sl.warehouseId ?? ''}`, sl.safetyLeadDays);
+  }
+  const safetyDaysFor = (l: NeedsDraftLine): number => safetyOf.get(`${l.productId}:${l.warehouseId ?? ''}`) ?? safetyOf.get(`${l.productId}:`) ?? 0;
+  const earliest = (l: NeedsDraftLine): string => shiftDays(today(), (input.replenishment === 'transfer' ? 0 : (leadOf.get(l.productId) ?? 0)) + safetyDaysFor(l));
   const lineDate = (l: NeedsDraftLine): string => {
     const want = l.date || input.date || today();
     const min = earliest(l);

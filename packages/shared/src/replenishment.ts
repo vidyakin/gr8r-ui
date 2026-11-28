@@ -244,3 +244,24 @@ export function batchFactor(qty: string, batchQty: string): string {
   if (b <= 0n) return '0.000';
   return fmt(div(dec(qty), b), 3);
 }
+
+/** Политика партионности заказа: минимум (MOQ) и кратность партии (округление вверх) без float */
+export function applyLotSizing(qty: string, opts: { minOrderQty?: string | null; orderMultiple?: string | null }): string {
+  let q = dec(qty);
+  if (q <= 0n) return '0.000';
+  const moq = opts.minOrderQty ? dec(opts.minOrderQty) : 0n;
+  if (moq > 0n && q < moq) q = moq;
+  const mult = opts.orderMultiple ? dec(opts.orderMultiple) : 0n;
+  if (mult > 0n) {
+    // наименьшее целое кратное mult, не меньшее q
+    const batches = (q + mult - 1n) / mult;
+    q = batches * mult;
+  }
+  return fmt(q, 3);
+}
+
+/** Дата размещения заказа с учётом срока поставки/изготовления и буфера на приёмку/ОТК */
+export function orderDateWithBuffer(dueDate: string, leadDays: number, safetyLeadDays = 0): string {
+  const total = Math.max(0, Math.trunc(leadDays)) + Math.max(0, Math.trunc(safetyLeadDays));
+  return addDays(dueDate, -total);
+}
