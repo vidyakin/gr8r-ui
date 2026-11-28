@@ -1,14 +1,20 @@
 /* Планирование загрузки: справочник ключевых ресурсов, сменные графики, потребность в ресурсах и расчёт загрузки.
    Расчётные функции — чистые, в packages/shared/src/planning.ts; здесь — чтение и запись данных. */
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import {
+  add,
+  addDays,
   autoSchedule,
   computeHourlyLoad,
   computeLoad,
   dec,
   fmt,
   mul,
+  scheduleBackward,
+  scheduleBatchFiniteCapacity,
   zonedInstant,
+  type BatchOrderInput,
+  type BatchScheduleResult,
   type BusyLoad,
   type CalendarDef,
   type CalendarException,
@@ -30,7 +36,7 @@ import type { DocCtx } from './documents';
 import { uuidv7 } from './uuid';
 import { calendarExceptions, documentLines, documentResources, productResources, products, resources, workCalendars, workspaceHolidays } from './schema';
 import { members } from './schema/people';
-import { pieceworkLines, productionOperations, productionComponents, productionHeaders, productionStages, workCenters } from './schema/production';
+import { bomLines, manufacturedItems, operationAltWorkCenters, operations, pieceworkLines, productionOperations, productionComponents, productionHeaders, productionStages, workCenters } from './schema/production';
 import { tasks } from './schema/work';
 import { workOrderAssignments } from './schema/services';
 import { documents, workspaces } from './schema';
@@ -464,12 +470,19 @@ export interface ScheduleAssignmentView {
  * Автопланирование заказа на производство: операции расставляются от даты старта по порядку этапов
  * в пределах свободной мощности участков, сотрудников и ресурсов. Ручные даты не двигаются.
  */
-export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: string): Promise<{ assignments: ScheduleAssignmentView[]; forecastEnd: string | null }> {
+export async function scheduleProductionOrder(
+  db: Db,
+  ctx: DocCtx,
+  orderId: string,
+  opts: { direction?: 'forward' | 'backward'; dueDate?: string } = {},
+): Promise<{ assignments: ScheduleAssignmentView[]; forecastStart?: string | null; forecastEnd: string | null }> {
   const [doc] = await db.select().from(documents).where(eq(documents.id, orderId)).limit(1);
   if (!doc) throw new DomainError(404, 'not_found', 'The document does not exist');
   if (doc.type !== 'production_order') throw new DomainError(422, 'invalid_type', 'This is not a production order');
   const [header] = await db.select().from(productionHeaders).where(eq(productionHeaders.documentId, orderId)).limit(1);
+  const direction = opts.direction ?? 'forward';
   const from = header?.plannedStart ? header.plannedStart.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const dueDate = opts.dueDate ?? (header?.plannedEnd ? header.plannedEnd.toISOString().slice(0, 10) : addDaysLocal(from, 14));
 
   const assignments = await db.select().from(productionOperations).where(eq(productionOperations.documentId, orderId)).orderBy(asc(productionOperations.sortOrder));
   if (!assignments.length) throw new DomainError(422, 'no_operations', 'The order has no operations with executors');
@@ -478,12 +491,16 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
   const stageRows = await db.select().from(productionStages);
   const stageOrder = new Map(stageRows.map(s => [s.id, s.sortOrder]));
 
-  // норматив потребности в ресурсах по операциям
+  // норматив потребности в ресурсах и переналадка по операциям
   const componentById = new Map((await db.select().from(productionComponents).where(eq(productionComponents.documentId, orderId))).map(c => [c.id, c]));
   const productIds = [...new Set(assignments.map(a => a.operationId).filter((x): x is string => !!x))];
   const norms = productIds.length
     ? await db.select().from(productResources).where(inArray(productResources.productId, productIds))
     : [];
+  const opSpecs = productIds.length
+    ? await db.select().from(operations).where(inArray(operations.productId, productIds))
+    : [];
+  const setupByProduct = new Map(opSpecs.map(o => [o.productId, o.setupHours]));
   const normByProduct = new Map<string, { resourceId: string; hoursPerUnit: string }[]>();
   for (const n of norms) {
     const list = normByProduct.get(n.productId) ?? [];
@@ -516,10 +533,12 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
   }
 
   // занятая мощность другими заказами (операции этого заказа не учитываем)
-  const otherEntries = (await loadEntries(db, ctx.workspaceId, from, addDaysLocal(from, 120))).filter(e => e.documentId !== orderId);
+  const loadFrom = direction === 'backward' ? addDaysLocal(dueDate, -120) : from;
+  const loadTo = direction === 'backward' ? dueDate : addDaysLocal(from, 120);
+  const otherEntries = (await loadEntries(db, ctx.workspaceId, loadFrom, loadTo)).filter(e => e.documentId !== orderId);
   // занятость по дням — тем же расчётом, что и загрузка (часы ложатся на рабочие дни строки)
   const busy: BusyLoad = {};
-  for (const r of computeLoad(rows, otherEntries, from, addDaysLocal(from, 120), calCtx.holidays, calCtx.exceptionsByScope)) {
+  for (const r of computeLoad(rows, otherEntries, loadFrom, loadTo, calCtx.holidays, calCtx.exceptionsByScope)) {
     const map: Record<string, string> = {};
     for (const d of r.days) if (dec(d.hours) > 0n) map[d.date] = d.hours;
     busy[r.rowId] = map;
@@ -536,6 +555,7 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
       id: a.id,
       stageOrder: a.stageId ? (stageOrder.get(a.stageId) ?? 0) : 999,
       demands,
+      setupHours: a.operationId ? (setupByProduct.get(a.operationId) ?? '0') : '0',
       manualStart: a.autoPlanned ? null : a.plannedStart,
       manualEnd: a.autoPlanned ? null : a.plannedEnd,
       operationName: c?.operation ?? '',
@@ -544,22 +564,32 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
     };
   });
 
-  const result: ScheduleResult = autoSchedule(
-    units.map(u => ({ id: u.id, stageOrder: u.stageOrder, demands: u.demands, manualStart: u.manualStart, manualEnd: u.manualEnd })),
-    rows,
-    from,
-    { holidays: calCtx.holidays, exceptionsByScope: calCtx.exceptionsByScope, busy },
-  );
+  const scheduleInput = units.map(u => ({
+    id: u.id,
+    stageOrder: u.stageOrder,
+    demands: u.demands,
+    setupHours: u.setupHours,
+    manualStart: u.manualStart,
+    manualEnd: u.manualEnd,
+  }));
+  const scheduleOpts = { holidays: calCtx.holidays, exceptionsByScope: calCtx.exceptionsByScope, busy };
+  const result: ScheduleResult =
+    direction === 'backward'
+      ? scheduleBackward(scheduleInput, rows, dueDate, scheduleOpts)
+      : autoSchedule(scheduleInput, rows, from, scheduleOpts);
 
-  // записываем даты
+  // записываем даты (ручные даты оставляем с autoPlanned = false)
   for (const r of result.units) {
     const u = units.find(x => x.id === r.id)!;
-    await db
-      .update(productionOperations)
-      .set({ plannedStart: r.start, plannedEnd: r.end, autoPlanned: true })
-      .where(eq(productionOperations.id, r.id));
-    const [a] = await db.select().from(productionOperations).where(eq(productionOperations.id, r.id)).limit(1);
-    if (a?.taskId) await db.update(tasks).set({ startDate: r.start, dueDate: r.end, updatedAt: new Date() }).where(eq(tasks.id, a.taskId));
+    const isManual = !!(u.manualStart && u.manualEnd);
+    if (!isManual) {
+      await db
+        .update(productionOperations)
+        .set({ plannedStart: r.start, plannedEnd: r.end, autoPlanned: true })
+        .where(eq(productionOperations.id, r.id));
+      const [a] = await db.select().from(productionOperations).where(eq(productionOperations.id, r.id)).limit(1);
+      if (a?.taskId) await db.update(tasks).set({ startDate: r.start, dueDate: r.end, updatedAt: new Date() }).where(eq(tasks.id, a.taskId));
+    }
     // ресурсы операции попадают в закладку «Ресурсы» заказа
     const normsFor = (u.demands ?? []).filter(d => d.rowId && !memberIds.includes(d.rowId) && !workCenterIds.includes(d.rowId));
     if (normsFor.length && r.start && r.end) {
@@ -584,11 +614,17 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
     }
   }
 
-  // прогнозный финиш — в шапку заказа, если срок не задан вручную
+  // прогнозный финиш / старт — в шапку заказа, если не заданы вручную
   if (result.forecastEnd && !header?.plannedEnd) {
     await db
       .update(productionHeaders)
       .set({ plannedEnd: new Date(`${result.forecastEnd}T23:59:59Z`) })
+      .where(eq(productionHeaders.documentId, orderId));
+  }
+  if (direction === 'backward' && result.forecastStart && !header?.plannedStart) {
+    await db
+      .update(productionHeaders)
+      .set({ plannedStart: new Date(`${result.forecastStart}T00:00:00Z`) })
       .where(eq(productionHeaders.documentId, orderId));
   }
 
@@ -611,7 +647,7 @@ export async function scheduleProductionOrder(db: Db, ctx: DocCtx, orderId: stri
     };
   });
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'document.updated', entity: 'document', recordId: orderId, actorId: ctx.memberId, payload: { changes: ['schedule'] } });
-  return { assignments: view, forecastEnd: result.forecastEnd };
+  return { assignments: view, forecastStart: result.forecastStart ?? null, forecastEnd: result.forecastEnd };
 }
 
 /** Сдвиг операции в планировщике: даты и (по желанию) исполнитель или участок */
@@ -853,4 +889,276 @@ export async function syncWorkOrderResources(db: Db, ctx: DocCtx, documentId: st
       have.add(`${line.id}:${n.resourceId}`);
     }
   }
+}
+
+/* ---------------- пакетное перепланирование (APS) и CTP ---------------- */
+
+export interface RescheduleShiftItem {
+  operationId: string;
+  orderId: string;
+  orderNumber: string;
+  operationName: string;
+  oldStart: string | null;
+  oldEnd: string | null;
+  newStart: string | null;
+  newEnd: string | null;
+  oldWorkCenterId: string | null;
+  newWorkCenterId: string | null;
+}
+
+export interface RescheduleBatchResponse {
+  dryRun: boolean;
+  orders: BatchScheduleResult['orders'];
+  lateRisks: BatchScheduleResult['lateRisks'];
+  shifts: RescheduleShiftItem[];
+}
+
+async function allWorkspaceLoadRows(db: Db, workspaceId: string, calCtx: Awaited<ReturnType<typeof calendarContext>>): Promise<LoadRow[]> {
+  const rows: LoadRow[] = [];
+  const ms = await db.select().from(members).where(eq(members.workspaceId, workspaceId));
+  for (const m of ms)
+    rows.push({ id: m.id, rowType: 'member', name: m.name, capacityHoursPerDay: null, calendar: (m.calendarId ? calCtx.calendars.get(m.calendarId) : null) ?? calCtx.defaultCalendar });
+  const ws = await db.select().from(workCenters).where(and(eq(workCenters.workspaceId, workspaceId), isNull(workCenters.archivedAt)));
+  for (const w of ws)
+    rows.push({ id: w.id, rowType: 'work_center', name: w.name, capacityHoursPerDay: w.capacityHoursPerDay, calendar: (w.calendarId ? calCtx.calendars.get(w.calendarId) : null) ?? calCtx.defaultCalendar });
+  const rs = await db.select().from(resources).where(and(eq(resources.workspaceId, workspaceId), isNull(resources.archivedAt)));
+  for (const r of rs) {
+    const cal = (r.calendarId ? calCtx.calendars.get(r.calendarId) : null) ?? calCtx.defaultCalendar;
+    const hours = cal ? Number(cal.hoursPerDay) : 8;
+    rows.push({ id: r.id, rowType: 'resource', name: r.name, capacityHoursPerDay: (hours * r.capacityUnits).toFixed(3), calendar: cal });
+  }
+  return rows;
+}
+
+/**
+ * Пакетное перепланирование открытых заказов на производство по конечной мощности (APS).
+ * dryRun = true возвращает предпросмотр сдвигов и рисков опоздания без записи в БД.
+ */
+export async function rescheduleOpenOrders(
+  db: Db,
+  ctx: DocCtx,
+  opts: { dryRun?: boolean; from?: string; direction?: 'forward' | 'backward' } = {},
+): Promise<RescheduleBatchResponse> {
+  const dryRun = !!opts.dryRun;
+  const from = opts.from ?? new Date().toISOString().slice(0, 10);
+  const direction = opts.direction ?? 'forward';
+
+  const openDocs = await db
+    .select({ doc: documents, header: productionHeaders })
+    .from(documents)
+    .leftJoin(productionHeaders, eq(productionHeaders.documentId, documents.id))
+    .where(and(eq(documents.workspaceId, ctx.workspaceId), eq(documents.type, 'production_order'), notInArray(documents.state, ['done', 'cancelled', 'closed'])))
+    .orderBy(asc(documents.date), asc(documents.number));
+
+  if (!openDocs.length) return { dryRun, orders: [], lateRisks: [], shifts: [] };
+
+  const orderIds = openDocs.map(d => d.doc.id);
+  const allOps = await db.select().from(productionOperations).where(inArray(productionOperations.documentId, orderIds)).orderBy(asc(productionOperations.sortOrder));
+  if (!allOps.length) return { dryRun, orders: [], lateRisks: [], shifts: [] };
+
+  const allComps = await db.select().from(productionComponents).where(inArray(productionComponents.documentId, orderIds));
+  const compById = new Map(allComps.map(c => [c.id, c]));
+  const stageRows = await db.select().from(productionStages).where(eq(productionStages.workspaceId, ctx.workspaceId));
+  const stageOrder = new Map(stageRows.map(s => [s.id, s.sortOrder]));
+
+  const opProductIds = [...new Set(allOps.map(a => a.operationId).filter((x): x is string => !!x))];
+  const opSpecs = opProductIds.length ? await db.select().from(operations).where(inArray(operations.productId, opProductIds)) : [];
+  const setupByProduct = new Map(opSpecs.map(o => [o.productId, o.setupHours]));
+
+  const altRows = opProductIds.length
+    ? await db.select().from(operationAltWorkCenters).where(inArray(operationAltWorkCenters.operationId, opProductIds)).orderBy(asc(operationAltWorkCenters.priority))
+    : [];
+  const altByOp = new Map<string, { workCenterId: string; priority: number; efficiency: string }[]>();
+  for (const a of altRows) {
+    const list = altByOp.get(a.operationId) ?? [];
+    list.push({ workCenterId: a.workCenterId, priority: a.priority, efficiency: a.efficiency });
+    altByOp.set(a.operationId, list);
+  }
+
+  const norms = opProductIds.length ? await db.select().from(productResources).where(inArray(productResources.productId, opProductIds)) : [];
+  const normByProduct = new Map<string, { resourceId: string; hoursPerUnit: string }[]>();
+  for (const n of norms) {
+    const list = normByProduct.get(n.productId) ?? [];
+    list.push({ resourceId: n.resourceId, hoursPerUnit: n.hoursPerUnit });
+    normByProduct.set(n.productId, list);
+  }
+
+  const opsByDoc = new Map<string, (typeof allOps)[number][]>();
+  for (const op of allOps) opsByDoc.set(op.documentId, [...(opsByDoc.get(op.documentId) ?? []), op]);
+
+  const batchOrders: BatchOrderInput[] = openDocs
+    .filter(d => (opsByDoc.get(d.doc.id)?.length ?? 0) > 0)
+    .map((d, i) => {
+      const docOps = opsByDoc.get(d.doc.id)!;
+      const startDate = d.header?.plannedStart ? d.header.plannedStart.toISOString().slice(0, 10) : from;
+      const dueDate = d.header?.plannedEnd ? d.header.plannedEnd.toISOString().slice(0, 10) : null;
+      return {
+        orderId: d.doc.id,
+        orderNumber: d.doc.number ?? '',
+        priority: i + 1,
+        startDate: startDate < from ? from : startDate,
+        dueDate,
+        direction,
+        units: docOps.map(a => ({
+          id: a.id,
+          stageOrder: a.stageId ? (stageOrder.get(a.stageId) ?? 0) : 999,
+          memberId: a.memberId,
+          workCenterId: a.workCenterId,
+          hours: a.plannedHours,
+          resourceDemands: (a.operationId ? (normByProduct.get(a.operationId) ?? []) : []).map(n => ({
+            rowId: n.resourceId,
+            hours: fmt(mul(dec(n.hoursPerUnit), dec(a.plannedQty)), 3),
+          })),
+          setupHours: a.operationId ? (setupByProduct.get(a.operationId) ?? '0') : '0',
+          manualStart: a.autoPlanned ? null : a.plannedStart,
+          manualEnd: a.autoPlanned ? null : a.plannedEnd,
+          altWorkCenters: a.operationId ? (altByOp.get(a.operationId) ?? []) : [],
+        })),
+      };
+    });
+
+  const calCtx = await calendarContext(db, ctx.workspaceId);
+  const rows = await allWorkspaceLoadRows(db, ctx.workspaceId, calCtx);
+  const result = scheduleBatchFiniteCapacity(batchOrders, rows, { holidays: calCtx.holidays, exceptionsByScope: calCtx.exceptionsByScope });
+
+  const opById = new Map(allOps.map(o => [o.id, o]));
+  const docNumById = new Map(openDocs.map(d => [d.doc.id, d.doc.number]));
+  const shifts: RescheduleShiftItem[] = [];
+
+  for (const ord of result.orders) {
+    for (const u of ord.units) {
+      const prev = opById.get(u.id);
+      if (!prev || u.manual) continue;
+      if (prev.plannedStart !== u.start || prev.plannedEnd !== u.end || prev.workCenterId !== u.workCenterId) {
+        shifts.push({
+          operationId: u.id,
+          orderId: ord.orderId,
+          orderNumber: docNumById.get(ord.orderId) ?? '',
+          operationName: compById.get(prev.componentId)?.operation ?? '',
+          oldStart: prev.plannedStart,
+          oldEnd: prev.plannedEnd,
+          newStart: u.start,
+          newEnd: u.end,
+          oldWorkCenterId: prev.workCenterId,
+          newWorkCenterId: u.workCenterId,
+        });
+      }
+      if (!dryRun) {
+        await db
+          .update(productionOperations)
+          .set({ plannedStart: u.start, plannedEnd: u.end, workCenterId: u.workCenterId, autoPlanned: true })
+          .where(eq(productionOperations.id, u.id));
+        if (prev.taskId) await db.update(tasks).set({ startDate: u.start, dueDate: u.end, updatedAt: new Date() }).where(eq(tasks.id, prev.taskId));
+      }
+    }
+    if (!dryRun && ord.ctpDate) {
+      const h = openDocs.find(d => d.doc.id === ord.orderId)?.header;
+      if (h && !h.plannedEnd) {
+        await db
+          .update(productionHeaders)
+          .set({ plannedEnd: new Date(`${ord.ctpDate}T23:59:59Z`) })
+          .where(eq(productionHeaders.documentId, ord.orderId));
+      }
+    }
+  }
+
+  if (!dryRun && shifts.length) {
+    await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'production.rescheduled', entity: 'production', recordId: null, actorId: ctx.memberId, payload: { shiftsCount: shifts.length } });
+  }
+
+  return { dryRun, orders: result.orders, lateRisks: result.lateRisks, shifts };
+}
+
+/** Расчёт реальной даты готовности (CTP) для изделия и количества с учётом текущей загрузки */
+export async function calculateCtp(
+  db: Db,
+  workspaceId: string,
+  itemId: string,
+  qty: string,
+): Promise<{
+  itemId: string;
+  itemName: string;
+  qty: string;
+  ctpDate: string | null;
+  totalHours: string;
+  operations: { name: string; workCenterId: string | null; hours: string; start: string | null; end: string | null; scheduled: boolean }[];
+}> {
+  const [item] = await db.select().from(manufacturedItems).where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.id, itemId))).limit(1);
+  if (!item) throw new DomainError(404, 'not_found', 'Manufactured item not found');
+
+  const workLines = await db
+    .select()
+    .from(bomLines)
+    .where(and(eq(bomLines.workspaceId, workspaceId), eq(bomLines.itemId, itemId), eq(bomLines.kind, 'work')))
+    .orderBy(asc(bomLines.sortOrder));
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (!workLines.length) {
+    return { itemId, itemName: item.name, qty, ctpDate: addDays(todayStr, item.leadDays), totalHours: '0.000', operations: [] };
+  }
+
+  const stageRows = await db.select().from(productionStages).where(eq(productionStages.workspaceId, workspaceId));
+  const stageOrder = new Map(stageRows.map(s => [s.id, s.sortOrder]));
+  const opIds = [...new Set(workLines.map(l => l.productId).filter((x): x is string => !!x))];
+  const opSpecs = opIds.length ? await db.select().from(operations).where(inArray(operations.productId, opIds)) : [];
+  const opById = new Map(opSpecs.map(o => [o.productId, o]));
+  const altRows = opIds.length
+    ? await db.select().from(operationAltWorkCenters).where(inArray(operationAltWorkCenters.operationId, opIds)).orderBy(asc(operationAltWorkCenters.priority))
+    : [];
+  const altByOp = new Map<string, { workCenterId: string; priority: number; efficiency: string }[]>();
+  for (const a of altRows) altByOp.set(a.operationId, [...(altByOp.get(a.operationId) ?? []), { workCenterId: a.workCenterId, priority: a.priority, efficiency: a.efficiency }]);
+
+  const calCtx = await calendarContext(db, workspaceId);
+  const rows = await allWorkspaceLoadRows(db, workspaceId, calCtx);
+  const existingEntries = await loadEntries(db, workspaceId, todayStr, addDaysLocal(todayStr, 180));
+  const busy: BusyLoad = {};
+  for (const r of computeLoad(rows, existingEntries, todayStr, addDaysLocal(todayStr, 180), calCtx.holidays, calCtx.exceptionsByScope)) {
+    const map: Record<string, string> = {};
+    for (const d of r.days) if (dec(d.hours) > 0n) map[d.date] = d.hours;
+    busy[r.rowId] = map;
+  }
+
+  const batchUnits = workLines.map(l => {
+    const spec = l.productId ? opById.get(l.productId) : undefined;
+    const basePerUnit = dec(l.hours) > 0n ? dec(l.hours) : dec(spec?.normHours ?? '0');
+    const runHours = mul(basePerUnit, dec(qty));
+    return {
+      id: l.id,
+      stageOrder: l.stageId ? (stageOrder.get(l.stageId) ?? 0) : 999,
+      workCenterId: l.workCenterId ?? spec?.workCenterId ?? null,
+      hours: fmt(runHours, 3),
+      setupHours: spec?.setupHours ?? '0',
+      overlapPct: l.overlapPct,
+      altWorkCenters: l.productId ? (altByOp.get(l.productId) ?? []) : [],
+    };
+  });
+
+  const batch = scheduleBatchFiniteCapacity(
+    [{ orderId: 'ctp-virtual', priority: 1, startDate: todayStr, dueDate: null, units: batchUnits }],
+    rows,
+    { holidays: calCtx.holidays, exceptionsByScope: calCtx.exceptionsByScope, busy },
+  );
+  const ord = batch.orders[0];
+  let totalH = 0n;
+  const opResults = (ord?.units ?? []).map((u, idx) => {
+    totalH = add(totalH, dec(u.hours));
+    const line = workLines[idx];
+    return {
+      name: line?.operation || 'Operation',
+      workCenterId: u.workCenterId,
+      hours: u.hours,
+      start: u.start,
+      end: u.end,
+      scheduled: u.scheduled,
+    };
+  });
+
+  return {
+    itemId,
+    itemName: item.name,
+    qty,
+    ctpDate: ord?.ctpDate ?? addDays(todayStr, item.leadDays),
+    totalHours: fmt(totalH, 3),
+    operations: opResults,
+  };
 }

@@ -220,3 +220,50 @@ export function usePlanningApi() {
     [ws, qc],
   );
 }
+
+export interface ApsShiftItem {
+  operationId: string;
+  orderId: string;
+  orderNumber: string;
+  operationName: string;
+  oldStart: string | null;
+  oldEnd: string | null;
+  newStart: string | null;
+  newEnd: string | null;
+  oldWorkCenterId: string | null;
+  newWorkCenterId: string | null;
+}
+
+export interface ApsLateRiskItem {
+  orderId: string;
+  orderNumber?: string;
+  dueDate: string | null;
+  ctpDate: string | null;
+  lateDays: number;
+  reason: 'capacity' | 'unscheduled';
+}
+
+export interface RescheduleApsResponse {
+  dryRun: boolean;
+  lateRisks: ApsLateRiskItem[];
+  shifts: ApsShiftItem[];
+}
+
+/** Пакетное перепланирование по конечной мощности (APS) */
+export function useRescheduleAps() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return React.useCallback(
+    async (opts: { dryRun: boolean; direction: 'forward' | 'backward' }): Promise<RescheduleApsResponse | null> => {
+      try {
+        const r = await call<RescheduleApsResponse>(ws, 'POST', '/production/planner/reschedule', opts);
+        if (!opts.dryRun) await qc.invalidateQueries({ queryKey: planningKey(ws) });
+        return r;
+      } catch (e) {
+        toast.error(errorMessage(e));
+        return null;
+      }
+    },
+    [ws, qc],
+  );
+}

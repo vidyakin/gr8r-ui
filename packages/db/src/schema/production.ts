@@ -176,6 +176,8 @@ export const bomLines = pgTable(
     unitCode: text('unit_code'),
     /** Отход, % (material) */
     scrapPct: numeric('scrap_pct', { precision: 7, scale: 2 }).notNull().default('0'),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: numeric('overlap_pct', { precision: 5, scale: 2 }).notNull().default('0'),
     /** work */
     operation: text('operation').notNull().default(''),
     workCenterId: uuid('work_center_id'),
@@ -210,6 +212,7 @@ export const bomLines = pgTable(
     // формулы и условия считает expr.ts: длина ограничена там же (EXPR_MAX_LENGTH)
     check('bom_lines_expr_chk', sql`length(coalesce(${t.qtyExpr}, '')) <= 500 and length(coalesce(${t.condition}, '')) <= 500`),
     check('bom_lines_nonneg_chk', sql`${t.qty} >= 0 and ${t.scrapPct} >= 0 and ${t.hours} >= 0`),
+    check('bom_lines_overlap_chk', sql`${t.overlapPct} >= 0 and ${t.overlapPct} <= 100`),
     check('bom_lines_semi_mode_chk', sql`(${t.kind} = 'semi' and ${t.semiMode} is not null and ${t.semiMode} in ('stock','explode')) or (${t.kind} <> 'semi' and ${t.semiMode} is null)`),
     index('bom_lines_item_idx').on(t.itemId, t.sortOrder),
     index('bom_lines_child_idx').on(t.childItemId),
@@ -699,6 +702,8 @@ export const operations = pgTable(
     productId: uuid('product_id').notNull(),
     /** Норма времени на единицу продукции, ч */
     normHours: numeric('norm_hours', { precision: 10, scale: 3 }).notNull().default('0'),
+    /** Время переналадки (на партию), ч */
+    setupHours: numeric('setup_hours', { precision: 8, scale: 3 }).notNull().default('0'),
     /** Участок по умолчанию */
     workCenterId: uuid('work_center_id'),
     createdAt: createdAt(),
@@ -709,6 +714,35 @@ export const operations = pgTable(
     foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'operations_product_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.workCenterId], foreignColumns: [workCenters.workspaceId, workCenters.id], name: 'operations_work_center_fk' }),
     check('operations_norm_chk', sql`${t.normHours} >= 0`),
+    check('operations_setup_chk', sql`${t.setupHours} >= 0`),
+  ],
+);
+
+/** Альтернативные участки для операции (APS: переключение при перегрузке основного участка) */
+export const operationAltWorkCenters = pgTable(
+  'operation_alt_work_centers',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Операция (товар каталога) */
+    operationId: uuid('operation_id').notNull(),
+    /** Альтернативный участок */
+    workCenterId: uuid('work_center_id').notNull(),
+    /** Приоритет выбора (меньше — выше приоритет) */
+    priority: integer('priority').notNull().default(1),
+    /** Коэффициент производительности (> 0, 1.0 = стандарт) */
+    efficiency: numeric('efficiency', { precision: 6, scale: 3 }).notNull().default('1'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('operation_alt_work_centers_ws_id_uq').on(t.workspaceId, t.id),
+    unique('operation_alt_work_centers_op_wc_uq').on(t.workspaceId, t.operationId, t.workCenterId),
+    foreignKey({ columns: [t.workspaceId, t.operationId], foreignColumns: [products.workspaceId, products.id], name: 'operation_alt_wc_operation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.workCenterId], foreignColumns: [workCenters.workspaceId, workCenters.id], name: 'operation_alt_wc_work_center_fk' }).onDelete('cascade'),
+    check('operation_alt_wc_efficiency_chk', sql`${t.efficiency} > 0`),
+    check('operation_alt_wc_priority_chk', sql`${t.priority} >= 1`),
+    index('operation_alt_wc_op_idx').on(t.workspaceId, t.operationId, t.priority),
   ],
 );
 

@@ -7,6 +7,7 @@ import {
   addException,
   archiveCalendar,
   archiveResource,
+  calculateCtp,
   listCalendars,
   listDocumentResources,
   listExceptions,
@@ -16,6 +17,7 @@ import {
   moveOperation,
   removeException,
   removeHoliday,
+  rescheduleOpenOrders,
   saveCalendar,
   saveResource,
   setDocumentResources,
@@ -25,12 +27,14 @@ import {
 } from '@erp/db';
 import {
   calendarExceptionInput,
+  ctpQuery,
   documentResourcesSet,
   holidayInput,
   idParam,
   loadQuery,
   moveOperationInput,
   productResourcesSet,
+  rescheduleBatchInput,
   resourceCreate,
   resourceUpdate,
   workCalendarCreate,
@@ -213,4 +217,15 @@ export const planningRoutes = new Hono<AppEnv>()
     const body = c.req.valid('json');
     await moveOperation(ctx.db, docCtx(ctx), c.req.valid('param').id, body);
     return c.json({ id: c.req.valid('param').id, ...body });
+  })
+  /* ---------------- APS: пакетное перепланирование и расчёт CTP ---------------- */
+  .post('/planner/reschedule', write, zValidator('json', rescheduleBatchInput, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const body = c.req.valid('json');
+    return c.json(await rescheduleOpenOrders(ctx.db, docCtx(ctx), body));
+  })
+  .get('/ctp', zValidator('query', ctpQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const q = c.req.valid('query');
+    return c.json(await calculateCtp(ctx.db, ctx.workspaceId, q.itemId, q.qty));
   });

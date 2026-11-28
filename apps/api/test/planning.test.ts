@@ -211,3 +211,66 @@ describe('checks found in review', () => {
     expect(res.status).toBe(422);
   });
 });
+
+describe('APS: backward scheduling, setupHours, alt work centers, batch reschedule and CTP', () => {
+  test('operation setupHours and alt work centers CRUD work', async () => {
+    const opProd = await mk(owner, '/products', { name: 'Токарная обработка', kind: 'operation' });
+    const altWc = await mk(owner, '/work-centers', { name: 'Участок-дублёр', capacityHoursPerDay: '8' });
+
+    const putOp = await owner.put(`/production/operations/${opProd.id}`, {
+      productId: opProd.id,
+      normHours: '1.5',
+      setupHours: '0.5',
+      workCenterId: center,
+    });
+    expect(putOp.status).toBe(200);
+    expect(putOp.body.setupHours).toBe('0.5');
+
+    const postAlt = await owner.post(`/production/operations/${opProd.id}/alt-work-centers`, {
+      workCenterId: altWc.id,
+      priority: 1,
+      efficiency: '0.8',
+    });
+    expect(postAlt.status).toBe(201);
+    const altId = postAlt.body.id;
+
+    const listAlt = await owner.get(`/production/operations/${opProd.id}/alt-work-centers`);
+    expect(listAlt.status).toBe(200);
+    expect(listAlt.body.items).toHaveLength(1);
+    expect(listAlt.body.items[0].workCenterId).toBe(altWc.id);
+
+    const patchAlt = await owner.patch(`/production/operations/alt-work-centers/${altId}`, { priority: 2, efficiency: '1.2' });
+    expect(patchAlt.status).toBe(200);
+
+    const delAlt = await owner.del(`/production/operations/alt-work-centers/${altId}`);
+    expect(delAlt.status).toBe(200);
+  });
+
+  test('backward scheduling, batch reschedule (dryRun + apply) and CTP calculation', async () => {
+    const ord = (await mk(owner, '/production-orders', { workCenterId: center, plannedStart: '2026-04-06T00:00:00Z', plannedEnd: '2026-04-10T00:00:00Z', items: [{ itemId: item, qty: '1' }] })).id;
+    await owner.post(`/production-orders/${ord}/fill-from-bom`);
+    const detail = (await owner.get(`/production-orders/${ord}`)).body;
+    const compId = detail.components.find((c: any) => c.kind === 'work').id;
+    await owner.post(`/production-orders/${ord}/operations`, { assignments: [{ componentId: compId, memberId, qty: '1' }] });
+
+    const backRes = await owner.post(`/production-orders/${ord}/schedule`, { direction: 'backward', dueDate: '2026-04-10' });
+    expect(backRes.status).toBe(200);
+    // по сменному графику 2/2 (с 2026-01-05) 09 и 10 апреля — выходные, поэтому обратное планирование ставит на 2026-04-08
+    expect(backRes.body.forecastEnd).toBe('2026-04-08');
+
+    const dry = await owner.post('/production/planner/reschedule', { dryRun: true, direction: 'forward', from: '2026-04-06' });
+    expect(dry.status).toBe(200);
+    expect(dry.body.dryRun).toBe(true);
+    expect(Array.isArray(dry.body.shifts)).toBe(true);
+    expect(Array.isArray(dry.body.lateRisks)).toBe(true);
+
+    const apply = await owner.post('/production/planner/reschedule', { dryRun: false, direction: 'forward', from: '2026-04-06' });
+    expect(apply.status).toBe(200);
+    expect(apply.body.dryRun).toBe(false);
+
+    const ctp = await owner.get(`/production/ctp?itemId=${item}&qty=2`);
+    expect(ctp.status).toBe(200);
+    expect(ctp.body.itemId).toBe(item);
+    expect(ctp.body.ctpDate).toBeTruthy();
+  });
+});

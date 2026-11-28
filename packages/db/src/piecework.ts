@@ -15,7 +15,8 @@ import { createDocument, type DocCtx } from './documents';
 import { recordEvent } from './events';
 import { ensureModuleProject } from './modules';
 import { recalcPieceworkReleases } from './production';
-import { documentLines, documents, manufacturedItems, members, operationRates, operations, pieceworkHeaders, pieceworkLines, productionComponents, productionHeaders, productionItems, productionOperations, products, projects, tasks, workCenters } from './schema';
+import { uuidv7 } from './uuid';
+import { documentLines, documents, manufacturedItems, members, operationAltWorkCenters, operationRates, operations, pieceworkHeaders, pieceworkLines, productionComponents, productionHeaders, productionItems, productionOperations, products, projects, tasks, workCenters } from './schema';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -35,6 +36,9 @@ export async function listOperations(db: Db, workspaceId: string) {
   const rates = await db.select().from(operationRates).orderBy(asc(operationRates.productId), asc(operationRates.validFrom));
   const byProduct = new Map<string, typeof operationRates.$inferSelect[]>();
   for (const r of rates) byProduct.set(r.productId, [...(byProduct.get(r.productId) ?? []), r]);
+  const alts = await db.select().from(operationAltWorkCenters).orderBy(asc(operationAltWorkCenters.operationId), asc(operationAltWorkCenters.priority));
+  const altsByOp = new Map<string, typeof operationAltWorkCenters.$inferSelect[]>();
+  for (const a of alts) altsByOp.set(a.operationId, [...(altsByOp.get(a.operationId) ?? []), a]);
   return rows.map(r => ({
     productId: r.product.id,
     name: r.product.name,
@@ -42,7 +46,9 @@ export async function listOperations(db: Db, workspaceId: string) {
     unitCode: r.product.unitCode,
     archived: !!r.product.archivedAt,
     normHours: r.spec?.normHours ?? '0',
+    setupHours: r.spec?.setupHours ?? '0',
     workCenterId: r.spec?.workCenterId ?? null,
+    altWorkCenters: (altsByOp.get(r.product.id) ?? []).map(a => ({ id: a.id, workCenterId: a.workCenterId, priority: a.priority, efficiency: a.efficiency })),
     rates: (byProduct.get(r.product.id) ?? []).map(x => ({ id: x.id, validFrom: x.validFrom, rate: x.rate, unit: x.unit })),
   }));
 }
@@ -55,18 +61,78 @@ async function assertOperationProduct(db: Db, productId: string): Promise<{ id: 
   return p;
 }
 
-/** Норма времени и участок по умолчанию операции */
-export async function setOperationSpec(db: Db, ctx: DocCtx, input: { productId: string; normHours: string; workCenterId?: string | null }): Promise<void> {
+/** Норма времени, переналадка и участок по умолчанию операции */
+export async function setOperationSpec(db: Db, ctx: DocCtx, input: { productId: string; normHours: string; setupHours?: string; workCenterId?: string | null }): Promise<void> {
   await assertOperationProduct(db, input.productId);
   if (input.workCenterId) {
     const [wc] = await db.select({ id: workCenters.id }).from(workCenters).where(eq(workCenters.id, input.workCenterId)).limit(1);
     if (!wc) throw new DomainError(422, 'invalid_reference', 'The work center does not exist');
   }
+  const setupHours = input.setupHours ?? '0';
   await db
     .insert(operations)
-    .values({ workspaceId: ctx.workspaceId, productId: input.productId, normHours: input.normHours, workCenterId: input.workCenterId ?? null })
-    .onConflictDoUpdate({ target: [operations.workspaceId, operations.productId], set: { normHours: input.normHours, workCenterId: input.workCenterId ?? null, updatedAt: new Date() } });
+    .values({ workspaceId: ctx.workspaceId, productId: input.productId, normHours: input.normHours, setupHours, workCenterId: input.workCenterId ?? null })
+    .onConflictDoUpdate({
+      target: [operations.workspaceId, operations.productId],
+      set: { normHours: input.normHours, setupHours, workCenterId: input.workCenterId ?? null, updatedAt: new Date() },
+    });
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'operation.updated', entity: 'operation', recordId: input.productId, actorId: ctx.memberId, payload: { productId: input.productId } });
+}
+
+/** Альтернативные участки операции */
+export async function listOperationAltWorkCenters(db: Db, workspaceId: string, operationId: string) {
+  return db
+    .select()
+    .from(operationAltWorkCenters)
+    .where(and(eq(operationAltWorkCenters.workspaceId, workspaceId), eq(operationAltWorkCenters.operationId, operationId)))
+    .orderBy(asc(operationAltWorkCenters.priority));
+}
+
+export async function addOperationAltWorkCenter(
+  db: Db,
+  ctx: DocCtx,
+  input: { operationId: string; workCenterId: string; priority?: number; efficiency?: string },
+): Promise<string> {
+  await assertOperationProduct(db, input.operationId);
+  const [wc] = await db.select({ id: workCenters.id }).from(workCenters).where(eq(workCenters.id, input.workCenterId)).limit(1);
+  if (!wc) throw new DomainError(422, 'invalid_reference', 'The work center does not exist');
+  const id = uuidv7();
+  await db.insert(operationAltWorkCenters).values({
+    id,
+    workspaceId: ctx.workspaceId,
+    operationId: input.operationId,
+    workCenterId: input.workCenterId,
+    priority: input.priority ?? 1,
+    efficiency: input.efficiency ?? '1',
+  });
+  await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'operation.updated', entity: 'operation', recordId: input.operationId, actorId: ctx.memberId, payload: { altWorkCenterId: id } });
+  return id;
+}
+
+export async function updateOperationAltWorkCenter(
+  db: Db,
+  ctx: DocCtx,
+  id: string,
+  patch: { priority?: number; efficiency?: string },
+): Promise<void> {
+  const [row] = await db.select().from(operationAltWorkCenters).where(eq(operationAltWorkCenters.id, id)).limit(1);
+  if (!row) throw new DomainError(404, 'not_found', 'Alternative work center not found');
+  await db
+    .update(operationAltWorkCenters)
+    .set({
+      ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+      ...(patch.efficiency !== undefined ? { efficiency: patch.efficiency } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(operationAltWorkCenters.id, id));
+  await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'operation.updated', entity: 'operation', recordId: row.operationId, actorId: ctx.memberId, payload: { altWorkCenterId: id } });
+}
+
+export async function deleteOperationAltWorkCenter(db: Db, ctx: DocCtx, id: string): Promise<void> {
+  const [row] = await db.select().from(operationAltWorkCenters).where(eq(operationAltWorkCenters.id, id)).limit(1);
+  if (!row) throw new DomainError(404, 'not_found', 'Alternative work center not found');
+  await db.delete(operationAltWorkCenters).where(eq(operationAltWorkCenters.id, id));
+  await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'operation.updated', entity: 'operation', recordId: row.operationId, actorId: ctx.memberId, payload: { altWorkCenterId: id, deleted: true } });
 }
 
 /** Новая расценка операции: история с датой начала действия */
