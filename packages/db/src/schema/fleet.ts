@@ -36,6 +36,8 @@ export const fleetVehicles = pgTable(
     odometer: km('odometer').notNull().default('0'),
     meterType: text('meter_type', { enum: ['odometer', 'engine_hours'] }).notNull().default('odometer'),
     engineHours: numeric('engine_hours', { precision: 12, scale: 2 }).notNull().default('0'),
+    /** Учётная стоимость часа работы техники (для списания в сменах объекта) */
+    hourlyRate: money('hourly_rate'),
     status: text('status', { enum: ['active', 'repair', 'inactive'] }).notNull().default('active'),
     /** Закреплённый водитель (по умолчанию в путевом листе) */
     driverMemberId: uuid('driver_member_id'),
@@ -49,6 +51,7 @@ export const fleetVehicles = pgTable(
     uniqueIndex('fleet_vehicles_ws_plate_uq').on(t.workspaceId, sql`lower(${t.plate})`).where(sql`${t.archivedAt} is null`),
     foreignKey({ columns: [t.workspaceId, t.driverMemberId], foreignColumns: [members.workspaceId, members.id], name: 'fleet_vehicles_driver_fk' }),
     check('fleet_vehicles_meter_type_chk', sql`${t.meterType} in ('odometer','engine_hours')`),
+    check('fleet_vehicles_hourly_rate_chk', sql`${t.hourlyRate} is null or ${t.hourlyRate} >= 0`),
     check('fleet_vehicles_nums_chk', sql`${t.odometer} >= 0 and (${t.capacityKg} is null or ${t.capacityKg} >= 0) and (${t.volumeM3} is null or ${t.volumeM3} >= 0) and (${t.pallets} is null or ${t.pallets} >= 0)`),
   ],
 );

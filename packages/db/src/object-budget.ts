@@ -27,6 +27,7 @@ import {
   objectEstimateItems,
   objectEstimates,
   objects,
+  objectShiftEquipment,
   objectShiftHours,
   objectShifts,
   paymentLines,
@@ -124,11 +125,17 @@ export async function objectCostFacts(db: Db, objectId: string): Promise<ObjectC
     .from(objectShiftHours)
     .innerJoin(objectShifts, and(eq(objectShifts.workspaceId, objectShiftHours.workspaceId), eq(objectShifts.id, objectShiftHours.shiftId)))
     .where(and(eq(objectShifts.objectId, objectId), eq(objectShifts.status, 'confirmed')));
+  // техника в подтверждённых сменах объекта — в прочие прямые затраты
+  const [equipment] = await db
+    .select({ s: sql<string>`coalesce(sum(coalesce(${objectShiftEquipment.costAmount}, 0)), 0)::text` })
+    .from(objectShiftEquipment)
+    .innerJoin(objectShifts, and(eq(objectShifts.workspaceId, objectShiftEquipment.workspaceId), eq(objectShifts.id, objectShiftEquipment.shiftId)))
+    .where(and(eq(objectShifts.objectId, objectId), eq(objectShifts.status, 'confirmed')));
   return {
     material: money(material?.s),
     labor: money(labor?.s),
     subcontract: money(subcontract?.s),
-    other: money(fmt(dec(otherCosts?.s) + dec(payments?.s), 2)),
+    other: money(fmt(dec(otherCosts?.s) + dec(payments?.s) + dec(equipment?.s), 2)),
   };
 }
 

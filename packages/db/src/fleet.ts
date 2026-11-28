@@ -109,6 +109,7 @@ export interface VehicleInput {
   odometer?: string;
   meterType?: VehicleRow['meterType'];
   engineHours?: string;
+  hourlyRate?: string | null;
   status?: VehicleRow['status'];
   driverMemberId?: string | null;
   comment?: string;

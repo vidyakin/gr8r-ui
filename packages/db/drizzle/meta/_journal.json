@@ -995,6 +995,27 @@
       "when": 1796180400000,
       "tag": "0151_kb_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796266800000,
+      "tag": "0152_brigades_and_shift_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796353200000,
+      "tag": "0153_object_daily_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796439600000,
+      "tag": "0154_work_plan_weekly",
+      "breakpoints": true
     }
   ]
 }

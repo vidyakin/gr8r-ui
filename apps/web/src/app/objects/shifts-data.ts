@@ -35,6 +35,56 @@ export interface ShiftVolumeView {
   qty: string;
 }
 
+export interface ShiftMaterialView {
+  id: string;
+  productId: string;
+  productName: string;
+  unitCode: string;
+  unitSymbol: string;
+  qty: string;
+  note: string;
+}
+
+export interface ShiftEquipmentView {
+  id: string;
+  vehicleId: string | null;
+  vehiclePlate: string | null;
+  equipmentName: string;
+  estimateItemId: string | null;
+  estimateItemName: string | null;
+  volumeQty: string | null;
+  hoursNorm: string | null;
+  hours: string;
+  hourlyRate: string | null;
+  costAmount: string | null;
+  note: string;
+}
+
+export interface ShiftDocumentRef {
+  id: string;
+  number: string | null;
+  status: string;
+}
+
+export interface BrigadeView {
+  id: string;
+  name: string;
+  isExternal: boolean;
+  counterpartyId: string | null;
+  counterpartyName: string | null;
+  leadMemberId: string | null;
+  leadMemberName: string | null;
+  leadName: string;
+  inspectorMemberId: string | null;
+  inspectorMemberName: string | null;
+  memberIds: string[];
+  memberNames: string[];
+  note: string;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ShiftLogView {
   id: string;
   at: string;
@@ -46,6 +96,73 @@ export interface ShiftLogView {
   after: unknown;
 }
 
+export interface ShiftDayPlan {
+  periodStart: string | null;
+  periodEnd: string | null;
+  isWeekly: boolean;
+  volumes: {
+    planId: string;
+    estimateItemId: string;
+    estimateItemName: string;
+    unitSymbol: string;
+    plannedQty: string;
+    actualQty: string;
+    remainingQty: string;
+    completionPct: string | null;
+    note: string;
+  }[];
+  materials: {
+    planId: string;
+    productId: string;
+    productName: string;
+    unitSymbol: string;
+    plannedQty: string;
+    actualQty: string;
+    remainingQty: string;
+    completionPct: string | null;
+    note: string;
+  }[];
+  equipment: {
+    planId: string;
+    vehicleId: string | null;
+    equipmentName: string;
+    estimateItemId: string | null;
+    estimateItemName: string | null;
+    volumeQty: string | null;
+    hoursNorm: string | null;
+    plannedHours: string;
+    actualHours: string;
+    remainingHours: string;
+    completionPct: string | null;
+    note: string;
+  }[];
+}
+
+export interface DailyPlanRowView {
+  id: string;
+  objectId: string;
+  planDate: string;
+  planEndDate: string;
+  brigadeId: string | null;
+  brigadeName: string | null;
+  kind: 'volume' | 'material' | 'equipment';
+  estimateItemId: string | null;
+  estimateItemName: string | null;
+  productId: string | null;
+  productName: string | null;
+  vehicleId: string | null;
+  vehiclePlate: string | null;
+  equipmentName: string;
+  unitSymbol: string;
+  plannedQty: string;
+  plannedHours: string;
+  hoursNorm: string | null;
+  actualQty: string;
+  actualHours: string;
+  completionPct: string | null;
+  note: string;
+}
+
 export interface ShiftView {
   id: string;
   objectId: string;
@@ -54,15 +171,27 @@ export interface ShiftView {
   workDate: string;
   foremanId: string;
   foremanName: string;
+  brigadeId: string | null;
+  brigadeName: string | null;
+  brigadeIsExternal: boolean;
+  brigadeCounterpartyName: string | null;
+  inspectorId: string | null;
+  inspectorName: string | null;
+  writeOffDocument: ShiftDocumentRef | null;
   status: 'draft' | 'confirmed';
   confirmedBy: string | null;
   confirmedAt: string | null;
   note: string;
   hours: ShiftHourView[];
   volumes: ShiftVolumeView[];
+  materials: ShiftMaterialView[];
+  equipment: ShiftEquipmentView[];
+  dayPlan: ShiftDayPlan;
   totalHours: string;
   /** Сумма смены: только owner/admin, остальным null */
   totalAmount: string | null;
+  totalEquipmentHours: string;
+  totalEquipmentAmount: string | null;
   noRate: number;
   canSeeCost: boolean;
   canWrite: boolean;
@@ -79,9 +208,16 @@ export interface ShiftListItem {
   status: 'draft' | 'confirmed';
   foremanId: string;
   foremanName: string;
+  brigadeId: string | null;
+  brigadeName: string | null;
+  brigadeIsExternal: boolean;
+  inspectorId: string | null;
+  inspectorName: string | null;
   note: string;
   totalHours: string;
   totalAmount: string | null;
+  totalEquipmentHours: string;
+  materialsCount: number;
   confirmedAt: string | null;
   employees: number;
   noRate: number;
@@ -105,9 +241,22 @@ export interface ObjectTimesheetView {
 
 export interface ShiftOptions {
   objectId: string;
+  warehouseId: string | null;
   members: { id: string; name: string; title: string; personnelNumber: string | null; badgeCode: string | null }[];
-  workItems: { id: string; estimateId: string; estimateName: string; name: string; unitCode: string; qty: string; doneQty: string; laborHours: string }[];
-  volumeItems: { id: string; name: string; unitCode: string; qty: string; doneQty: string }[];
+  brigades: {
+    id: string;
+    name: string;
+    isExternal: boolean;
+    counterpartyName: string | null;
+    leadMemberId: string | null;
+    leadName: string;
+    inspectorMemberId: string | null;
+    memberIds: string[];
+  }[];
+  workItems: { id: string; estimateId: string; estimateName: string; name: string; unitCode: string; qty: string; doneQty: string; laborHours: string; equipmentHoursNorm: string }[];
+  volumeItems: { id: string; name: string; unitCode: string; qty: string; doneQty: string; equipmentHoursNorm: string }[];
+  products: { id: string; name: string; sku: string; unitCode: string; unitSymbol: string; stockQty: string | null }[];
+  vehicles: { id: string; plate: string; name: string; kind: string; meterType: string; engineHours: string; hourlyRate: string | null }[];
   foremanId: string;
 }
 
@@ -123,9 +272,30 @@ export interface ShiftVolumeInput {
   qty: string;
 }
 
+export interface ShiftMaterialInput {
+  productId: string;
+  qty: string;
+  note?: string;
+}
+
+export interface ShiftEquipmentInput {
+  vehicleId?: string | null;
+  equipmentName?: string;
+  estimateItemId?: string | null;
+  volumeQty?: string | null;
+  hoursNorm?: string | null;
+  hours?: string;
+  hourlyRate?: string | null;
+  note?: string;
+}
+
 export interface ShiftSaveBody {
+  brigadeId?: string | null;
+  inspectorId?: string | null;
   hours?: ShiftHourInput[];
   volumes?: ShiftVolumeInput[];
+  materials?: ShiftMaterialInput[];
+  equipment?: ShiftEquipmentInput[];
   note?: string;
   /** Причина правки подтверждённой смены (только admin/owner) */
   reason?: string;
@@ -190,11 +360,102 @@ export function useShiftApi() {
     return r;
   };
   return {
-    create: (objectId: string, body: { workDate: string; foremanId?: string | null; note?: string }) =>
+    create: (objectId: string, body: { workDate: string; foremanId?: string | null; brigadeId?: string | null; inspectorId?: string | null; note?: string }) =>
       wrap(call<ShiftView>(ws, 'POST', `/objects/${objectId}/shifts`, body)),
     save: (id: string, body: ShiftSaveBody) => wrap(call<ShiftView>(ws, 'PUT', `/shifts/${id}`, body)),
     confirm: (id: string) => wrap(call<ShiftView>(ws, 'POST', `/shifts/${id}/confirm`, {})),
     unconfirm: (id: string, reason: string) => wrap(call<ShiftView>(ws, 'POST', `/shifts/${id}/unconfirm`, { reason })),
+  };
+}
+
+/* ---------------- бригады ---------------- */
+
+export const brigadesKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'brigades', ...rest] as const;
+
+export function useBrigades(params: { archived?: boolean; external?: 'all' | 'own' | 'external' } = {}) {
+  const ws = useWsId();
+  const qs = new URLSearchParams();
+  if (params.archived) qs.set('archived', '1');
+  if (params.external === 'external') qs.set('external', 'true');
+  if (params.external === 'own') qs.set('external', 'false');
+  const q = qs.toString();
+  return useQuery({
+    queryKey: brigadesKey(ws, 'list', q),
+    queryFn: () => call<{ items: BrigadeView[] }>(ws, 'GET', `/brigades${q ? `?${q}` : ''}`).then(r => r.items),
+  });
+}
+
+export interface BrigadeSaveBody {
+  name: string;
+  isExternal: boolean;
+  counterpartyId?: string | null;
+  leadMemberId?: string | null;
+  leadName?: string;
+  inspectorMemberId?: string | null;
+  memberIds: string[];
+  note?: string;
+}
+
+export function useBrigadeApi() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['ws', ws, 'brigades'] });
+    await qc.invalidateQueries({ queryKey: ['ws', ws, 'shifts'] });
+  };
+  const wrap = async <T>(p: Promise<T>): Promise<T> => {
+    const r = await p;
+    await done();
+    return r;
+  };
+  return {
+    create: (body: BrigadeSaveBody) => wrap(call<BrigadeView>(ws, 'POST', '/brigades', body)),
+    update: (id: string, body: Partial<BrigadeSaveBody>) => wrap(call<BrigadeView>(ws, 'PATCH', `/brigades/${id}`, body)),
+    archive: (id: string) => wrap(call<{ ok: true }>(ws, 'DELETE', `/brigades/${id}`)),
+    restore: (id: string) => wrap(call<BrigadeView>(ws, 'POST', `/brigades/${id}/restore`, {})),
+  };
+}
+
+/* ---------------- дневной план работ, материалов и техники ---------------- */
+
+export function useObjectDailyPlan(objectId: string | undefined, params: { from?: string; to?: string; brigadeId?: string } = {}) {
+  const ws = useWsId();
+  const qs = new URLSearchParams();
+  if (params.from) qs.set('from', params.from);
+  if (params.to) qs.set('to', params.to);
+  if (params.brigadeId) qs.set('brigadeId', params.brigadeId);
+  const q = qs.toString();
+  return useQuery({
+    queryKey: ['ws', ws, 'daily-plan', objectId, q],
+    queryFn: () => call<{ items: DailyPlanRowView[] }>(ws, 'GET', `/objects/${objectId}/work-plan${q ? `?${q}` : ''}`).then(r => r.items),
+    enabled: !!objectId,
+  });
+}
+
+export function useDailyPlanApi(objectId: string) {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['ws', ws, 'daily-plan', objectId] });
+    await qc.invalidateQueries({ queryKey: ['ws', ws, 'shifts'] });
+  };
+  const wrap = async <T>(p: Promise<T>): Promise<T> => {
+    const r = await p;
+    await done();
+    return r;
+  };
+  return {
+    generate: (body: {
+      from: string;
+      to: string;
+      granularity?: 'week' | 'day';
+      brigadeId?: string | null;
+      defaultVehicleId?: string | null;
+      skipWeekends?: boolean;
+      onlyRemaining?: boolean;
+      replaceExisting?: boolean;
+    }) => wrap(call<{ created: number; days: number; periods: number; granularity: 'week' | 'day' }>(ws, 'POST', `/objects/${objectId}/work-plan/generate`, body)),
+    remove: (planId: string) => wrap(call<{ ok: true }>(ws, 'DELETE', `/objects/${objectId}/work-plan/${planId}`)),
   };
 }
 

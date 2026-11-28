@@ -27,6 +27,8 @@ export const estimateItemInput = z.object({
   costPrice: decimal.default('0'),
   /** Норма часов на единицу (для работ) */
   laborHours: decimal.default('0'),
+  /** Норма часов работы техники на единицу объёма (напр. 0.2 ч/м³) */
+  equipmentHoursNorm: decimal.default('0'),
   /** Изделие производства (для щитов) */
   manufacturedItemId: uuid.nullish(),
   note: z.string().max(1000).default(''),

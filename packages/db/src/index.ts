@@ -107,6 +107,8 @@ export * from './object-acts';
 export * from './object-subcontract';
 export * from './object-progress';
 export * from './object-shifts';
+export * from './object-daily-plans';
+export * from './brigades';
 export * from './estimates';
 export * from './object-forecast';
 export * from './object-reports';

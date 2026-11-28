@@ -48,7 +48,7 @@ RUN bun run --cwd apps/web build
 
 FROM base AS landing-build
 ARG VITE_APP_URL=/app/
-ARG VITE_LEAD_FORM_URL
+ARG VITE_LEAD_FORM_URL=https://future-erp.ru/api/hooks/leads/01a1e0f7-49d6-70e5-b498-3d49d9420071.Hp_Du7gKNt0eODKXxI-2dmd9XqIevpzB
 ARG VITE_CHAT_URL
 ARG SITE_URL
 RUN ASTRO_TELEMETRY_DISABLED=1 bun run --cwd apps/landing build

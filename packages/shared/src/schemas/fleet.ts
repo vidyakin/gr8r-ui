@@ -24,6 +24,7 @@ export const vehicleSave = z.object({
   odometer: nonNeg.default('0'),
   meterType: z.enum(['odometer', 'engine_hours']).default('odometer'),
   engineHours: nonNeg.default('0'),
+  hourlyRate: nonNeg.nullish(),
   status: z.enum(VEHICLE_STATUSES).default('active'),
   driverMemberId: uuid.nullish(),
   comment: text(2000).default(''),

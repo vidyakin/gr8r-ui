@@ -185,6 +185,8 @@ export const objectEstimateItems = pgTable(
     costPrice: money('cost_price').notNull().default('0'),
     /** Норма часов на единицу (для работ) */
     laborHours: numeric('labor_hours', { precision: 18, scale: 3 }).notNull().default('0'),
+    /** Норма часов работы техники на единицу объёма (напр. 0.2 ч/м³ грунта) */
+    equipmentHoursNorm: numeric('equipment_hours_norm', { precision: 18, scale: 4 }).notNull().default('0'),
     /** Выполненный объём (задача 1272): факт выполнения, вводится вручную; позже обновляет сменный отчёт (1271) */
     doneQty: numeric('done_qty', { precision: 18, scale: 3 }).notNull().default('0'),
     /** Изделие производства (для щитов): из него создаётся заказ на производство */
@@ -206,7 +208,7 @@ export const objectEstimateItems = pgTable(
     foreignKey({ columns: [t.workspaceId, t.supplierId], foreignColumns: [companies.workspaceId, companies.id], name: 'object_estimate_items_supplier_fk' }).onDelete('set null'),
     check('object_estimate_items_kind_chk', sql`${t.kind} in ('work','material','panel','subcontract','other')`),
     check('object_estimate_items_vat_chk', sql`${t.vatRate} = 'none' OR ${t.vatRate} ~ '^[0-9]+(\\.[0-9]+)?$'`),
-    check('object_estimate_items_amounts_chk', sql`${t.qty} >= 0 and ${t.price} >= 0 and ${t.costPrice} >= 0 and ${t.laborHours} >= 0`),
+    check('object_estimate_items_amounts_chk', sql`${t.qty} >= 0 and ${t.price} >= 0 and ${t.costPrice} >= 0 and ${t.laborHours} >= 0 and ${t.equipmentHoursNorm} >= 0`),
     check('object_estimate_items_done_qty_chk', sql`${t.doneQty} >= 0 and ${t.doneQty} <= ${t.qty}`),
     index('object_estimate_items_estimate_idx').on(t.estimateId, t.sortOrder),
     index('object_estimate_items_section_idx').on(t.sectionId),
@@ -253,8 +255,59 @@ export const objectMilestones = pgTable(
   ],
 );
 
-/** Смена прораба (задача 1271): итог часов бригады за дату на объекте. Черновик → подтверждена;
-    правка подтверждённой — только admin/owner с причиной и записью в журнал. Уникальна (объект, дата, прораб). */
+/** Бригада рабочих (своя или внешний подрядчик): старший бригады, наш проверяющий по умолчанию, состав */
+export const brigades = pgTable(
+  'brigades',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    name: text('name').notNull(),
+    /** Признак внешней подрядной бригады */
+    isExternal: boolean('is_external').notNull().default(false),
+    /** Контрагент-подрядчик (для внешних бригад) */
+    counterpartyId: uuid('counterparty_id'),
+    /** Старший бригады (участник воркспейса, опционально) */
+    leadMemberId: uuid('lead_member_id'),
+    /** Имя старшего внешней бригады, если он не заведён как участник */
+    leadName: text('lead_name').notNull().default(''),
+    /** Наш проверяющий по умолчанию (контролёр/прораб) */
+    inspectorMemberId: uuid('inspector_member_id'),
+    note: text('note').notNull().default(''),
+    archivedAt: archivedAt(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('brigades_ws_id_uq').on(t.workspaceId, t.id),
+    uniqueIndex('brigades_ws_name_uq')
+      .on(t.workspaceId, sql`lower(${t.name})`)
+      .where(sql`${t.archivedAt} is null`),
+    foreignKey({ columns: [t.workspaceId, t.counterpartyId], foreignColumns: [companies.workspaceId, companies.id], name: 'brigades_counterparty_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.leadMemberId], foreignColumns: [members.workspaceId, members.id], name: 'brigades_lead_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.inspectorMemberId], foreignColumns: [members.workspaceId, members.id], name: 'brigades_inspector_fk' }).onDelete('set null'),
+    index('brigades_ws_external_idx').on(t.workspaceId, t.isExternal),
+  ],
+);
+
+/** Состав бригады по умолчанию: участники и рабочие без входа */
+export const brigadeMembers = pgTable(
+  'brigade_members',
+  {
+    workspaceId: wsCol(),
+    brigadeId: uuid('brigade_id').notNull(),
+    memberId: uuid('member_id').notNull(),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('brigade_members_ws_id_uq').on(t.workspaceId, t.brigadeId, t.memberId),
+    foreignKey({ columns: [t.workspaceId, t.brigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'brigade_members_brigade_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.memberId], foreignColumns: [members.workspaceId, members.id], name: 'brigade_members_member_fk' }).onDelete('cascade'),
+    index('brigade_members_brigade_idx').on(t.brigadeId),
+  ],
+);
+
+/** Смена прораба (задача 1271): итог часов бригады, объёмы, списание материалов и работа техники за дату на объекте.
+    Черновик → подтверждена; правка подтверждённой — только admin/owner с причиной и записью в журнал. */
 export const objectShifts = pgTable(
   'object_shifts',
   {
@@ -264,7 +317,13 @@ export const objectShifts = pgTable(
     workDate: date('work_date', { mode: 'string' }).notNull(),
     /** Прораб, ведущий смену */
     foremanId: uuid('foreman_id').notNull(),
-    /** draft — черновик, confirmed — подтверждена: часы и объёмы пошли в факт объекта */
+    /** Бригада (своя или внешний подрядчик, необязательно) */
+    brigadeId: uuid('brigade_id'),
+    /** Наш проверяющий смену (необязательно; для подрядных бригад — ответственный контролёр) */
+    inspectorId: uuid('inspector_id'),
+    /** Документ списания материалов (write_off), созданный при подтверждении смены; составной FK в миграции 0152 */
+    writeOffDocumentId: uuid('write_off_document_id'),
+    /** draft — черновик, confirmed — подтверждена: часы, объёмы, материалы и техника пошли в факт объекта */
     status: text('status', { enum: ['draft', 'confirmed'] }).notNull().default('draft'),
     confirmedBy: uuid('confirmed_by'),
     confirmedAt: ts('confirmed_at'),
@@ -275,15 +334,23 @@ export const objectShifts = pgTable(
   },
   t => [
     unique('object_shifts_ws_id_uq').on(t.workspaceId, t.id),
-    unique('object_shifts_object_date_uq').on(t.objectId, t.workDate, t.foremanId),
+    uniqueIndex('object_shifts_no_brigade_uq')
+      .on(t.objectId, t.workDate, t.foremanId)
+      .where(sql`${t.brigadeId} is null`),
+    uniqueIndex('object_shifts_brigade_uq')
+      .on(t.objectId, t.workDate, t.brigadeId)
+      .where(sql`${t.brigadeId} is not null`),
     foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'object_shifts_object_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.foremanId], foreignColumns: [members.workspaceId, members.id], name: 'object_shifts_foreman_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.brigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'object_shifts_brigade_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.inspectorId], foreignColumns: [members.workspaceId, members.id], name: 'object_shifts_inspector_fk' }).onDelete('set null'),
     foreignKey({ columns: [t.workspaceId, t.confirmedBy], foreignColumns: [members.workspaceId, members.id], name: 'object_shifts_confirmed_by_fk' }).onDelete('set null'),
     foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'object_shifts_created_by_fk' }).onDelete('set null'),
     check('object_shifts_status_chk', sql`${t.status} in ('draft','confirmed')`),
     check('object_shifts_confirmed_chk', sql`(${t.status} = 'draft' and ${t.confirmedAt} is null and ${t.confirmedBy} is null) or (${t.status} = 'confirmed' and ${t.confirmedAt} is not null)`),
     index('object_shifts_object_idx').on(t.workspaceId, t.objectId, t.workDate),
     index('object_shifts_foreman_idx').on(t.workspaceId, t.foremanId, t.workDate),
+    index('object_shifts_brigade_idx').on(t.workspaceId, t.brigadeId),
   ],
 );
 
@@ -336,6 +403,102 @@ export const objectShiftVolumes = pgTable(
     foreignKey({ columns: [t.workspaceId, t.estimateItemId], foreignColumns: [objectEstimateItems.workspaceId, objectEstimateItems.id], name: 'object_shift_volumes_item_fk' }).onDelete('cascade'),
     check('object_shift_volumes_qty_chk', sql`${t.qty} > 0`),
     index('object_shift_volumes_shift_idx').on(t.workspaceId, t.shiftId),
+  ],
+);
+
+/** Материалы, израсходованные в смене: при подтверждении смены создаётся и проводится списание (write_off) со склада объекта */
+export const objectShiftMaterials = pgTable(
+  'object_shift_materials',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    shiftId: uuid('shift_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull(),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('object_shift_materials_ws_id_uq').on(t.workspaceId, t.id),
+    unique('object_shift_materials_shift_product_uq').on(t.shiftId, t.productId),
+    foreignKey({ columns: [t.workspaceId, t.shiftId], foreignColumns: [objectShifts.workspaceId, objectShifts.id], name: 'object_shift_materials_shift_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'object_shift_materials_product_fk' }),
+    check('object_shift_materials_qty_chk', sql`${t.qty} > 0`),
+    index('object_shift_materials_shift_idx').on(t.workspaceId, t.shiftId),
+  ],
+);
+
+/** Работа техники в смене: привязка к машине Автопарка (необязательна) или текстовое название, расчёт часов по норме объёма,
+    снимок ставки и стоимости при подтверждении. Составной FK vehicle_id → fleet_vehicles добавляет миграция 0152. */
+export const objectShiftEquipment = pgTable(
+  'object_shift_equipment',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    shiftId: uuid('shift_id').notNull(),
+    vehicleId: uuid('vehicle_id'),
+    equipmentName: text('equipment_name').notNull().default(''),
+    estimateItemId: uuid('estimate_item_id'),
+    volumeQty: numeric('volume_qty', { precision: 18, scale: 3 }),
+    hoursNorm: numeric('hours_norm', { precision: 18, scale: 4 }),
+    hours: numeric('hours', { precision: 8, scale: 2 }).notNull(),
+    hourlyRate: money('hourly_rate'),
+    costAmount: money('cost_amount'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('object_shift_equipment_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.shiftId], foreignColumns: [objectShifts.workspaceId, objectShifts.id], name: 'object_shift_equipment_shift_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.estimateItemId], foreignColumns: [objectEstimateItems.workspaceId, objectEstimateItems.id], name: 'object_shift_equipment_item_fk' }).onDelete('set null'),
+    check('object_shift_equipment_hours_chk', sql`${t.hours} > 0 and ${t.hours} <= 240`),
+    check('object_shift_equipment_nums_chk', sql`(${t.volumeQty} is null or ${t.volumeQty} >= 0) and (${t.hoursNorm} is null or ${t.hoursNorm} >= 0) and (${t.hourlyRate} is null or ${t.hourlyRate} >= 0) and (${t.costAmount} is null or ${t.costAmount} >= 0)`),
+    index('object_shift_equipment_shift_idx').on(t.workspaceId, t.shiftId),
+  ],
+);
+
+/** Дневной план работ, материалов и техники на объекте (на основании сметы).
+    Бригадир видит план на дату в «Смене прораба» и в 1 клик подтверждает факт или корректирует в +/−.
+    Составной FK vehicle_id → fleet_vehicles добавляет миграция 0153. */
+export const objectDailyPlans = pgTable(
+  'object_daily_plans',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    objectId: uuid('object_id').notNull(),
+    planDate: date('plan_date', { mode: 'string' }).notNull(),
+    /** Конец периода плана: равен planDate для дневного плана или конец недели для недельного */
+    planEndDate: date('plan_end_date', { mode: 'string' }).notNull(),
+    /** Бригада (необязательно; null — общий план по объекту на период) */
+    brigadeId: uuid('brigade_id'),
+    /** volume — объём работы по смете, material — расход материала, equipment — работа техники */
+    kind: text('kind', { enum: ['volume', 'material', 'equipment'] }).notNull(),
+    estimateItemId: uuid('estimate_item_id'),
+    productId: uuid('product_id'),
+    vehicleId: uuid('vehicle_id'),
+    equipmentName: text('equipment_name').notNull().default(''),
+    /** Плановое количество (объём работы или материала; для техники — объём, от которого посчитана норма) */
+    plannedQty: numeric('planned_qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    /** Плановые часы работы техники */
+    plannedHours: numeric('planned_hours', { precision: 8, scale: 2 }).notNull().default('0'),
+    /** Норма часов техники на единицу объёма */
+    hoursNorm: numeric('hours_norm', { precision: 18, scale: 4 }),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('object_daily_plans_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'object_daily_plans_object_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.brigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'object_daily_plans_brigade_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.estimateItemId], foreignColumns: [objectEstimateItems.workspaceId, objectEstimateItems.id], name: 'object_daily_plans_item_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'object_daily_plans_product_fk' }).onDelete('cascade'),
+    check('object_daily_plans_kind_chk', sql`${t.kind} in ('volume','material','equipment')`),
+    check('object_daily_plans_period_chk', sql`${t.planEndDate} >= ${t.planDate}`),
+    check('object_daily_plans_nums_chk', sql`${t.plannedQty} >= 0 and ${t.plannedHours} >= 0 and (${t.hoursNorm} is null or ${t.hoursNorm} >= 0)`),
+    index('object_daily_plans_obj_date_idx').on(t.workspaceId, t.objectId, t.planDate),
+    index('object_daily_plans_brigade_date_idx').on(t.workspaceId, t.brigadeId, t.planDate),
   ],
 );
 
