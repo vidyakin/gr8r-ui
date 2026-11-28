@@ -2,6 +2,7 @@
    Периоды плана (неделя/месяц), дата запуска по рабочему календарю, прогноз остатка по периодам с рекомендацией
    по правилу мин./макс., методики «по продажам: min-max» и «по статистике продаж со страховым запасом».
    Количества считаются на десятичных из decimal.ts, наружу идут строками с тремя знаками. */
+import { BomCycleError } from './bom';
 import { dec, div, fmt, mul, pctOf, roundDiv, type Dec } from './decimal';
 import { addDays, capacityOf, dateRange, isWorkingDayWith, type CalendarDef, type CalendarException, type Holidays } from './planning';
 
@@ -264,4 +265,303 @@ export function applyLotSizing(qty: string, opts: { minOrderQty?: string | null;
 export function orderDateWithBuffer(dueDate: string, leadDays: number, safetyLeadDays = 0): string {
   const total = Math.max(0, Math.trunc(leadDays)) + Math.max(0, Math.trunc(safetyLeadDays));
   return addDays(dueDate, -total);
+}
+
+
+/* ---------------- многоуровневый MRP (Low-Level Code Netting + pegging) ---------------- */
+
+export interface BomEdge {
+  parentId: string;
+  childId: string;
+}
+
+/** Вычисление Low-Level Code (LLC) для графа BOM: 0 = корневые изделия (ГП), 1 = ПФ, 2 = сырьё и т.д.
+    Если компонент входит на нескольких глубинах — берётся максимальная глубина, чтобы весь зависимый
+    спрос накопился до расчёта этого уровня. При цикле бросает BomCycleError. */
+export function computeLowLevelCodes(bomEdges: BomEdge[]): Map<string, number> {
+  const nodes = new Set<string>();
+  const children = new Map<string, Set<string>>();
+  for (const e of bomEdges) {
+    nodes.add(e.parentId);
+    nodes.add(e.childId);
+    let set = children.get(e.parentId);
+    if (!set) {
+      set = new Set<string>();
+      children.set(e.parentId, set);
+    }
+    set.add(e.childId);
+  }
+
+  // защита от циклов через 3-цветный DFS
+  const state = new Map<string, 0 | 1 | 2>();
+  const stack: string[] = [];
+  const visit = (u: string) => {
+    state.set(u, 1);
+    stack.push(u);
+    for (const v of children.get(u) ?? []) {
+      const s = state.get(v) ?? 0;
+      if (s === 1) {
+        const idx = stack.indexOf(v);
+        throw new BomCycleError([...stack.slice(idx), v]);
+      }
+      if (s === 0) visit(v);
+    }
+    stack.pop();
+    state.set(u, 2);
+  };
+  for (const n of nodes) {
+    if ((state.get(n) ?? 0) === 0) visit(n);
+  }
+
+  // топологический порядок (алгоритм Кана) → максимальная глубина от корней
+  const inDegree = new Map<string, number>();
+  for (const n of nodes) inDegree.set(n, 0);
+  for (const [, set] of children) {
+    for (const v of set) inDegree.set(v, (inDegree.get(v) ?? 0) + 1);
+  }
+
+  const levels = new Map<string, number>();
+  const queue: string[] = [];
+  for (const n of nodes) {
+    levels.set(n, 0);
+    if ((inDegree.get(n) ?? 0) === 0) queue.push(n);
+  }
+
+  for (let head = 0; head < queue.length; head++) {
+    const u = queue[head]!;
+    const uLevel = levels.get(u) ?? 0;
+    for (const v of children.get(u) ?? []) {
+      const nextLevel = uLevel + 1;
+      if (nextLevel > (levels.get(v) ?? 0)) levels.set(v, nextLevel);
+      const deg = (inDegree.get(v) ?? 0) - 1;
+      inDegree.set(v, deg);
+      if (deg === 0) queue.push(v);
+    }
+  }
+  return levels;
+}
+
+export type MrpPeggingSourceType = 'customer_order' | 'plan' | 'production_order' | 'parent_item' | 'stock_level';
+
+export interface MrpPeggingEntry {
+  sourceType: MrpPeggingSourceType;
+  sourceId: string | null;
+  sourceNumber: string | null;
+  qty: string;
+  date?: string;
+  /** Корневые источники спроса, прошедшие через родительское изделие */
+  chain?: { sourceType: MrpPeggingSourceType; sourceId: string | null; sourceNumber: string | null }[];
+}
+
+export interface MrpDemandFlow extends StockFlow {
+  sourceType?: MrpPeggingSourceType;
+  sourceId?: string | null;
+  sourceNumber?: string | null;
+}
+
+export interface MrpItemInput {
+  productId: string;
+  productName?: string;
+  balance: string;
+  reserved?: string;
+  minQty?: string;
+  maxQty?: string;
+  minOrderQty?: string | null;
+  orderMultiple?: string | null;
+  leadDays?: number;
+  safetyLeadDays?: number;
+  incoming?: StockFlow[];
+  demand?: MrpDemandFlow[];
+  /** Прямые дочерние компоненты BOM на 1 единицу этого изделия */
+  bomChildren?: { productId: string; qtyPerUnit: string }[];
+}
+
+export interface MrpRunInput {
+  items: MrpItemInput[];
+  periods: string[];
+  today?: string;
+  calendar?: CalendarDef | null;
+  holidays?: Holidays;
+  exceptions?: CalendarException[];
+}
+
+export interface MrpItemResult {
+  productId: string;
+  bomLevel: number;
+  balance: string;
+  reserved: string;
+  forecast: ForecastPeriod[];
+  rawRecommendation: string;
+  recommendation: string;
+  overdue: string;
+  dueDate: string | null;
+  orderDate: string | null;
+  demand: StockFlow[];
+  pegging: MrpPeggingEntry[];
+}
+
+export interface MrpRunResult {
+  items: MrpItemResult[];
+  levels: Map<string, number>;
+}
+
+const inferPeggingSource = (source: string): MrpPeggingSourceType => {
+  if (source === 'customer_order' || source === 'plan' || source === 'production_order' || source === 'parent_item') return source;
+  return 'stock_level';
+};
+
+function mergePegging(entries: MrpPeggingEntry[]): MrpPeggingEntry[] {
+  const map = new Map<string, { entry: MrpPeggingEntry; qty: Dec }>();
+  for (const e of entries) {
+    const q = dec(e.qty);
+    if (q <= 0n) continue;
+    const key = `${e.sourceType}|${e.sourceId ?? ''}|${e.sourceNumber ?? ''}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.qty += q;
+      if (e.date && (!existing.entry.date || e.date < existing.entry.date)) existing.entry.date = e.date;
+    } else {
+      map.set(key, { entry: { ...e }, qty: q });
+    }
+  }
+  return [...map.values()].map(({ entry, qty }) => ({ ...entry, qty: fmt(qty, 3) }));
+}
+
+/** Сквозной многоуровневый MRP-прогон (Low-Level Code Netting + pegging) на decimal.ts без float */
+export function runMultiLevelMrp(input: MrpRunInput): MrpRunResult {
+  const edges: BomEdge[] = [];
+  for (const item of input.items) {
+    for (const child of item.bomChildren ?? []) {
+      edges.push({ parentId: item.productId, childId: child.productId });
+    }
+  }
+  const levels = computeLowLevelCodes(edges);
+  const levelOf = (id: string) => levels.get(id) ?? 0;
+
+  const sorted = [...input.items].sort((a, b) => levelOf(a.productId) - levelOf(b.productId));
+  const depDemand = new Map<string, (StockFlow & { pegging: MrpPeggingEntry })[]>();
+  const periods = input.periods;
+  const today = input.today ?? periods[0] ?? '';
+  const cal = input.calendar ?? null;
+  const holidays = input.holidays ?? [];
+  const exceptions = input.exceptions ?? [];
+
+  const results: MrpItemResult[] = [];
+
+  for (const item of sorted) {
+    const bomLevel = levelOf(item.productId);
+    const balance = dec(item.balance);
+    const reserved = dec(item.reserved ?? '0');
+    const netBalance = balance - reserved;
+    const minQty = dec(item.minQty ?? '0');
+    const maxQty = dec(item.maxQty ?? '0');
+    const incoming = item.incoming ?? [];
+    const indepDemand = item.demand ?? [];
+    const childDep = depDemand.get(item.productId) ?? [];
+    const allDemand: StockFlow[] = [...indepDemand, ...childDep];
+
+    const rawPegging: MrpPeggingEntry[] = [
+      ...indepDemand.map(d => ({
+        sourceType: d.sourceType ?? inferPeggingSource(d.source),
+        sourceId: d.sourceId ?? d.documentId ?? null,
+        sourceNumber: d.sourceNumber ?? d.label ?? null,
+        qty: fmt(dec(d.qty), 3),
+        date: d.date,
+      })),
+      ...childDep.map(d => d.pegging),
+    ];
+    const pegging = mergePegging(rawPegging);
+
+    let running = netBalance;
+    let rawTotal = 0n;
+    let sizedTotal = 0n;
+    const forecast: ForecastPeriod[] = [];
+    let firstDueDate: string | null = null;
+    let firstOrderDate: string | null = null;
+    const shiftDaysCount = Math.max(0, Math.trunc(item.leadDays ?? 0)) + Math.max(0, Math.trunc(item.safetyLeadDays ?? 0));
+
+    for (const [i, period] of periods.entries()) {
+      const next = periods[i + 1] ?? null;
+      let incSum = 0n;
+      for (const f of incoming) if (f.date >= period && (next === null || f.date < next)) incSum += dec(f.qty);
+
+      // в первом периоде учитываем также спрос с датой раньше начала горизонта (сдвинутый зависимый спрос)
+      const demFlows = allDemand.filter(f => (i === 0 ? next === null || f.date < next : f.date >= period && (next === null || f.date < next)));
+      let demSum = 0n;
+      for (const f of demFlows) demSum += dec(f.qty);
+
+      const closing = running + incSum - demSum;
+      const rawOrder = minMaxRecommendation(running + incSum, 0n, demSum, minQty, maxQty);
+      const sizedOrder = rawOrder > 0n ? dec(applyLotSizing(fmt(rawOrder, 3), { minOrderQty: item.minOrderQty, orderMultiple: item.orderMultiple })) : 0n;
+      rawTotal += rawOrder;
+      sizedTotal += sizedOrder;
+
+      forecast.push({
+        period,
+        opening: fmt(running, 3),
+        incoming: fmt(incSum, 3),
+        consumption: fmt(demSum, 3),
+        closing: fmt(closing, 3),
+        order: fmt(sizedOrder, 3),
+      });
+      running = closing + sizedOrder;
+
+      if (sizedOrder > 0n) {
+        const periodDue = demFlows.length ? [...demFlows].sort((a, b) => a.date.localeCompare(b.date))[0]!.date : period;
+        const periodOrderDate = startBeforeLead(cal, holidays, exceptions, periodDue, shiftDaysCount);
+        if (firstDueDate === null || periodDue < firstDueDate) {
+          firstDueDate = periodDue;
+          firstOrderDate = periodOrderDate;
+        }
+        const chain = pegging.flatMap(p => (p.chain?.length ? p.chain : [{ sourceType: p.sourceType, sourceId: p.sourceId, sourceNumber: p.sourceNumber }]));
+        for (const child of item.bomChildren ?? []) {
+          const childQty = mul(sizedOrder, dec(child.qtyPerUnit));
+          if (childQty <= 0n) continue;
+          const list = depDemand.get(child.productId) ?? [];
+          list.push({
+            date: periodOrderDate,
+            qty: fmt(childQty, 3),
+            source: 'parent_item',
+            documentId: item.productId,
+            label: item.productName ?? item.productId,
+            pegging: {
+              sourceType: 'parent_item',
+              sourceId: item.productId,
+              sourceNumber: item.productName ?? item.productId,
+              qty: fmt(childQty, 3),
+              date: periodOrderDate,
+              chain: chain.length ? chain : undefined,
+            },
+          });
+          depDemand.set(child.productId, list);
+        }
+      }
+    }
+
+    let overdue = 0n;
+    for (const e of [...incoming, ...allDemand]) if (e.date < today) overdue += dec(e.qty);
+    if (netBalance < minQty) overdue += maxQty - netBalance;
+
+    if (firstDueDate === null && incoming.length > 0) {
+      firstDueDate = [...incoming].sort((a, b) => a.date.localeCompare(b.date))[0]!.date;
+      firstOrderDate = startBeforeLead(cal, holidays, exceptions, firstDueDate, shiftDaysCount);
+    }
+
+    results.push({
+      productId: item.productId,
+      bomLevel,
+      balance: fmt(balance, 3),
+      reserved: fmt(reserved, 3),
+      forecast,
+      rawRecommendation: fmt(rawTotal, 3),
+      recommendation: fmt(sizedTotal, 3),
+      overdue: fmt(overdue, 3),
+      dueDate: firstDueDate,
+      orderDate: firstOrderDate,
+      demand: allDemand,
+      pegging,
+    });
+  }
+
+  return { items: results, levels };
 }

@@ -4,12 +4,14 @@ import { describe, expect, test } from 'bun:test';
 import {
   applyLotSizing,
   averageQty,
+  computeLowLevelCodes,
   loadVsCapacity,
   minMaxRecommendation,
   orderDateWithBuffer,
   periodCapacity,
   planPeriodOf,
   planPeriods,
+  runMultiLevelMrp,
   salesMinMax,
   salesStatistics,
   semiPlan,
@@ -17,6 +19,7 @@ import {
   stockForecast,
   type StockFlow,
 } from '../src/replenishment';
+import { BomCycleError } from '../src/bom';
 import type { CalendarDef } from '../src/planning';
 
 /** График пятидневки без праздников */
@@ -245,5 +248,160 @@ describe('lot sizing and safety lead buffer', () => {
     expect(orderDateWithBuffer('2026-10-15', 3, 2)).toBe('2026-10-10');
     expect(orderDateWithBuffer('2026-10-15', 3, 0)).toBe('2026-10-12');
     expect(orderDateWithBuffer('2026-10-15', 0, 0)).toBe('2026-10-15');
+  });
+});
+
+
+describe('multi-level MRP (Low-Level Code Netting + pegging)', () => {
+  test('computeLowLevelCodes assigns max depth for shared components and detects cycles', () => {
+    // алмаз: A -> B -> C и A -> C => C должен получить уровень 2
+    const levels = computeLowLevelCodes([
+      { parentId: 'A', childId: 'B' },
+      { parentId: 'B', childId: 'C' },
+      { parentId: 'A', childId: 'C' },
+    ]);
+    expect(levels.get('A')).toBe(0);
+    expect(levels.get('B')).toBe(1);
+    expect(levels.get('C')).toBe(2);
+
+    // цикл A -> B -> C -> A
+    expect(() =>
+      computeLowLevelCodes([
+        { parentId: 'A', childId: 'B' },
+        { parentId: 'B', childId: 'C' },
+        { parentId: 'C', childId: 'A' },
+      ]),
+    ).toThrow(BomCycleError);
+  });
+
+  test('3-level BOM with working calendar date shift and pegging', () => {
+    // ГП (L0) -> ПФ (L1, ×2) -> Сырьё (L2, ×3)
+    // Четверг 2026-10-15: ГП нужно 10 шт, leadDays=2 + safety=1 = 3 рабочих дня → 2026-10-12 (понедельник)
+    // ПФ: нужно 20 шт к 2026-10-12, leadDays=3 → пт 09, чт 08, ср 07 → 2026-10-07
+    // Сырьё: нужно 60 шт к 2026-10-07, leadDays=2 + safety=1 = 3 рабочих дня → вт 06, пн 05, пт 02 → 2026-10-02
+    const res = runMultiLevelMrp({
+      periods: ['2026-10-01', '2026-10-08', '2026-10-15'],
+      today: '2026-10-01',
+      calendar: week,
+      items: [
+        {
+          productId: 'raw',
+          productName: 'Доска',
+          balance: '0',
+          leadDays: 2,
+          safetyLeadDays: 1,
+        },
+        {
+          productId: 'semi',
+          productName: 'Ножка',
+          balance: '0',
+          leadDays: 3,
+          bomChildren: [{ productId: 'raw', qtyPerUnit: '3' }],
+        },
+        {
+          productId: 'fg',
+          productName: 'Стул',
+          balance: '0',
+          leadDays: 2,
+          safetyLeadDays: 1,
+          demand: [{ date: '2026-10-15', qty: '10', source: 'customer_order', sourceId: 'co-1', sourceNumber: 'ЗК-001' }],
+          bomChildren: [{ productId: 'semi', qtyPerUnit: '2' }],
+        },
+      ],
+    });
+
+    const fg = res.items.find(i => i.productId === 'fg')!;
+    const semi = res.items.find(i => i.productId === 'semi')!;
+    const raw = res.items.find(i => i.productId === 'raw')!;
+
+    expect(fg.bomLevel).toBe(0);
+    expect(fg.recommendation).toBe('10.000');
+    expect(fg.dueDate).toBe('2026-10-15');
+    expect(fg.orderDate).toBe('2026-10-12');
+    expect(fg.pegging).toEqual([
+      { sourceType: 'customer_order', sourceId: 'co-1', sourceNumber: 'ЗК-001', qty: '10.000', date: '2026-10-15' },
+    ]);
+
+    expect(semi.bomLevel).toBe(1);
+    expect(semi.recommendation).toBe('20.000');
+    expect(semi.dueDate).toBe('2026-10-12');
+    expect(semi.orderDate).toBe('2026-10-07');
+    expect(semi.pegging[0]).toMatchObject({
+      sourceType: 'parent_item',
+      sourceId: 'fg',
+      sourceNumber: 'Стул',
+      qty: '20.000',
+    });
+    expect(semi.pegging[0]!.chain).toEqual([{ sourceType: 'customer_order', sourceId: 'co-1', sourceNumber: 'ЗК-001' }]);
+
+    expect(raw.bomLevel).toBe(2);
+    expect(raw.recommendation).toBe('60.000');
+    expect(raw.dueDate).toBe('2026-10-07');
+    expect(raw.orderDate).toBe('2026-10-02');
+    expect(raw.pegging[0]).toMatchObject({
+      sourceType: 'parent_item',
+      sourceId: 'semi',
+      sourceNumber: 'Ножка',
+      qty: '60.000',
+    });
+  });
+
+  test('semi-finished with partial stock balance, reservations, open incoming and lot sizing', () => {
+    // ГП нужно 10 (остаток 2, нетто = 8), MOQ = 10 → заказываем 10
+    // ПФ: нужно 10 × 2 = 20; на складе 7, в резерве 2 (доступно 5), открытый заказ 3 → дефицит 20 - 5 - 3 = 12
+    // ПФ: кратность 5 → округляем до 15; сырьё (×2) → 30
+    const res = runMultiLevelMrp({
+      periods: ['2026-10-01', '2026-10-08'],
+      today: '2026-10-01',
+      items: [
+        {
+          productId: 'fg',
+          productName: 'Изделие',
+          balance: '2',
+          minOrderQty: '10',
+          leadDays: 1,
+          demand: [{ date: '2026-10-08', qty: '10', source: 'plan', sourceId: 'pl-1', sourceNumber: 'План-1' }],
+          bomChildren: [{ productId: 'semi', qtyPerUnit: '2' }],
+        },
+        {
+          productId: 'semi',
+          productName: 'Полуфабрикат',
+          balance: '7',
+          reserved: '2',
+          orderMultiple: '5',
+          leadDays: 1,
+          incoming: [{ date: '2026-10-01', qty: '3', source: 'production_order' }],
+          bomChildren: [{ productId: 'raw', qtyPerUnit: '2' }],
+        },
+        {
+          productId: 'raw',
+          productName: 'Сырьё',
+          balance: '0',
+          leadDays: 2,
+        },
+      ],
+    });
+
+    const fg = res.items.find(i => i.productId === 'fg')!;
+    const semi = res.items.find(i => i.productId === 'semi')!;
+    const raw = res.items.find(i => i.productId === 'raw')!;
+
+    expect(fg.rawRecommendation).toBe('8.000');
+    expect(fg.recommendation).toBe('10.000');
+    expect(semi.rawRecommendation).toBe('12.000');
+    expect(semi.recommendation).toBe('15.000');
+    expect(raw.recommendation).toBe('30.000');
+  });
+
+  test('runMultiLevelMrp throws BomCycleError on cyclic BOM', () => {
+    expect(() =>
+      runMultiLevelMrp({
+        periods: ['2026-10-01'],
+        items: [
+          { productId: 'A', balance: '0', bomChildren: [{ productId: 'B', qtyPerUnit: '1' }] },
+          { productId: 'B', balance: '0', bomChildren: [{ productId: 'A', qtyPerUnit: '1' }] },
+        ],
+      }),
+    ).toThrow(BomCycleError);
   });
 });

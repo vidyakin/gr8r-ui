@@ -601,6 +601,8 @@ export const productionRoutes = new Hono<AppEnv>()
           warehouseId: q.warehouseId,
           source: q.source as 'all' | 'orders' | 'plan',
           productId: q.productId,
+          multilevel: q.multilevel,
+          workspaceId: ctx.workspaceId,
         },
         { safetyDays: q.safetyDays, safetyPct: q.safetyPct === undefined ? undefined : String(q.safetyPct), historyPeriods: q.historyPeriods },
       ),
@@ -618,7 +620,7 @@ export const productionRoutes = new Hono<AppEnv>()
       singleDate: body.singleDate,
       perCustomerOrder: body.perCustomerOrder,
       comment: body.comment,
-      lines: body.lines.map(l => ({ productId: l.productId, warehouseId: l.warehouseId ?? null, sourceWarehouseId: l.sourceWarehouseId ?? null, workCenterId: l.workCenterId ?? null, qty: l.qty, date: l.date ?? null, customerOrderId: l.customerOrderId ?? null, price: l.price ?? null, supplierId: l.supplierId ?? null })),
+      lines: body.lines.map(l => ({ productId: l.productId, warehouseId: l.warehouseId ?? null, sourceWarehouseId: l.sourceWarehouseId ?? null, workCenterId: l.workCenterId ?? null, qty: l.qty, date: l.date ?? null, customerOrderId: l.customerOrderId ?? null, price: l.price ?? null, supplierId: l.supplierId ?? null, replenishment: l.replenishment ?? null, bomLevel: l.bomLevel ?? null })),
     });
     return c.json(res, 201);
   })
