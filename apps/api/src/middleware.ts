@@ -1,3 +1,4 @@
+import { guardFieldQueries } from './field-access';
 /* Сквозные middleware: requestId + логирование, сессия, контекст арендатора, проверка роли. */
 import { and, eq, gt } from 'drizzle-orm';
 import { getCookie } from 'hono/cookie';
@@ -243,8 +244,14 @@ export const tenant = (source: 'header' | 'param' | 'token' = 'header') =>
       c.set('workspaceId', wsId);
       c.set('memberId', me.memberId);
       c.set('role', me.role);
+      const fields = await guardFieldQueries({ c, db, tx: t, workspaceId: wsId, memberId: me.memberId, role: me.role }, t, db);
+      if (fields.tx !== t) {
+        c.set('tx', fields.tx);
+        c.set('db', drizzleOf(fields.tx));
+      }
       // номера документов в этом запросе — отдельной короткой транзакцией: проведения не стоят в очереди на счётчике (пропуски допустимы)
       await withSeparateNumbering(c.get('numberingSql'), () => next());
+      fields.assertAllowed();
       // Ошибка обработчика не бросается через next() — Hono превращает её в ответ; откатываем сами
       if (c.error || c.res.status >= 400) throw new Rollback();
       // запись могла поменять доступ (триггеры миграции 0125 ставят метку): свой кэш сбросим сразу после коммита

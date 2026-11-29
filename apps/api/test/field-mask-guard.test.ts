@@ -8,10 +8,9 @@ for (const file of ['crm', 'leads', 'documents', 'v1/catalog', 'v1/documents', '
   });
 }
 
-for (const file of ['crm', 'leads', 'documents', 'v1/documents']) {
-  test(`${file} rejects writes to hidden fields`, async () => {
-    const source = await Bun.file(new URL(`../src/routes/${file}.ts`, import.meta.url)).text();
-    expect(source).toMatch(/import\s*\{[^}]*\bassertNoHiddenFieldWrite\b[^}]*\}\s*from\s*'@erp\/shared'/);
-    expect(source).toMatch(/\bassertNoHiddenFieldWrite\(/);
+for (const [file, check] of [['crud', 'assertFieldWrite'], ['routes/records', 'assertFieldWrite'], ['routes/documents', 'assertDocumentFieldWrite'], ['routes/v1/documents', 'assertDocumentFieldWrite']]) {
+  test(`${file} checks write access independently of the response mask`, async () => {
+    const source = await Bun.file(new URL(`../src/${file}.ts`, import.meta.url)).text();
+    expect(source).toMatch(new RegExp(`await ${check}\\(`));
   });
 }

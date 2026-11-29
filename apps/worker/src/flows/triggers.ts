@@ -94,7 +94,7 @@ export async function startRunsForEvent(db: Db, ev: EventRow): Promise<number> {
       event: { id: ev.id, type: ev.type },
       entity: contextEntity,
       ...(contextRecordId ? { recordId: contextRecordId } : {}),
-      ...(email ? { email } : {}),
+      ...(email ? { email: maskFields('email', email, hidden) } : {}),
       ...(record ? { record: ev.entity === 'record'
         ? maskFields(contextEntity, { data: record }, hidden).data
         : maskFields(contextEntity, record, hidden) } : {}),

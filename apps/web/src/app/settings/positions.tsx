@@ -8,6 +8,7 @@ import {
   PRODUCT_KIND_TYPES,
   RECORD_SCOPES,
   SENSITIVE_FIELD_KEYS,
+  type FieldPermission,
   type PositionFunction,
   type PositionSection,
   type ProductKindType,
@@ -20,6 +21,7 @@ import { useIsAdmin } from '../catalog/data';
 import { usePositions, usePositionsApi, useProductKinds, type PositionItem, type ProductKindItem } from '../positions/data';
 import { activeFields, useAllEntities } from '../meta/data';
 import { SettingsHead, SRow } from './parts';
+import { PositionFieldPermissions } from './position-fields';
 
 interface Draft {
   name: string;
@@ -28,6 +30,7 @@ interface Draft {
   productKindIds: string[];
   recordScope: RecordScope;
   hiddenFields: string[];
+  fieldPermissions: FieldPermission[];
 }
 
 const SENSITIVE_FIELD_I18N = {
@@ -42,7 +45,7 @@ const SENSITIVE_FIELD_I18N = {
   'document.total': 'positions.sensitiveField.document_total',
 } as const satisfies Record<SensitiveFieldKey, string>;
 
-const blank = (): Draft => ({ name: '', functions: [], sections: [], productKindIds: [], recordScope: 'all', hiddenFields: [] });
+const blank = (): Draft => ({ name: '', functions: [], sections: [], productKindIds: [], recordScope: 'all', hiddenFields: [], fieldPermissions: [] });
 const fromPosition = (p: PositionItem): Draft => ({
   name: p.name,
   functions: p.functions,
@@ -50,6 +53,7 @@ const fromPosition = (p: PositionItem): Draft => ({
   productKindIds: p.productKindIds,
   recordScope: p.recordScope ?? 'all',
   hiddenFields: p.hiddenFields ?? [],
+  fieldPermissions: p.fieldPermissions ?? [],
 });
 const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
 
@@ -120,6 +124,7 @@ function PositionForm({ draft, onChange, disabled }: { draft: Draft; onChange: (
         value={draft.hiddenFields}
         onChange={hiddenFields => onChange({ ...draft, hiddenFields })}
       />
+      {!disabled && <PositionFieldPermissions value={draft.fieldPermissions} onChange={fieldPermissions => onChange({ ...draft, fieldPermissions })} />}
       {isSpecialist &&
         ((kinds.data ?? []).filter(k => k.type === 'service').length ? (
           <Checks
@@ -153,6 +158,7 @@ function PositionDialog({ position, readOnly, onClose, onDelete }: { position?: 
       productKindIds: draft.functions.includes('appointments_specialist') ? draft.productKindIds : [],
       recordScope: draft.recordScope,
       hiddenFields: draft.hiddenFields,
+      fieldPermissions: draft.fieldPermissions,
     };
     const ok = position ? await api('PATCH', `/positions/${position.id}`, body) : await api('POST', '/positions', body);
     setBusy(false);
