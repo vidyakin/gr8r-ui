@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { withContext } from '@erp/db';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { AppError } from '../errors';
 import { requireSession, workspaceAccessError } from '../middleware';
 import type { AppEnv } from '../types';
@@ -34,10 +35,15 @@ export function mcpRoutes(getApp: () => Hono<AppEnv>) {
       const server = new McpServer({ name: 'erp', version: '1.0.0' }, { capabilities: { tools: {} } });
       const userAgent = c.req.header('user-agent');
       const base = { authorization, workspaceId: token.workspaceId, ip: c.get('ip'), ...(userAgent && { userAgent }) };
-      registerTools(server, {
+      registerTools((name, { inputSchema, ...config }, run) => {
+        const schema = z.object(inputSchema ?? {} as NonNullable<typeof inputSchema>);
+        server.registerTool<never, typeof schema>(name, { ...config, inputSchema: schema }, args => run(args as z.output<typeof schema>));
+      }, {
         call: (path: string, query: Query = {}) => callApi(getApp(), path, { ...base, query }),
         send: (method: WriteMethod, path: string, body: unknown) => callApi(getApp(), path, { ...base, method, body }),
         token: { ...token, sections: token.sections ?? null },
+        readOnly: token.readOnly,
+        canPost: token.canPost,
       });
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       await server.connect(transport);

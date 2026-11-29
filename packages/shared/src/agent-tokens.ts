@@ -1,7 +1,7 @@
 /* Токены доступа агентов (задача 1285, docs/architecture/agent-tokens.md): какие разделы открывает каждый корневой
    путь TENANT_PATHS при запросе по токену. В отличие от SECTION_OF_API_PATH (должности, только пути одного раздела)
    здесь закрыты и общие пути — интерфейс токеном не пользуется. Каждый корень TENANT_PATHS обязан попасть ровно в один
-   из TOKEN_PATH_SECTIONS или TOKEN_OPEN_PATHS (полноту проверяет тест apps/api/test/api-tokens.test.ts). */
+   из TOKEN_PATH_SECTIONS, TOKEN_OPEN_PATHS или TOKEN_SESSION_ONLY_PATHS (полноту проверяет тест apps/api/test/api-tokens.test.ts). */
 import type { PositionSection } from './positions';
 
 /** Корень пути API (`/documents/abc` → `/documents`): по нему ищется соответствие в TOKEN_PATH_SECTIONS и MODULE_OF_PATH */
@@ -148,8 +148,10 @@ export const TOKEN_OPEN_PATHS: Set<string> = new Set<string>([
   '/data-search',
   '/attachments',
   '/license',
-  '/api-tokens',
 ]);
+
+/** Пути, доступные только из пользовательской сессии. */
+export const TOKEN_SESSION_ONLY_PATHS: ReadonlySet<string> = new Set(['/api-tokens', '/security', '/ai-agent']);
 
 /** Запрос, который проводит, оплачивает или удаляет: токену агента нужен can_post (docs/architecture/mcp.md, «Запись»).
     DELETE — всегда; POST …/post, …/unpost, …/cancel, …/decide (решение по согласованию); создание оплаты (POST /payments, /payments/from-document) */

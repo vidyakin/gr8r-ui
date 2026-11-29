@@ -137,3 +137,4 @@ export { applyIcPackage } from './integrations-1c-sync-apply';
 export * from './login-security';
 export * from './supplier-portal';
 export * from './kb';
+export * from './ai-agent';

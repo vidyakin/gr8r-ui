@@ -5,7 +5,7 @@ import { getCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { accessFromLicense, auditBlockedIp, drizzleOf, withSeparateNumbering, isUuid, memberSections, readMyLicense, memberships, members, sessions, setContext, users, workspaceSecurity, type Db, type Tx } from '@erp/db';
-import { ROLES, TOKEN_PATH_SECTIONS, isTokenPostingRequest, isIpAllowed, moduleOfApiPath, tokenApiRoot, type ModuleId, type PositionSection, type Role } from '@erp/shared';
+import { ROLES, TOKEN_PATH_SECTIONS, TOKEN_SESSION_ONLY_PATHS, isTokenPostingRequest, isIpAllowed, moduleOfApiPath, tokenApiRoot, type ModuleId, type PositionSection, type Role } from '@erp/shared';
 import { INTERNAL_HEADER, INTERNAL_SECRET, hitTokenRate } from './token-rate';
 import { AppError, Rollback, dbUnavailable, forbidden, unauthorized } from './errors';
 import type { AppEnv, ModuleAccessSets } from './types';
@@ -122,7 +122,7 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
       (c.req.method === 'GET' && c.req.path === '/auth/me') ||
       c.req.path === '/mcp' ||
       c.req.path.startsWith('/v1/') ||
-      (moduleOfApiPath(c.req.path) !== null && !['/api-tokens', '/security'].includes(tokenApiRoot(c.req.path)));
+      (moduleOfApiPath(c.req.path) !== null && !TOKEN_SESSION_ONLY_PATHS.has(tokenApiRoot(c.req.path)));
     if (!allowed) throw new AppError(403, 'token_forbidden', 'The access token cannot use this endpoint');
   }
   await next();

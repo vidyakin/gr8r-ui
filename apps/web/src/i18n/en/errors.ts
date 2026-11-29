@@ -1,6 +1,12 @@
 /* Ошибки API по коду (error.code). Параметры берутся из error.details. На английском приоритет у текста сервера —
    он точнее; ключ здесь нужен, чтобы перевести код на другие языки (см. errorMessage в data/api.ts) */
 export const errors = {
+  ai_agent_not_configured: 'Connect an AI provider in Settings → Integrations.',
+  ai_agent_key_required: 'Replace or remove the API key when changing the provider URL.',
+  ai_agent_provider_error: 'The AI provider could not answer. Check the settings or try again.',
+  ai_agent_incomplete: 'The agent could not finish this request. Try a more specific question.',
+  ai_agent_plan_unavailable: 'This plan is no longer pending.',
+  ai_agent_plan_failed: 'A change in the plan could not be applied.',
   ip_self_lockout: "Include your current IP address before saving the allowlist.",
   ip_blocked: "This IP address is not allowed in this workspace.",
   totp_required: "Set up two-factor authentication to access this workspace.",
