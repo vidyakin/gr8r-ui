@@ -67,10 +67,24 @@ export const esPages3: Pick<Dict['modulePages'], 'logistics' | 'automations' | '
         screen: 'Configuración del disparador «Campo modificado» y condición',
       },
       {
-        title: 'Acciones y plantillas',
-        text: 'Actualiza un campo, crea una tarea, notifica a un miembro, deja un comentario o envía una petición HTTP usando valores dinámicos del evento.',
-        list: ['Comentarios en tareas o notas en negocios', 'Variables como {{trigger.record.title}}', 'Cabeceras secretas ocultas en el historial'],
-        screen: 'Nodo «Crear tarea» con variables del negocio',
+        title: 'Acciones, envío de stock y plantillas',
+        text: 'Actualiza un campo, crea una tarea, notifica a un miembro, deja un comentario, envía una petición HTTP o programa el envío de reportes de stock a clientes y proveedores.',
+        list: [
+          'Nodo «Enviar stock»: exportación programada en CSV/XLSX por almacenes y categorías (con opción de solo stock disponible) por correo a empresas o segmentos',
+          'Comentarios en tareas, correos, alertas en Telegram, notas en negocios y disparador de señales MRP',
+          'Variables como {{trigger.record.title}} y cabeceras secretas ocultas en el historial',
+        ],
+        screen: 'Nodo «Crear tarea» con variables y envío programado de stock en CSV/XLSX',
+      },
+      {
+        title: 'Agente IA integrado con confirmación de plan',
+        text: 'Pregunta al ERP en lenguaje natural: «qué materias primas se agotan en 14 días», «prepara un pedido al proveedor por faltantes» o «crea una tarea». Respeta los permisos del usuario: lee al instante y solo escribe tras tu confirmación.',
+        list: [
+          'Panel de chat lateral con 14 prompts listos por módulo, incluyendo pronóstico de agotamiento de inventario',
+          'Escritura segura: muestra un plan estructurado (documentos y campos a cambiar) y lo ejecuta en una transacción solo al pulsar «Confirmar»',
+          'Clave API propia del espacio (BYOK) en secretos cifrados, límite diario de tokens e historial aislado con RLS',
+        ],
+        screen: 'Agente IA integrado: catálogo de prompts, pronóstico de inventario y confirmación del plan',
       },
       {
         title: 'Versiones e historial',

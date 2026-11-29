@@ -67,10 +67,24 @@ export const enPages3: Pick<Dict['modulePages'], 'logistics' | 'automations' | '
         screen: '“Field changed” trigger settings and condition node',
       },
       {
-        title: 'Actions and templates',
-        text: 'Update a record field, create a task, notify a teammate, add a comment, or send an HTTP request. Inject dynamic values straight from the trigger event.',
-        list: ['Task comments or deal notes', 'Template variables like {{trigger.record.title}}', 'Secret headers automatically masked in run history'],
-        screen: '“Create task” node with dynamic deal placeholders',
+        title: 'Actions, stock reports, and templates',
+        text: 'Update a record field, create a task, notify a teammate, add a comment, send an HTTP request, or email scheduled stock availability reports to customers and suppliers.',
+        list: [
+          '“Send stock report” node: scheduled CSV/XLSX export by warehouses and categories (including free-stock-only mode) emailed to companies or segments',
+          'Task comments, emails, Telegram alerts, deal notes, and MRP signal triggers',
+          'Template variables like {{trigger.record.title}} with masked secret headers',
+        ],
+        screen: '“Create task” node with placeholders and scheduled CSV/XLSX stock report emails',
+      },
+      {
+        title: 'Built-in AI Agent with plan confirmation',
+        text: 'Ask the ERP in plain language: “what raw materials run out in 14 days”, “prepare a supplier order for shortages”, or “draft a task”. The agent respects the user’s permissions: reads run immediately, while writes require your explicit confirmation.',
+        list: [
+          'In-app side chat panel with 14 ready-to-use prompts across modules, including stock depletion forecasting',
+          'Safe writes: presents a structured plan (documents and fields to change) and executes atomically only after you click “Confirm”',
+          'Workspace BYOK provider key stored in encrypted secrets, daily soft token limits, and RLS-isolated chat history',
+        ],
+        screen: 'Built-in AI Agent: prompt catalog, stock depletion forecast, and structured write-plan confirmation',
       },
       {
         title: 'Versioning and run history',
