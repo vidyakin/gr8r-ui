@@ -1,6 +1,7 @@
 /* Automations: список сценариев, история запусков, редактор сценариев (ноды, палитра, инспектор, валидация) */
 export const automations = {
   /** Тексты узлов сценария по типу (точка в типе заменена на _): название, описание, подписи параметров */
+  stockReport: { search: 'Find and add', remove: 'Remove {name}' },
   nodes: {
     trigger_record_created: {
       label: 'Record created',
@@ -136,6 +137,38 @@ export const automations = {
       label: 'Send to Telegram',
       description: 'Sends a message to a Telegram chat with the bot whose token is stored in Settings → Integrations (telegram.bot_token).',
       params: { chatId: 'Chat ID', text: 'Message', parseMode: 'Format' },
+    },
+    action_send_stock_report: {
+      label: 'Send stock report',
+      description: 'Emails current warehouse stock from the shared mailbox as a CSV or XLSX attachment.',
+      params: {
+        warehouseIds: 'Warehouses',
+        categoryIds: 'Product categories',
+        availableOnly: 'Available stock only',
+        format: 'Attachment format',
+        to: 'Email addresses',
+        companyIds: 'Companies',
+        segment: 'Recipient segment',
+        subject: 'Subject',
+        text: 'Message',
+      },
+      hints: {
+        warehouseIds: 'Leave empty to include all active warehouses.',
+        categoryIds: 'Includes subcategories. Leave empty to include all products.',
+        availableOnly: 'Include only products with stock available after reservations.',
+        to: 'Separate addresses with commas. You can use variables.',
+        companyIds: 'Uses the addresses of active contacts at the selected companies.',
+        segment: 'Uses active contacts at companies in the selected segment.',
+      },
+      options: {
+        format: { csv: 'CSV', xlsx: 'XLSX' },
+        segment: {
+          none: 'None',
+          customers: 'Customers',
+          suppliers: 'Suppliers',
+          customers_and_suppliers: 'Customers and suppliers',
+        },
+      },
     },
     action_email_send: {
       label: 'Send email',

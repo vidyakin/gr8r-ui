@@ -11,7 +11,8 @@ import { useLeadStatuses } from '../leads/data';
 import { usePipelines } from '../crm/pipelines';
 import { activeFields, useEntities, type MetaEntity } from '../meta/data';
 import { humanize } from './node-meta';
-import { paramTitle } from './node-i18n';
+import { paramHint, paramOption, paramTitle } from './node-i18n';
+import { StockReportPicker } from './stock-report-picker';
 
 interface Prop {
   type?: string;
@@ -207,7 +208,7 @@ export function ParamsForm({ def, params, env, onChange, errors = {}, readOnly }
         const raw = params[key];
         const str = typeof raw === 'string' ? raw : raw === undefined || raw === null ? '' : String(raw);
         const label = paramTitle(def.type, key, p.title ?? humanize(key)) + (required.has(key) && p.default === undefined ? ' *' : '');
-        const hint = p.description;
+        const hint = paramHint(def.type, key, p.description);
         const err = errors[key];
         let control: React.ReactNode;
 
@@ -284,8 +285,11 @@ export function ParamsForm({ def, params, env, onChange, errors = {}, readOnly }
               </div>
             </div>
           );
+        } else if (p.ui === 'warehouses' || p.ui === 'product_categories' || p.ui === 'companies') {
+          const ids = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
+          control = <StockReportPicker id={id} label={label} source={p.ui} ids={ids} onChange={v => set(key, v)} disabled={readOnly} invalid={!!err} />;
         } else if (p.enum) {
-          control = <Select id={id} aria-label={label} value={str} onValueChange={v => set(key, v)} options={p.enum.map(v => ({ value: v, label: humanize(v) }))} invalid={!!err} />;
+          control = <Select id={id} aria-label={label} value={str} onValueChange={v => set(key, v)} options={p.enum.map(v => ({ value: v, label: paramOption(def.type, key, v, humanize(v)) }))} invalid={!!err} />;
         } else if (p.type === 'boolean') {
           control = <Switch id={id} checked={!!raw} onChange={e => set(key, e.target.checked)} aria-label={label} />;
         } else if (p.type === 'number' || p.type === 'integer') {

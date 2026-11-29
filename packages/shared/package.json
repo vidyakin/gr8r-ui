@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./demo": "./src/demo/index.ts"
+    "./demo": "./src/demo/index.ts",
+    "./spreadsheet-export": "./src/spreadsheet-export.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."

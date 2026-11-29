@@ -348,6 +348,11 @@ export async function createInboundAttachment(db: Db, workspaceId: string, email
   return createStoredAttachment(db, { workspaceId, memberId: null }, 'email', emailId, input);
 }
 
+/** Файл, сформированный сервером при постановке письма в очередь. */
+export function createQueuedEmailAttachment(db: Db, actor: { workspaceId: string; memberId: string | null }, emailId: string, input: UploadInput) {
+  return createStoredAttachment(db, actor, 'email', emailId, input);
+}
+
 /** Новая версия поверх файла; имя вложения остаётся (если не передано новое) */
 export async function addVersion(db: Db, a: Actor, id: string, input: UploadInput & { rename?: boolean }): Promise<{ attachment: Attachment; version: AttachmentVersion }> {
   const att = await load(db, a, id, 'write');
