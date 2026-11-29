@@ -11,6 +11,7 @@ on:
       - apps/api/**
       - apps/worker/**
       - apps/web/**
+      - apps/landing/**
       - packages/**
       - docs/user/**
       - docker/**
