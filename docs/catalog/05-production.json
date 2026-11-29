@@ -1,0 +1,101 @@
+{
+  "id": "production",
+  "order": 5,
+  "kind": "module",
+  "name": "Производство и объекты",
+  "nameEn": "Production (MRP I / MRP II / APS + Construction)",
+  "maturity": "MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка",
+  "summary": "Параметрические спецификации с версиями и аналогами, сквозной многоуровневый MRP + сигналы и ночной воркер, APS по конечной мощности и CTP, выпуск, НЗП, себестоимость и подмодуль строительства/монтажа.",
+  "aiIntro": "Full MRP I / Closed-Loop MRP and MRP II / APS manufacturing suite, plus Construction & Installation and Food manufacturing options.",
+  "features": [
+    {
+      "id": "bom-versions-substitutes",
+      "title": "Спецификации (BOM), версии по датам и аналоги материалов",
+      "summary": "Многоуровневый состав с защитой от циклов, параметрические формулы, версии BOM по датам (valid_from/to) и аналоги материалов с приоритетом и коэффициентом замены.",
+      "aiSummary": "Multi-level parametric BOMs with cycle protection, date-effective BOM versions (valid_from/valid_to), material substitutes with priority and conversion ratios, waste %, and lead times.",
+      "uiRoute": "/production",
+      "status": "live",
+      "task": "#1486"
+    },
+    {
+      "id": "multilevel-mrp-lot-sizing",
+      "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
+      "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
+      "aiSummary": "End-to-end Multi-level MRP I (Low-Level Code Netting from finished goods to semi-finished to raw materials) with work-calendar lead-time offsetting, lot sizing (MOQ, order multiples, QC safety lead buffer), construction object demand integration, full Pegging to customer orders/plans, and one-click draft order generation.",
+      "uiRoute": "/production/needs",
+      "status": "live",
+      "task": "#1482, #1483, #1484"
+    },
+    {
+      "id": "mrp-signals-worker",
+      "title": "Closed-Loop MRP: «Сигналы MRP» и ночной воркер",
+      "summary": "Автоматический расчёт исключений (expedite, de_expedite, cancel, shortage, late_order), фоновый ночной воркер с уведомлениями, триггер автоматизаций trigger.mrp_signal и действия в 1 клик.",
+      "aiSummary": "Closed-Loop MRP Action Signals (expedite, de_expedite, cancel, shortage, late_order) with a nightly background worker, in-app notifications, automation trigger (trigger.mrp_signal), and one-click actions to reschedule dates, cancel excess drafts, or create replenishment orders.",
+      "uiRoute": "/production/needs",
+      "status": "live",
+      "task": "#1485, #1488"
+    },
+    {
+      "id": "mrp2-aps-ctp",
+      "title": "MRP II и базовый APS: конечная мощность, переналадка и CTP",
+      "summary": "Обратное планирование (Backward Scheduling), время переналадки (setup_hours), альтернативные участки, пакетное перепланирование по конечной мощности (APS dryRun/apply) и расчёт даты CTP.",
+      "aiSummary": "MRP II & Finite-Capacity APS: backward scheduling from delivery deadlines, equipment setup times, alternative work centers, batch finite-capacity rescheduling (dry-run and apply), shift calendars, and Capable-to-Promise (CTP) delivery date calculation.",
+      "uiRoute": "/production/planner",
+      "status": "live",
+      "task": "#1487, #1489"
+    },
+    {
+      "id": "execution-wip-costing",
+      "title": "Выпуск, этапы, НЗП, брак, сдельщина и закрытие месяца",
+      "summary": "Рабочее место выпуска, поэтапный учёт НЗП, списание материалов за смену, причины брака ОТК, сдельные наряды, давальческая переработка, закрытие месяца с косвенными затратами и 9 отчётов.",
+      "aiSummary": "Shop-floor execution: production orders, stage-by-stage output, WIP tracking by work center, shift material allocation, defect reasons/QC, piecework job tickets, tolling/contract manufacturing, month-end close with indirect overhead allocation, and 9 costing/analytics reports (plus Food manufacturing option with lot/expiry tracking).",
+      "uiRoute": "/production/workbench",
+      "status": "live"
+    },
+    {
+      "id": "construction-objects",
+      "title": "Подмодуль «Строительство и монтаж» (Объекты)",
+      "summary": "Объекты, сметы (включая ИИ-извлечение), бригады, недельные планы работ, смены со списанием материалов и техники, акты КС-2/выполненных работ, субподряд и финпрогноз по объекту.",
+      "aiSummary": "Construction & Installation submodule: construction objects, estimates (including AI estimate extraction), brigades, weekly work plans integrated into MRP stock needs, shift reports with material and equipment write-offs, completion & subcontracting acts, progress reports, and object financial forecasts.",
+      "uiRoute": "/objects",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/replenishment.md",
+      "docs/architecture/resource-planning.md",
+      "docs/architecture/production-materials.md",
+      "docs/architecture/production-stages.md",
+      "docs/architecture/construction.md"
+    ],
+    "tables": [
+      "manufactured_items",
+      "bom_lines",
+      "product_substitutes",
+      "stock_levels",
+      "production_plans",
+      "mrp_signals",
+      "work_centers",
+      "production_cost_closings",
+      "objects",
+      "brigades"
+    ],
+    "workers": [
+      "mrp",
+      "production-closing",
+      "object-reports"
+    ]
+  },
+  "codePaths": [
+    "packages/shared/src/replenishment.ts",
+    "packages/shared/src/mrp-signals.ts",
+    "packages/shared/src/planning.ts",
+    "packages/db/src/replenishment.ts",
+    "packages/db/src/mrp-signals.ts",
+    "packages/db/src/planning.ts",
+    "apps/api/src/routes/production.ts",
+    "apps/worker/src/mrp.ts"
+  ],
+  "verified": "5ff324a19e"
+}

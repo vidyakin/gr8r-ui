@@ -1,0 +1,56 @@
+{
+  "id": "docs",
+  "order": 3,
+  "kind": "module",
+  "name": "Документы и КП",
+  "nameEn": "Documents & Quotes",
+  "maturity": "Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика",
+  "summary": "Первичные документы продаж и закупок, многовариантные КП, договоры, маршруты согласования, печатные формы PDF/DOCX, пакеты стран (RU/KZ/AE) и портал поставщика.",
+  "aiIntro": "Invoices, orders, shipments, receipts, multi-option quotes, approvals, Country Packs, and Supplier Portal.",
+  "features": [
+    {
+      "id": "primary-docs-quotes",
+      "title": "Документы, КП и договоры",
+      "summary": "Счета, заказы, реализации, акты, поступления, многовариантные КП, договоры и печатные формы PDF/DOCX с суммой прописью, печатью и подписями.",
+      "aiSummary": "Invoices, orders, sales shipments, receipts, and purchases structured like 1C (header, lines, totals), price types, VAT, amount in words, posting to stock and balances, PDF/DOCX print forms, multi-option quotes, and contracts.",
+      "uiRoute": "/sales",
+      "status": "live"
+    },
+    {
+      "id": "approvals-country-packs",
+      "title": "Согласование документов и Country Packs (RU / KZ / AE)",
+      "summary": "Многошаговые маршруты согласования с контролем просрочки, а также локальные ставки НДС, валюты, реквизиты и печатные формы по странам на уровне организации.",
+      "aiSummary": "Multi-step document approval workflows and modular Country Packs per organization (local VAT rates, currencies, tax ID validation, localized print forms and bank statements for UAE, Kazakhstan, Russia).",
+      "uiRoute": "/settings/approvals",
+      "status": "live"
+    },
+    {
+      "id": "supplier-portal",
+      "title": "Личный кабинет поставщика по защищённой ссылке",
+      "summary": "Поставщик без учётной записи видит свои заказы, подтверждает/отклоняет отгрузку, ставит дату, комментирует и загружает счета PDF/XLSX прямо в заказ.",
+      "aiSummary": "External Supplier Portal via a secure rotatable link (no workspace account needed): suppliers view only their own purchase orders, confirm/mark shipped/decline, set expected ship dates, comment, and upload PDF/image/XLSX invoices directly into the order.",
+      "uiRoute": "/purchases",
+      "status": "live",
+      "task": "#1458"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/documents.md",
+      "docs/architecture/countries.md"
+    ],
+    "tables": [
+      "documents",
+      "document_lines",
+      "contracts",
+      "approvals",
+      "supplier_portal_tokens"
+    ]
+  },
+  "codePaths": [
+    "packages/db/src/documents.ts",
+    "apps/api/src/routes/documents.ts",
+    "packages/db/src/supplier-portal.ts"
+  ],
+  "verified": "5ff324a19e"
+}

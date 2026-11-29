@@ -1,0 +1,49 @@
+{
+  "id": "logistics",
+  "order": 7,
+  "kind": "module",
+  "name": "Логистика и автопарк",
+  "nameEn": "Logistics & Transport",
+  "maturity": "Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок",
+  "summary": "Доставки по заказам, экран диспетчера с drag-and-drop на рейсы, путевые листы, контроль сроков документов автопарка, ГСМ/ТО/штрафы, заявки на перевозку и маршрутизация OSRM/VROOM.",
+  "aiIntro": "Delivery dispatch, fleet & driver management, waybills, transport orders, trip margin, and OSRM/VROOM routing.",
+  "features": [
+    {
+      "id": "dispatch-and-trips",
+      "title": "Диспетчер доставок, рейсы и маршрутизация",
+      "summary": "Доставки из заказов и реализаций с окнами времени и весом, перетаскивание на рейсы и машины, оптимизация маршрутов OSRM/VROOM, путевые листы и рабочее место водителя.",
+      "aiSummary": "Delivery details (address, time window, weight, client price/cost), dispatcher drag-and-drop onto trips and vehicles, waybills/route sheets, driver mobile workplace, and OSRM/VROOM route optimization.",
+      "uiRoute": "/logistics/dispatch",
+      "status": "live"
+    },
+    {
+      "id": "fleet-and-transport-orders",
+      "title": "Автопарк, контроль документов и экономика рейсов",
+      "summary": "Учёт машин и водителей, напоминания по ОСАГО/правам/техосмотру, ГСМ, ТО, ремонты, штрафы, заявки на перевозку и маржинальность рейсов.",
+      "aiSummary": "Fleet and driver document expiry tracking, fuel/maintenance/fines, transport orders, and trip profitability analytics.",
+      "uiRoute": "/logistics/fleet",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/fleet.md",
+      "docs/architecture/delivery.md"
+    ],
+    "tables": [
+      "deliveries",
+      "fleet_vehicles",
+      "fleet_trips",
+      "transport_orders"
+    ],
+    "workers": [
+      "fleet"
+    ]
+  },
+  "codePaths": [
+    "apps/worker/src/fleet.ts",
+    "packages/db/src/trips.ts",
+    "packages/db/src/transport-orders.ts"
+  ],
+  "verified": "5ff324a19e"
+}

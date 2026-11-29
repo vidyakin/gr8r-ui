@@ -1,0 +1,36 @@
+{
+  "id": "payroll",
+  "order": 9,
+  "kind": "module",
+  "name": "Зарплата и начисления",
+  "nameEn": "Payroll",
+  "maturity": "Рабочий контур управленческих начислений (оклад, табель, сдельщина, рейсы, % продаж)",
+  "summary": "Начисление зарплаты в 1 клик по табелю, сдельным нарядам, рейсам водителей и проценту с продаж, НДФЛ и взносы, ведомости на аванс/выплату и расчётные листки.",
+  "aiIntro": "One-click monthly payroll combining timesheets, piecework, driver trips, sales commissions, taxes, and payout sheets.",
+  "features": [
+    {
+      "id": "monthly-accrual-and-payouts",
+      "title": "Начисления, налоги, ведомости и расчётные листки",
+      "summary": "Автосбор оклада по табелю, сдельной оплаты, начислений по рейсам, % с продаж и премий, расчёт НДФЛ и взносов, авансовые и итоговые ведомости (касса/банк, CSV), расчётные листки и долги сотрудникам.",
+      "aiSummary": "One-click monthly accrual (timesheet salary, piecework from posted job tickets, driver trip accruals, sales %, bonuses), personal income tax and social contributions, advance and final payroll sheets (cash/bank payout, CSV export), employee payslips, and staff debt reports.",
+      "uiRoute": "/payroll",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/payroll.md"
+    ],
+    "tables": [
+      "payroll_runs",
+      "payroll_lines",
+      "payroll_payouts"
+    ]
+  },
+  "codePaths": [
+    "packages/db/src/payroll.ts",
+    "packages/shared/src/payroll.ts",
+    "apps/api/src/routes/payroll.ts"
+  ],
+  "verified": "5ff324a19e"
+}

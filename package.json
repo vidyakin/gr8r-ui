@@ -21,6 +21,9 @@
     "db:reset": "bun run --cwd packages/db reset",
     "docs:check": "bun scripts/docs-check.ts",
     "docs:verify": "bun scripts/docs-verify.ts",
+    "catalog:sync": "bun scripts/catalog-sync.ts",
+    "catalog:check": "bun scripts/catalog-check.ts",
+    "catalog:verify": "bun scripts/catalog-verify.ts",
     "tenant": "bun packages/db/src/cli/tenant.ts"
   },
   "devDependencies": {

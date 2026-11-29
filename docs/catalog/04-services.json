@@ -1,0 +1,56 @@
+{
+  "id": "services",
+  "order": 4,
+  "kind": "module",
+  "name": "Услуги и сервис",
+  "nameEn": "Services",
+  "maturity": "Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг)",
+  "summary": "Запись к специалистам, заказ-наряды с материалами и маржой, приём в ремонт и гарантия, регулярные договоры и автоматический биллинг.",
+  "aiIntro": "Specialist scheduling, work orders, repair intake with warranty, and recurring contract billing.",
+  "features": [
+    {
+      "id": "appointments",
+      "title": "Запись к специалистам и расписание",
+      "summary": "Сетка дня по мастерам и недели по мастеру, поиск свободных слотов, статусы визита и автоматические напоминания.",
+      "aiSummary": "Specialist scheduling (day view across masters, week view per master, free slots), visit statuses (booked, confirmed, arrived, no-show), and automated reminders.",
+      "uiRoute": "/services/appointments",
+      "status": "live"
+    },
+    {
+      "id": "work-orders-repairs",
+      "title": "Заказ-наряды, ремонты и гарантия",
+      "summary": "Объединение работ и материалов с расчётом себестоимости и маржи, приём техники в ремонт, серийные номера и контроль гарантийного срока.",
+      "aiSummary": "Work orders combining labor and materials with cost/margin tracking, repair intake, and warranty tracking.",
+      "uiRoute": "/services/work-orders",
+      "status": "live"
+    },
+    {
+      "id": "recurring-billing",
+      "title": "Регулярные договоры и подписочный биллинг",
+      "summary": "Тарифные планы, автоматическое выставление счетов по расписанию воркером и пакетная выгрузка PDF-счетов в ZIP.",
+      "aiSummary": "Recurring contracts & subscription billing with tariff plans, automated worker invoicing, and batch ZIP PDF export.",
+      "uiRoute": "/services/billing",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/services.md"
+    ],
+    "tables": [
+      "appointments",
+      "specialist_schedules",
+      "billing_contracts"
+    ],
+    "workers": [
+      "appointments",
+      "billing"
+    ]
+  },
+  "codePaths": [
+    "packages/db/src/work-order-cost.ts",
+    "apps/worker/src/appointments.ts",
+    "apps/worker/src/billing.ts"
+  ],
+  "verified": "5ff324a19e"
+}
