@@ -14,6 +14,7 @@ import {
   Globe,
   ListPlus,
   MessageSquarePlus,
+  Package,
   Pencil,
   PencilLine,
   Play,
@@ -49,6 +50,7 @@ const ICONS: Record<string, LucideIcon> = {
   'git-compare-arrows': GitCompareArrows,
   globe: Globe,
   'message-square-plus': MessageSquarePlus,
+  package: Package,
 };
 
 export function NodeIcon({ name, size = 14 }: { name: string; size?: number }) {

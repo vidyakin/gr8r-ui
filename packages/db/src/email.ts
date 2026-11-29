@@ -16,7 +16,7 @@ import {
   withCaseNumber,
   type Role,
 } from '@erp/shared';
-import { getAttachment } from './attachments';
+import { createQueuedEmailAttachment, getAttachment, type UploadInput } from './attachments';
 import { loadCase, markFirstResponse } from './cases';
 import type { Db } from './client';
 import { assertMailHostShape } from './email-transport';
@@ -184,6 +184,8 @@ export interface QueueOptions {
   via?: unknown;
   /** Добавить подпись ящика в конец текста */
   appendSignature?: boolean;
+  /** Файл, сформированный сервером для этого письма */
+  generatedAttachment?: UploadInput;
 }
 
 /** Поставить письмо в очередь: письмо `queued` + касание `email` в истории записи + задача `email.send` + события */
@@ -216,7 +218,7 @@ export async function queueEmail(db: Db, c: MailCtx, input: EmailCreate, o: Queu
   // вложения: права как у объекта, суммарный размер ограничен
   const attachmentIds = [...new Set(input.attachmentIds ?? [])];
   if (attachmentIds.length && !c.memberId) throw new DomainError(422, 'email_attachments_forbidden', 'Attachments need an author');
-  let size = 0;
+  let size = o.generatedAttachment?.data.length ?? 0;
   for (const id of attachmentIds) {
     const { attachment, versions } = await getAttachment(db, { workspaceId: c.workspaceId, memberId: c.memberId!, role: c.role }, id);
     size += versions.find(v => v.version === attachment.currentVersion)?.sizeBytes ?? 0;
@@ -259,6 +261,13 @@ export async function queueEmail(db: Db, c: MailCtx, input: EmailCreate, o: Queu
     })
     .returning();
 
+  if (o.generatedAttachment) {
+    const { attachment } = await createQueuedEmailAttachment(db, c, msg!.id, o.generatedAttachment);
+    attachmentIds.push(attachment.id);
+    await db.update(emailMessages).set({ attachmentIds }).where(eq(emailMessages.id, msg!.id));
+    msg!.attachmentIds = attachmentIds;
+  }
+
   // касание в истории записи (лента лида, контакта, контрагента, сделки)
   if (leadId || contactId || companyId || input.dealId || caseRow) {
     const [act] = await db
@@ -279,13 +288,18 @@ export async function queueAutomationEmail(
   db: Db,
   workspaceId: string,
   via: unknown,
-  a: { mailbox: 'shared' | 'owner'; ownerId?: string | null; to: string[]; subject: string; text: string; link?: Links & { documentId?: string } },
+  a: { mailbox: 'shared' | 'owner'; ownerId?: string | null; to: string[]; subject: string; text: string; link?: Links & { documentId?: string }; attachment?: UploadInput },
 ): Promise<{ id: string; mailboxId: string }> {
   const rows = await db.select().from(mailboxes).where(eq(mailboxes.workspaceId, workspaceId));
   const owner = a.mailbox === 'owner' && a.ownerId ? rows.find(m => m.kind === 'personal' && m.memberId === a.ownerId) : undefined;
   const mailbox = owner ?? rows.find(m => m.kind === 'shared');
   if (!mailbox) throw new DomainError(422, 'mailbox_required', 'No mailbox is configured: add a mailbox in Settings → Mail');
-  const msg = await queueEmail(db, { workspaceId, memberId: null, role: 'member' }, { to: a.to, cc: [], subject: a.subject, body: a.text, attachmentIds: [], ...a.link }, { mailbox, via, appendSignature: true });
+  const msg = await queueEmail(
+    db,
+    { workspaceId, memberId: null, role: 'member' },
+    { to: a.to, cc: [], subject: a.subject, body: a.text, attachmentIds: [], ...a.link },
+    { mailbox, via, appendSignature: true, generatedAttachment: a.attachment },
+  );
   return { id: msg.id, mailboxId: mailbox.id };
 }
 

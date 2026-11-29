@@ -12,6 +12,7 @@ import httpRequest from './action-http-request';
 import notify from './action-notify';
 import telegramSend from './action-telegram-send';
 import emailSend from './action-email-send';
+import sendStockReport from './action-send-stock-report';
 import emailReceived from './trigger-email-received';
 import updateField from './action-update-field';
 import branch from './flow-branch';
@@ -72,6 +73,7 @@ export const NODE_LIST: AnyNodeDef[] = [
   httpRequest,
   telegramSend,
   emailSend,
+  sendStockReport,
   addComment,
   createLead,
   assignLead,

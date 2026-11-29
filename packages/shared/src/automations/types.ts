@@ -3,6 +3,7 @@
    которые реализует воркер (в контексте арендатора под RLS). Так узел можно целиком проверить в тесте с подставными портами. */
 import type { z } from 'zod';
 import type { FlowEvent } from './events';
+import type { StockReportParams } from './nodes/action-send-stock-report';
 
 export const NODE_CATEGORIES = ['trigger', 'condition', 'action', 'flow'] as const;
 export type NodeCategory = (typeof NODE_CATEGORIES)[number];
@@ -75,6 +76,7 @@ export interface NodeRuntime {
   telegramSend(a: { chatId: string; text: string; parseMode?: string }): Promise<{ messageId: number | null }>;
   /** Поставить письмо в очередь отправки (задача 1092): ящик общий или личный у ответственного, касание в истории привязанной записи. Отправляет воркер (задача email.send) */
   sendEmail(a: { mailbox: 'shared' | 'owner'; ownerId?: string | null; to: string[]; subject: string; text: string; link?: { leadId?: string; contactId?: string; companyId?: string; dealId?: string; documentId?: string } }): Promise<{ id: string; mailboxId: string }>;
+  sendStockReport(a: Omit<StockReportParams, 'to'> & { addresses: string[] }): Promise<{ rowCount: number; recipientCount: number }>;
   /** Создать лид (задача 1175); статус по умолчанию — первый статус категории «new» */
   createLead(a: { name: string; companyName?: string; phone?: string; email?: string; comment?: string; source?: string; ownerId?: string | null }): Promise<{ id: string }>;
   /** Назначить ответственного за лид: вручную или по кругу среди сотрудников с функцией sales_manager */
@@ -126,7 +128,7 @@ export interface UiHint {
   /** entity — выбор сущности; field — поле сущности из параметра `dependsOn`; member — участник; project — проект;
       textarea — многострочный текст; value — значение поля выбранной сущности (`dependsOn` — параметр с полем);
       cron — расписание; url — адрес; lead_status — статус лида */
-  ui?: 'entity' | 'field' | 'member' | 'project' | 'textarea' | 'value' | 'cron' | 'url' | 'lead_status' | 'deal_pipeline' | 'deal_stage';
+  ui?: 'entity' | 'field' | 'member' | 'project' | 'textarea' | 'value' | 'cron' | 'url' | 'lead_status' | 'deal_pipeline' | 'deal_stage' | 'warehouses' | 'product_categories' | 'companies';
   /** Имя соседнего параметра, от которого зависит выбор (сущность для поля, поле для значения) */
   dependsOn?: string;
   /** Для ui: 'field' — показывать только поля, которые можно менять */

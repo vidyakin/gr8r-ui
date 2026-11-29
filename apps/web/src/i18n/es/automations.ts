@@ -4,6 +4,7 @@ import type { automations as E } from '../en/automations';
 
 export const automations: Widen<typeof E> = {
   /** Textos de nodos del flujo por tipo (el punto en el tipo se reemplaza por _): nombre, descripción, etiquetas de parámetros */
+  stockReport: { search: 'Buscar y añadir', remove: 'Quitar {name}' },
   nodes: {
     trigger_record_created: {
       label: 'Registro creado',
@@ -139,6 +140,38 @@ export const automations: Widen<typeof E> = {
       label: 'Enviar a Telegram',
       description: 'Envía un mensaje a un chat de Telegram con el bot cuyo token está guardado en Configuración → Integraciones (telegram.bot_token).',
       params: { chatId: 'ID del chat', text: 'Mensaje', parseMode: 'Formato' },
+    },
+    action_send_stock_report: {
+      label: 'Enviar informe de existencias',
+      description: 'Envía las existencias actuales desde el buzón compartido en un archivo CSV o XLSX.',
+      params: {
+        warehouseIds: 'Almacenes',
+        categoryIds: 'Categorías de productos',
+        availableOnly: 'Solo existencias disponibles',
+        format: 'Formato del archivo adjunto',
+        to: 'Direcciones de correo',
+        companyIds: 'Empresas',
+        segment: 'Segmento de destinatarios',
+        subject: 'Asunto',
+        text: 'Mensaje',
+      },
+      hints: {
+        warehouseIds: 'Si se deja vacío, se incluyen todos los almacenes activos.',
+        categoryIds: 'Se incluyen las subcategorías. Si se deja vacío, se incluyen todos los productos.',
+        availableOnly: 'Incluye solo los productos con existencias disponibles después de descontar las reservas.',
+        to: 'Separa las direcciones con comas. Puedes usar variables.',
+        companyIds: 'Envía el informe a los contactos activos de las empresas seleccionadas.',
+        segment: 'Envía el informe a los contactos activos de las empresas del segmento seleccionado.',
+      },
+      options: {
+        format: { csv: 'CSV', xlsx: 'XLSX' },
+        segment: {
+          none: 'Sin segmento',
+          customers: 'Clientes',
+          suppliers: 'Proveedores',
+          customers_and_suppliers: 'Clientes y proveedores',
+        },
+      },
     },
     action_email_send: {
       label: 'Enviar correo electrónico',
