@@ -58,6 +58,8 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'document') batch.add(['ws', ws, 'production']);
       // План производства: карточка, потребности, журнал и «Заказы по плану» — ['ws', id, 'production-plans', …]
       if (e.entity === 'production_plan' || e.entity === 'document') batch.add(['ws', ws, 'production-plans']);
+      // Сигналы MRP: ['ws', id, 'mrp-signals', …]
+      if (e.entity === 'mrp_signal') batch.add(['ws', ws, 'mrp-signals']);
       // Автопарк (задача 1210): события fleet_* (машины, документы, путевые листы, топливо, ТО, ремонты, штрафы), должности водителей;
       // рейсы (задача 1211) — fleet_trip; доставки меняют экран диспетчера
       if (e.entity.startsWith('fleet_') || e.entity === 'position' || e.entity === 'delivery') batch.add(['ws', ws, 'fleet']);
@@ -134,11 +136,21 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       // Прогноз прибыли (задача 1275): правки остатка и портфель объектов
       // Сводка о ходе работ по расписанию (задача 1277): настройка расписания и отправка уведомлений
       if (['object', 'object_foreman', 'object_contract', 'object_estimate', 'object_milestone', 'object_act', 'object_sub_act', 'object_forecast', 'object_report', 'document', 'task'].includes(e.entity)) batch.add(['ws', ws, 'objects']);
-      // Табель прораба (задача 1271): смены объекта; подтверждение меняет объёмы сметы, бюджет и табель
+      // Табель прораба (задача 1271): смены объекта; подтверждение меняет объёмы сметы, бюджет, остатки и наработку техники
       if (e.entity === 'object_shift') {
         batch.add(['ws', ws, 'shifts']);
         batch.add(['ws', ws, 'objects']);
         batch.add(['ws', ws, 'estimates']);
+        batch.add(['ws', ws, 'documents']);
+        batch.add(['ws', ws, 'fleet']);
+      }
+      if (e.entity === 'brigade') {
+        batch.add(['ws', ws, 'brigades']);
+        batch.add(['ws', ws, 'shifts']);
+      }
+      if (e.entity === 'object_daily_plan') {
+        batch.add(['ws', ws, 'daily-plan']);
+        batch.add(['ws', ws, 'shifts']);
       }
       // Дополнительные расходы в себестоимость (задача 1385): журнал, карточка и отчёт перечитываются от документов
       // (сам документ расходов — тоже документ, а его основание — поступление или выпуск), контрагентов и статей затрат

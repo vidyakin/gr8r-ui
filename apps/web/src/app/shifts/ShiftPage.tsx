@@ -6,7 +6,7 @@
    Ставки и суммы видит только owner/admin (сервер отдаёт null). */
 import * as React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { CircleAlert, History, Save, ShieldCheck, Undo2 } from 'lucide-react';
+import { CircleAlert, History, Save, ShieldCheck, Undo2, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, toast } from '@/components/ui';
 import { dec, fmt } from '@erp/shared';
 import { fmtAmount, fmtNumber } from '@/i18n/format';
@@ -14,8 +14,22 @@ import { fmtDateTime } from '@/i18n/format';
 import { fmtDate, iso, today } from '../lib/dates';
 import { useT } from '@/i18n';
 import { errorMessage } from '../data/api';
-import { useShiftObjects, useShift, useShiftOptions, useShiftApi, type BadgeLookup, type ShiftSaveBody, type ShiftView } from '../objects/shifts-data';
+import {
+  useBrigades,
+  useShiftObjects,
+  useShift,
+  useShiftOptions,
+  useShiftApi,
+  type BadgeLookup,
+  type ShiftEquipmentInput,
+  type ShiftMaterialInput,
+  type ShiftSaveBody,
+  type ShiftView,
+} from '../objects/shifts-data';
 import { BadgeScanner } from './BadgeScanner';
+import { ShiftDayPlanCard } from './ShiftDayPlanCard';
+import { ShiftEquipmentSection } from './ShiftEquipmentSection';
+import { ShiftMaterialsSection } from './ShiftMaterialsSection';
 import { DateInput } from '@/components/erp/date-picker';
 
 /** Часы работника в черновике экрана: одна строка на работника с выбранной позицией сметы */
@@ -35,13 +49,17 @@ export function ShiftPage() {
           <h1>{tt('shifts.page.title')}</h1>
           <p>{tt('shifts.page.subtitle')}</p>
         </div>
-        {id && (
-          <div className="acts">
+        <div className="acts">
+          <Link className="btn btn-secondary" to="/brigades">
+            <Users size={14} />
+            {tt('shifts.brigades.title')}
+          </Link>
+          {id && (
             <Link className="btn btn-secondary" to="/shifts">
               {tt('shifts.page.openAnother')}
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {id ? <ShiftEditor id={id} /> : <ShiftPicker />}
     </div>
@@ -54,16 +72,18 @@ function ShiftPicker() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const objects = useShiftObjects();
+  const brigades = useBrigades();
   const api = useShiftApi();
   const [objectId, setObjectId] = React.useState(params.get('object') ?? '');
   const [date, setDate] = React.useState(params.get('date') ?? iso(today()));
+  const [brigadeId, setBrigadeId] = React.useState('');
   const [busy, setBusy] = React.useState(false);
 
   const open = async () => {
     if (!objectId) return;
     setBusy(true);
     try {
-      const shift = await api.create(objectId, { workDate: date });
+      const shift = await api.create(objectId, { workDate: date, brigadeId: brigadeId || null });
       await navigate(`/shifts/${shift.id}`, { replace: true });
     } catch (e) {
       toast.error(errorMessage(e));
@@ -102,6 +122,23 @@ function ShiftPicker() {
           )}
         </Field>
         <Field label={tt('shifts.pick.date')}>{p => <DateInput {...p} value={date} onChange={v => setDate(v)} />}</Field>
+        <Field label={tt('shifts.pick.brigade')}>
+          {p => (
+            <Select
+              id={p.id}
+              value={brigadeId}
+              onValueChange={setBrigadeId}
+              aria-label={tt('shifts.pick.brigade')}
+              options={[
+                { value: '', label: tt('shifts.pick.noBrigade') },
+                ...(brigades.data ?? []).map(b => ({
+                  value: b.id,
+                  label: b.isExternal ? `${b.name} (${tt('shifts.brigades.externalBadge')})` : b.name,
+                })),
+              ]}
+            />
+          )}
+        </Field>
       </div>
       <div className="shift-actions">
         <Button variant="primary" disabled={!objectId || busy} onClick={() => void open()}>
@@ -123,6 +160,10 @@ function ShiftEditor({ id }: { id: string }) {
   const [rows, setRows] = React.useState<CrewRow[]>([]);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [volumes, setVolumes] = React.useState<Record<string, string>>({});
+  const [materials, setMaterials] = React.useState<ShiftMaterialInput[]>([]);
+  const [equipment, setEquipment] = React.useState<ShiftEquipmentInput[]>([]);
+  const [brigadeId, setBrigadeId] = React.useState('');
+  const [inspectorId, setInspectorId] = React.useState('');
   const [defaultHours, setDefaultHours] = React.useState('8');
   const [defaultItem, setDefaultItem] = React.useState('');
   const [note, setNote] = React.useState('');
@@ -146,6 +187,21 @@ function ShiftEditor({ id }: { id: string }) {
     setRows(list);
     setSelected(new Set(list.filter(r => Number(r.hours) > 0).map(r => r.memberId)));
     setVolumes(Object.fromEntries(s.volumes.map(v => [v.estimateItemId, v.qty.replace(/\.?0+$/, '')])));
+    setMaterials(s.materials.map(m => ({ productId: m.productId, qty: m.qty.replace(/\.?0+$/, ''), note: m.note })));
+    setEquipment(
+      s.equipment.map(e => ({
+        vehicleId: e.vehicleId,
+        equipmentName: e.equipmentName,
+        estimateItemId: e.estimateItemId,
+        volumeQty: e.volumeQty ? e.volumeQty.replace(/\.?0+$/, '') : null,
+        hoursNorm: e.hoursNorm ? e.hoursNorm.replace(/\.?0+$/, '') : null,
+        hours: e.hours.replace(/\.?0+$/, ''),
+        hourlyRate: e.hourlyRate,
+        note: e.note,
+      })),
+    );
+    setBrigadeId(s.brigadeId ?? '');
+    setInspectorId(s.inspectorId ?? '');
     setNote(s.note);
     if (!defaultItem) setDefaultItem(s.hours.find(h => h.estimateItemId)?.estimateItemId ?? '');
   }, [shift.data, defaultItem]);
@@ -200,6 +256,20 @@ function ShiftEditor({ id }: { id: string }) {
     setRows(rs => rs.map(r => (selected.has(r.memberId) ? { ...r, itemId } : r)));
   };
 
+  const selectedBrigade = (opts?.brigades ?? []).find(b => b.id === brigadeId);
+
+  const loadBrigadeMembers = () => {
+    if (!selectedBrigade?.memberIds.length) return;
+    setSelected(prev => new Set([...prev, ...selectedBrigade.memberIds]));
+    setRows(rs => {
+      const map = new Map(rs.map(r => [r.memberId, r]));
+      for (const mid of selectedBrigade.memberIds) {
+        if (!map.has(mid)) map.set(mid, { memberId: mid, hours: defaultHours || '8', itemId: defaultItem });
+      }
+      return [...map.values()];
+    });
+  };
+
   const body = (): ShiftSaveBody => {
     const hours = rows
       .filter(r => selected.has(r.memberId) && Number(r.hours) > 0)
@@ -207,7 +277,18 @@ function ShiftEditor({ id }: { id: string }) {
     const volumeRows = Object.entries(volumes)
       .filter(([, qty]) => Number(qty) > 0)
       .map(([estimateItemId, qty]) => ({ estimateItemId, qty }));
-    return { hours, volumes: volumeRows, note, ...(confirmed ? { reason } : {}) };
+    const matRows = materials.filter(m => m.productId && Number(m.qty) > 0);
+    const eqRows = equipment.filter(e => (e.vehicleId || e.equipmentName?.trim()) && (Number(e.hours) > 0 || (Number(e.volumeQty) > 0 && Number(e.hoursNorm) > 0)));
+    return {
+      brigadeId: brigadeId || null,
+      inspectorId: inspectorId || null,
+      hours,
+      volumes: volumeRows,
+      materials: matRows,
+      equipment: eqRows,
+      note,
+      ...(confirmed ? { reason } : {}),
+    };
   };
 
   const run = async (fn: () => Promise<ShiftView>, message: string, warnings = false) => {
@@ -224,6 +305,79 @@ function ShiftEditor({ id }: { id: string }) {
   };
 
   const save = () => run(() => api.save(s.id, body()), tt('shifts.msg.saved'));
+
+  /** Заполнить черновик из остатка недельного/дневного плана для просмотра и правки +/− */
+  const buildPlanPayload = () => {
+    const p = s.dayPlan;
+    const nextVolumes: Record<string, string> = { ...volumes };
+    for (const v of p.volumes) {
+      const q = Number(v.remainingQty) > 0 ? v.remainingQty : v.plannedQty;
+      nextVolumes[v.estimateItemId] = q.replace(/\.?0+$/, '');
+    }
+    const nextMaterials: ShiftMaterialInput[] = p.materials
+      .map(m => ({ productId: m.productId, qty: (Number(m.remainingQty) > 0 ? m.remainingQty : m.plannedQty).replace(/\.?0+$/, ''), note: m.note }))
+      .filter(m => Number(m.qty) > 0);
+    const nextEquipment: ShiftEquipmentInput[] = p.equipment
+      .map(e => ({
+        vehicleId: e.vehicleId,
+        equipmentName: e.equipmentName,
+        estimateItemId: e.estimateItemId,
+        volumeQty: e.volumeQty ? e.volumeQty.replace(/\.?0+$/, '') : null,
+        hoursNorm: e.hoursNorm ? e.hoursNorm.replace(/\.?0+$/, '') : null,
+        hours: (Number(e.remainingHours) > 0 ? e.remainingHours : e.plannedHours).replace(/\.?0+$/, ''),
+        hourlyRate: null,
+        note: e.note,
+      }))
+      .filter(e => Number(e.hours) > 0);
+    return { nextVolumes, nextMaterials, nextEquipment };
+  };
+
+  const fillFromPlan = () => {
+    const { nextVolumes, nextMaterials, nextEquipment } = buildPlanPayload();
+    setVolumes(nextVolumes);
+    if (nextMaterials.length) setMaterials(nextMaterials);
+    if (nextEquipment.length) setEquipment(nextEquipment);
+    toast(tt('shifts.plan.fillFromPlan'), { duration: 1500 });
+  };
+
+  const confirmAsPlanned = async () => {
+    const { nextVolumes, nextMaterials, nextEquipment } = buildPlanPayload();
+    setVolumes(nextVolumes);
+    if (nextMaterials.length) setMaterials(nextMaterials);
+    if (nextEquipment.length) setEquipment(nextEquipment);
+    setBusy(true);
+    try {
+      const hours = rows
+        .filter(r => selected.has(r.memberId) && Number(r.hours) > 0)
+        .map(r => ({ memberId: r.memberId, hours: r.hours, estimateItemId: (r.itemId || defaultItem) || null }));
+      const volumeRows = Object.entries(nextVolumes)
+        .filter(([, qty]) => Number(qty) > 0)
+        .map(([estimateItemId, qty]) => ({ estimateItemId, qty }));
+      await api.save(s.id, {
+        brigadeId: brigadeId || null,
+        inspectorId: inspectorId || null,
+        hours,
+        volumes: volumeRows,
+        materials: nextMaterials.length ? nextMaterials : materials.filter(m => m.productId && Number(m.qty) > 0),
+        equipment: nextEquipment.length ? nextEquipment : equipment,
+        note,
+      });
+      const result = await api.confirm(s.id);
+      for (const w of result.warnings ?? []) toast(tt('shifts.msg.budgetWarning', { category: w.replace('budget_exceeded:', '') }), { duration: 4000 });
+      toast(tt('shifts.msg.confirmed'), { duration: 1500 });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const planVolByItem = new Map(s.dayPlan.volumes.map(v => [v.estimateItemId, Number(v.plannedQty)]));
+  const bumpVolume = (itemId: string, delta: number) => {
+    const cur = Number(volumes[itemId] || 0);
+    const next = Math.max(cur + delta, 0);
+    setVolumes(v => ({ ...v, [itemId]: next > 0 ? String(Math.round(next * 1000) / 1000) : '' }));
+  };
   const confirm = async () => {
     setBusy(true);
     try {
@@ -252,11 +406,80 @@ function ShiftEditor({ id }: { id: string }) {
         <div className="row faint" style={{ gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
           <span>{fmtDate(s.workDate)}</span>
           <span>{tt('shifts.field.foreman')}: {s.foremanName}</span>
+          {s.brigadeName && (
+            <span>
+              {tt('shifts.field.brigade')}: <strong>{s.brigadeName}</strong>
+              {s.brigadeIsExternal && (
+                <>
+                  {' '}
+                  <Badge tone="amber">{tt('shifts.brigades.externalBadge')}</Badge>
+                  {s.brigadeCounterpartyName ? ` (${s.brigadeCounterpartyName})` : ''}
+                </>
+              )}
+            </span>
+          )}
+          {s.inspectorName && <span>{tt('shifts.field.inspector')}: {s.inspectorName}</span>}
           {s.confirmedAt && <span>{fmtDateTime(s.confirmedAt)}</span>}
         </div>
+        {canEdit && (
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div style={{ flex: '1 1 200px' }}>
+              <Field label={tt('shifts.field.brigade')}>
+                {p => (
+                  <Select
+                    id={p.id}
+                    value={brigadeId}
+                    onValueChange={v => {
+                      setBrigadeId(v);
+                      const b = (opts?.brigades ?? []).find(x => x.id === v);
+                      if (b?.inspectorMemberId && !inspectorId) setInspectorId(b.inspectorMemberId);
+                    }}
+                    options={[
+                      { value: '', label: tt('shifts.pick.noBrigade') },
+                      ...(opts?.brigades ?? []).map(b => ({
+                        value: b.id,
+                        label: b.isExternal ? `${b.name} (${tt('shifts.brigades.externalBadge')})` : b.name,
+                      })),
+                    ]}
+                  />
+                )}
+              </Field>
+            </div>
+            <div style={{ flex: '1 1 200px' }}>
+              <Field label={tt('shifts.field.inspector')}>
+                {p => (
+                  <Select
+                    id={p.id}
+                    value={inspectorId}
+                    onValueChange={setInspectorId}
+                    options={[
+                      { value: '', label: tt('shifts.field.noInspector') },
+                      ...(opts?.members ?? []).map(m => ({ value: m.id, label: m.name })),
+                    ]}
+                  />
+                )}
+              </Field>
+            </div>
+            {selectedBrigade && selectedBrigade.memberIds.length > 0 && (
+              <Button size="sm" variant="secondary" onClick={loadBrigadeMembers}>
+                <Users size={14} />
+                {tt('shifts.field.loadBrigade')}
+              </Button>
+            )}
+          </div>
+        )}
         {confirmed && <p className="faint" style={{ margin: 0, fontSize: 12 }}>{tt('shifts.locked.confirmed')}</p>}
         {!s.canWrite && <p className="faint" style={{ margin: 0, fontSize: 12 }}>{tt('shifts.locked.notWritable')}</p>}
       </section>
+
+      <ShiftDayPlanCard
+        plan={s.dayPlan}
+        canEdit={canEdit}
+        confirmed={confirmed}
+        busy={busy}
+        onFill={fillFromPlan}
+        onConfirmAsPlanned={() => void confirmAsPlanned()}
+      />
 
       {canEdit && (
         <section className="panel panel-b stack" aria-label={tt('shifts.bulk.title')} style={{ gap: 10 }}>
@@ -346,21 +569,43 @@ function ShiftEditor({ id }: { id: string }) {
             <div className="stack" style={{ gap: 8 }}>
               {opts.volumeItems.map(i => {
                 const left = Math.max(Number(i.qty) - Number(i.doneQty), 0);
+                const planned = planVolByItem.get(i.id);
+                const cur = Number(volumes[i.id] || 0);
+                const step = planned && planned >= 100 ? 10 : planned && planned >= 10 ? 5 : 1;
+                const diff = planned != null ? Math.round((cur - planned) * 1000) / 1000 : null;
                 return (
                   <div key={i.id} className="shift-volume-row">
                     <div className="nm">
                       <div>{i.name}</div>
                       <span className="faint" style={{ fontSize: 11 }}>
                         {tt('shifts.volumes.left', { qty: fmtNumber(left, { maximumFractionDigits: 3 }), unit: i.unitCode })}
+                        {planned != null && ` · ${tt('shifts.plan.planLabel', { qty: fmtNumber(planned, { maximumFractionDigits: 3 }), unit: i.unitCode })}`}
+                        {diff != null && diff !== 0 && (
+                          <strong style={{ marginLeft: 6, color: diff > 0 ? 'var(--green, #15803d)' : 'var(--amber, #b45309)' }}>
+                            {diff > 0 ? `+${diff}` : String(diff)}
+                          </strong>
+                        )}
                       </span>
                     </div>
-                    <Input
-                      inputMode="decimal"
-                      aria-label={`${tt('shifts.volumes.qty')}: ${i.name}`}
-                      value={volumes[i.id] ?? ''}
-                      placeholder="0"
-                      onChange={e => setVolumes(v => ({ ...v, [i.id]: e.target.value }))}
-                    />
+                    <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+                      {planned != null && (
+                        <Button size="sm" variant="secondary" type="button" onClick={() => bumpVolume(i.id, -step)}>
+                          −{step}
+                        </Button>
+                      )}
+                      <Input
+                        inputMode="decimal"
+                        aria-label={`${tt('shifts.volumes.qty')}: ${i.name}`}
+                        value={volumes[i.id] ?? ''}
+                        placeholder="0"
+                        onChange={e => setVolumes(v => ({ ...v, [i.id]: e.target.value }))}
+                      />
+                      {planned != null && (
+                        <Button size="sm" variant="secondary" type="button" onClick={() => bumpVolume(i.id, step)}>
+                          +{step}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -371,6 +616,25 @@ function ShiftEditor({ id }: { id: string }) {
         </section>
       )}
 
+      <ShiftMaterialsSection
+        rows={materials}
+        onChange={setMaterials}
+        products={opts?.products ?? []}
+        warehouseId={opts?.warehouseId ?? null}
+        writeOffDocument={s.writeOffDocument}
+        canEdit={canEdit}
+      />
+
+      <ShiftEquipmentSection
+        rows={equipment}
+        onChange={setEquipment}
+        vehicles={opts?.vehicles ?? []}
+        volumeItems={opts?.volumeItems ?? []}
+        shiftVolumes={volumes}
+        canEdit={canEdit}
+        canSeeCost={s.canSeeCost}
+      />
+
       <section className="panel panel-b stack" style={{ gap: 10 }}>
         <div className="shift-total">
           <span className="faint">{tt('shifts.total.hours')}</span>
@@ -379,6 +643,18 @@ function ShiftEditor({ id }: { id: string }) {
             <>
               <span className="faint">{tt('shifts.total.cost')}</span>
               <span className="v num">{s.totalAmount == null ? '—' : fmtAmount(s.totalAmount)}</span>
+            </>
+          )}
+          {Number(s.totalEquipmentHours) > 0 && (
+            <>
+              <span className="faint">{tt('shifts.equipment.totalHours')}</span>
+              <span className="v num">{fmtNumber(Number(s.totalEquipmentHours), { maximumFractionDigits: 2 })}</span>
+              {s.canSeeCost && (
+                <>
+                  <span className="faint">{tt('shifts.equipment.totalCost')}</span>
+                  <span className="v num">{s.totalEquipmentAmount == null ? '—' : fmtAmount(s.totalEquipmentAmount)}</span>
+                </>
+              )}
             </>
           )}
         </div>

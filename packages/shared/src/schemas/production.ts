@@ -97,6 +97,10 @@ export const itemCreate = z.object({
   params: specParams.default([]),
   /** Недействительна: устаревшая спецификация — в новых документах не предлагается */
   isInvalid: z.boolean().default(false),
+  /** Дата начала действия версии спецификации (включительно) */
+  validFrom: isoDate.nullish(),
+  /** Дата окончания действия версии спецификации (включительно) */
+  validTo: isoDate.nullish(),
   /** Дней на изготовление (рабочих): дата запуска = дата выпуска минус это число по рабочему календарю */
   leadDays: z.coerce.number().int().min(0).max(365).default(0),
 });
@@ -119,6 +123,8 @@ export const bomLineCreate = z
     qty: positive(1e9).optional(),
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: nonNeg(100).optional(),
     /** output: доля стоимости исходного товара, % (если задана хоть одна — заданы все, сумма 100) */
     costShare: nonNeg(1000).nullish(),
     childItemId: uuid.nullish(),
@@ -182,6 +188,8 @@ export const bomLineUpdate = z
     /** null — только у работы: отвязать операцию каталога (у остальных строк товар обязателен, проверка в обработчике) */
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: nonNeg(100).optional(),
     /** output: доля стоимости исходного товара, % */
     costShare: nonNeg(1000).nullish(),
     childItemId: uuid.optional(),
@@ -210,7 +218,21 @@ export const explodeQuery = z.object({
   warehouseId: uuid.optional(),
   /** Значения параметров изделия JSON-объектом (предпросмотр формул в интерфейсе) */
   params: z.string().trim().max(4000).optional(),
+  /** Дата заказа/развёртки для выбора актуальной версии спецификации */
+  date: isoDate.optional(),
 });
+
+/** Аналог / замена материала */
+export const productSubstituteCreate = z.object({
+  id: clientId,
+  substituteProductId: uuid,
+  /** Сколько единиц аналога заменяет 1 единицу основного материала */
+  ratio: positive(1e9).default('1'),
+  /** Приоритет подбора (меньше — выше) */
+  priority: z.coerce.number().int().min(1).max(1000).default(1),
+  note: z.string().trim().max(500).default(''),
+});
+export const productSubstituteUpdate = toPatch(productSubstituteCreate.omit({ id: true, substituteProductId: true }));
 /** Печатные формы спецификации: кратко (свои строки) и развёрнуто (все переделы до исходных материалов) */
 export const BOM_PRINT_FORMS = ['short', 'expanded'] as const;
 export type BomPrintForm = (typeof BOM_PRINT_FORMS)[number];
@@ -449,6 +471,12 @@ export const stockLevelInput = z.object({
   replenishment: z.enum(STOCK_REPLENISHMENT),
   /** Склад-источник: обязателен для перемещения */
   sourceWarehouseId: uuid.nullish(),
+  /** Минимальная партия заказа (MOQ) */
+  minOrderQty: nonNeg(1e9).nullish(),
+  /** Кратность партии заказа */
+  orderMultiple: nonNeg(1e9).nullish(),
+  /** Буфер на приёмку / ОТК, дней */
+  safetyLeadDays: z.coerce.number().int().min(0).max(365).default(0),
 });
 /** Нормы запаса товара заменяются целиком: строка без склада — норма по компании */
 export const stockLevelsSet = z.object({
@@ -485,6 +513,10 @@ export const needsCalculateQuery = z.object({
     safetyPct: z.coerce.number().min(-100).max(1000).optional(),
     /** Сколько прошлых периодов брать для средних продаж */
     historyPeriods: z.coerce.number().int().min(1).max(60).default(6),
+    /** Учитывать спрос по материалам из планов и смет активных объектов */
+    includeObjects: z.stringbool().default(true),
+    /** Многоуровневый расчёт MRP по BOM (Low-Level Code Netting + pegging) */
+    multilevel: z.stringbool().default(false),
   });
 
 /** Черновики заказов по рассчитанной потребности */
@@ -520,8 +552,14 @@ export const needsOrdersCreate = z.object({
         date: isoDate.nullish(),
         /** Заказ покупателя, ради которого заказываем (для «отдельно под каждый заказ») */
         customerOrderId: uuid.nullish(),
+        /** Объект строительства, для которого заказывается материал (попадает в контроль бюджета) */
+        objectId: uuid.nullish(),
         /** Цена за единицу: пусто — последняя цена поставщика */
         price: nonNeg(1e9).nullish(),
+        /** Способ пополнения строки (для многоуровневого расчёта: ГП/ПФ — production, сырьё — purchase) */
+        replenishment: z.enum(STOCK_REPLENISHMENT).nullish(),
+        /** Уровень BOM строки (0 = ГП, 1 = ПФ, 2 = сырьё) */
+        bomLevel: z.number().int().min(0).nullish(),
       }),
     )
     .min(1)
@@ -533,15 +571,25 @@ export const needsPostCreate = z.object({ documentIds: z.array(uuid).min(1).max(
 
 /* ---------------- операции, исполнители и сдельный наряд ---------------- */
 
-/** Операция — вид номенклатуры: норма времени на единицу и участок по умолчанию */
+/** Операция — вид номенклатуры: норма времени на единицу, переналадка и участок по умолчанию */
 export const operationSet = z.object({
   /** Товар каталога с видом «операция» */
   productId: uuid,
   /** Норма времени на единицу продукции, ч */
   normHours: nonNeg(1e6).default('0'),
+  /** Время переналадки (на партию), ч */
+  setupHours: nonNeg(1e6).default('0'),
   /** Участок по умолчанию */
   workCenterId: uuid.nullish(),
 });
+
+/** Альтернативный участок операции */
+export const operationAltWorkCenterCreate = z.object({
+  workCenterId: uuid,
+  priority: z.number().int().min(1).max(1000).default(1),
+  efficiency: positive(100).default('1'),
+});
+export const operationAltWorkCenterUpdate = toPatch(operationAltWorkCenterCreate.omit({ workCenterId: true }));
 
 /** Расценка операции: история с датой начала действия (в наряд идёт расценка на дату наряда) */
 export const operationRateCreate = z.object({
@@ -881,6 +929,25 @@ export const moveOperationInput = z.object({
   workCenterId: uuid.nullish(),
 });
 
+/** Параметры автопланирования заказа (прямое или обратное от срока) */
+export const scheduleOrderInput = z.object({
+  direction: z.enum(['forward', 'backward']).default('forward'),
+  dueDate: isoDate.optional(),
+});
+
+/** Пакетное перепланирование по конечной мощности (APS) */
+export const rescheduleBatchInput = z.object({
+  dryRun: z.boolean().default(false),
+  from: isoDate.optional(),
+  direction: z.enum(['forward', 'backward']).default('forward'),
+});
+
+/** Расчёт реальной даты готовности (CTP) */
+export const ctpQuery = z.object({
+  itemId: uuid,
+  qty: positive(1e9).default('1'),
+});
+
 /* ---------------- закрытие периода ---------------- */
 
 /** Ключ месяца закрытия «2026-10» */
@@ -1041,3 +1108,30 @@ export const wipBalanceQuery = z.object({
   date: isoDate.optional(),
   workCenterId: uuid.optional(),
 });
+
+/* ---------------- сигналы MRP (Action / Exception Messages, задача #1485) ---------------- */
+
+export const mrpSignalsQuery = z.object({
+  status: z.enum(['open', 'applied', 'dismissed', 'all']).default('open'),
+  kind: z.enum(['expedite', 'de_expedite', 'cancel', 'shortage', 'late_order']).optional(),
+  severity: z.enum(['info', 'warn', 'critical']).optional(),
+  productId: uuid.optional(),
+  warehouseId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export const mrpRunBody = z.object({
+  step: z.enum(['week', 'month']).default('week'),
+  periods: z.coerce.number().int().min(1).max(52).default(8),
+  warehouseId: uuid.optional(),
+  byWarehouse: z.boolean().default(true),
+  includeObjects: z.boolean().default(true),
+  deExpediteThresholdDays: z.coerce.number().int().min(1).max(365).default(7),
+});
+
+export const mrpSignalApplyBody = z
+  .object({
+    suggestedDate: isoDate.optional(),
+    qty: positive(1e12).optional(),
+  })
+  .optional();

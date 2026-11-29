@@ -45,14 +45,14 @@ export const enPages2: Pick<Dict['modulePages'], 'services' | 'production' | 'sa
   production: {
     features: [
       {
-        title: 'BOMs and parametric manufacturing',
-        text: 'Product BOMs combine raw materials, sub-assemblies, operations, and output by-products (for cutting or disassembly). Parametric BOMs let you enter dimensions, materials, and options right on the order — quantities and unit cost recalculate automatically.',
+        title: 'BOMs, date versions, and material substitutes',
+        text: 'Product BOMs combine raw materials, sub-assemblies, operations, and output by-products. Parametric BOMs recalculate quantities and cost from order dimensions, while date-effective versions and material substitutes handle recipe changes and shortages seamlessly.',
         list: [
           'Product parameters (number, choice list, checkbox) with “stock dimension” variants without bloating the catalog',
-          'Multi-level sub-assembly trees of any depth with cycle prevention',
-          'Material waste percentages, returnable waste, overhead rates, and manufacturing lead time in days',
+          'Multi-level sub-assembly trees of any depth with cycle prevention and date-effective BOM versions (valid_from / valid_to)',
+          'Material substitutes with priority and conversion ratio, waste percentages, returnable waste, and lead times',
         ],
-        screen: 'Parametric product BOM: parameters, materials, sub-assemblies, and operations',
+        screen: 'Parametric product BOM: parameters, date versions, materials, substitutes, and operations',
       },
       {
         title: 'Production orders and material availability',
@@ -85,24 +85,24 @@ export const enPages2: Pick<Dict['modulePages'], 'services' | 'production' | 'sa
         screen: 'Production stages, piecework job ticket, and shift material allocation',
       },
       {
-        title: 'Production planning and MRP needs calculation',
-        text: 'Build period-by-period production plans from sales history, output history, and customer orders. A 3-step MRP wizard automatically calculates what to purchase and what to manufacture.',
+        title: 'Multi-level MRP I and Action Signals (Closed-Loop)',
+        text: 'Full MRP I loop: Low-Level Code Netting (finished goods → semi-finished → raw materials) across stock, reservations, orders, production plans, and project estimates. A nightly MRP worker detects exceptions and surfaces one-click action signals.',
         list: [
-          'Period plans with “Needs” (materials and shop hours vs. capacity) and “Plan vs. fact” tabs',
-          '“Orders from plan” workspace generating draft orders for the remaining gap without duplicates',
-          '3-step MRP wizard (Recommendations → Planning → Orders) across horizons, warehouses, and replenishment rules',
+          'Multi-level Low-Level Code Netting with work-calendar date offsetting, lot sizing (MOQ, order multiple, QC buffer), and full Pegging back to customer orders',
+          '“MRP signals” tab (expedite, de_expedite, cancel, shortage, late_order): reschedule due dates, cancel excess drafts, or create replenishment orders in one click',
+          'Nightly background MRP worker with in-app notifications, automation trigger (trigger.mrp_signal), and period production plans with “Plan vs. fact”',
         ],
-        screen: 'Period production plan and 3-step MRP needs wizard',
+        screen: 'Multi-level MRP (BOM + Pegging) and “MRP signals” tab with one-click actions',
       },
       {
-        title: 'Equipment load planner and shift calendars',
-        text: 'A visual load planner displays employees, work centers, and key equipment on a timeline. Drag operations to reschedule and spot overloads immediately.',
+        title: 'MRP II & APS: finite capacity, setup times, and CTP',
+        text: 'A visual resource planner built for MRP II / APS: runs backward scheduling from the delivery deadline, accounts for equipment setup times, and shifts overloaded operations to alternative work centers.',
         list: [
-          'Drag-and-drop load planner for work centers, operators, and machines with overload highlights',
-          'Key resources and work centers directory with hourly rates',
-          'Shift work calendars, workspace holidays, and exceptions (maintenance, vacation, sick leave)',
+          'Backward scheduling, operation setup times, and alternative work centers with drag-and-drop timeline',
+          'Batch finite-capacity rescheduling (APS) with dry-run preview and one-click apply',
+          'Capable-to-Promise (CTP) calculation factoring in real shop-floor load, shift calendars, holidays, and material availability',
         ],
-        screen: 'Work center and equipment load planner with shift calendars',
+        screen: 'APS resource planner: finite capacity, setup times, alternative work centers, and CTP calculation',
       },
       {
         title: 'Month-end close, overhead costing, and tolling',

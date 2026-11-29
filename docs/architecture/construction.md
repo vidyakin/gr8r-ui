@@ -162,10 +162,15 @@ API — `apps/api/src/routes/object-shifts.ts`, интерфейс — экра�
 
 | Таблица | Что хранит |
 |---|---|
-| `object_shifts` | смена: `object_id`, `work_date`, `foreman_id` (members), `status draft\|confirmed` (CHECK + согласованность с `confirmed_at`/`confirmed_by`), `confirmed_by`, `confirmed_at`, `note`, `created_by`; уникальна `(object_id, work_date, foreman_id)` |
+| `brigades` | бригада: `name` (уникально среди неархивных), `is_external` (признак внешнего подрядчика), `counterparty_id` (`companies`), `lead_member_id` (`members`), `lead_name` (ФИО внешнего старшего), `inspector_member_id` (наш проверяющий по умолчанию), `note`, `archived_at` |
+| `brigade_members` | состав бригады по умолчанию: `(workspace_id, brigade_id, member_id)` |
+| `object_shifts` | смена: `object_id`, `work_date`, `foreman_id` (members), `brigade_id` (необязательно), `inspector_id` (наш проверяющий), `write_off_document_id` (списание материалов), `status draft\|confirmed` (CHECK + согласованность с `confirmed_at`/`confirmed_by`), `confirmed_by`, `confirmed_at`, `note`, `created_by`; уникальна `(object_id, work_date, foreman_id)` без бригады и `(object_id, work_date, brigade_id)` с бригадой |
 | `object_shift_hours` | часы работника: `member_id`, `estimate_item_id` (позиция вида `work`, необязательна; `ON DELETE SET NULL (estimate_item_id)`), `hours numeric(6,2)` > 0 и ≤ 24 (CHECK), снимок `cost_rate`, `cost_amount`, `note` |
 | `object_shift_volumes` | сменный отчёт объёмов: `estimate_item_id` (каскад), `qty numeric(18,3)` > 0, уникально `(shift_id, estimate_item_id)` — объём один раз на бригаду |
-| `object_shift_log` | журнал смены: `author_id`, `at`, `action` (`created\|updated\|confirmed\|unconfirmed`), `before`/`after` (jsonb — часы и объёмы), `reason` |
+| `object_shift_materials` | материалы смены: `product_id`, `qty numeric(18,3)` > 0, `note`; при подтверждении смены создаётся и проводится `write_off` со склада объекта (статья `shift_materials`), при отмене — отменяется |
+| `object_shift_equipment` | работа техники: `vehicle_id` (`fleet_vehicles`, опционально), `equipment_name`, `estimate_item_id`, `volume_qty`, `hours_norm` (из позиции сметы `object_estimate_items.equipment_hours_norm` или вручную), `hours` (`volume_qty × hours_norm` или вручную), снимок `hourly_rate` (из `fleet_vehicles.hourly_rate` или вручную) и `cost_amount` (в факт `other`); при подтверждении обновляется `fleet_vehicles.engine_hours`, при отмене — откатывается |
+| `object_daily_plans` | план работ, материалов и техники на весь срок объекта по неделям (`granularity: 'week'`, по умолчанию) или по дням (миграции `0153_object_daily_plans`, `0154_work_plan_weekly`): `object_id`, `plan_date`, `plan_end_date`, `brigade_id`, `kind` (`volume\|material\|equipment`), `estimate_item_id`, `product_id`, `vehicle_id`, `planned_qty`, `planned_hours`, `hours_norm`. Генерация на период `POST /objects/:id/work-plan/generate`, просмотр план-факта и `%` выполнения от нормы периода `GET /objects/:id/work-plan`, в смене отдаётся `dayPlan` с остатком и `%` выполнения нормы |
+| `object_shift_log` | журнал смены: `author_id`, `at`, `action` (`created\|updated\|confirmed\|unconfirmed`), `before`/`after` (jsonb — часы, объёмы, материалы и техника), `reason` |
 
 - **Статусы.** `draft → confirmed`. Подтверждает прораб объекта (участник в `object_foremen`) или admin/owner. Правка и отмена подтверждения —
   только admin/owner и только с причиной: пишется строка журнала (кто, когда, что было → что стало, причина) и событие outbox

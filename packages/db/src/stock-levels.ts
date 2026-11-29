@@ -17,6 +17,9 @@ export interface StockLevelRow {
   replenishment: 'purchase' | 'production' | 'transfer';
   sourceWarehouseId: string | null;
   sourceWarehouseName: string | null;
+  minOrderQty: string | null;
+  orderMultiple: string | null;
+  safetyLeadDays: number;
 }
 
 export interface StockLevelInput {
@@ -25,6 +28,9 @@ export interface StockLevelInput {
   maxQty: string;
   replenishment: 'purchase' | 'production' | 'transfer';
   sourceWarehouseId?: string | null;
+  minOrderQty?: string | null;
+  orderMultiple?: string | null;
+  safetyLeadDays?: number;
 }
 
 /** Нормы запаса товара: строка без склада (норма по компании) идёт первой */
@@ -42,6 +48,9 @@ export async function listStockLevels(db: Db, productId: string): Promise<StockL
     replenishment: r.replenishment,
     sourceWarehouseId: r.sourceWarehouseId,
     sourceWarehouseName: r.sourceWarehouseId ? (byWh.get(r.sourceWarehouseId) ?? null) : null,
+    minOrderQty: r.minOrderQty,
+    orderMultiple: r.orderMultiple,
+    safetyLeadDays: r.safetyLeadDays,
   }));
 }
 
@@ -62,6 +71,12 @@ function checkRow(row: StockLevelInput): void {
   const min = dec(row.minQty);
   const max = dec(row.maxQty);
   if (min < 0n || max < min) throw new DomainError(422, 'invalid_level', 'The minimum stock must not be greater than the maximum one');
+  if (row.minOrderQty !== undefined && row.minOrderQty !== null && dec(row.minOrderQty) < 0n)
+    throw new DomainError(422, 'invalid_level', 'The minimum order quantity must be non-negative');
+  if (row.orderMultiple !== undefined && row.orderMultiple !== null && dec(row.orderMultiple) < 0n)
+    throw new DomainError(422, 'invalid_level', 'The order multiple must be non-negative');
+  if ((row.safetyLeadDays ?? 0) < 0)
+    throw new DomainError(422, 'invalid_level', 'The safety lead days must be non-negative');
   if (row.replenishment === 'transfer') {
     if (!row.sourceWarehouseId) throw new DomainError(422, 'source_warehouse_required', 'Choose the source warehouse for replenishment by transfer');
     if (row.sourceWarehouseId === (row.warehouseId ?? null)) throw new DomainError(422, 'same_warehouse', 'The source warehouse must differ from the target one');
@@ -99,6 +114,9 @@ export async function setStockLevels(
         maxQty: r.maxQty,
         replenishment: r.replenishment,
         sourceWarehouseId: r.replenishment === 'transfer' ? (r.sourceWarehouseId ?? null) : null,
+        minOrderQty: r.minOrderQty ?? null,
+        orderMultiple: r.orderMultiple ?? null,
+        safetyLeadDays: Math.max(0, Math.trunc(r.safetyLeadDays ?? 0)),
       })),
     );
   }

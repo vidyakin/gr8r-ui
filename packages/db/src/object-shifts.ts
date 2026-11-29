@@ -30,24 +30,47 @@ import { assertObjectBudget } from './object-budget';
 import { payrollSettings } from './payroll';
 import { calendarContext } from './planning';
 import {
+  brigadeMembers,
+  brigades,
+  companies,
+  documents,
   employeeAccruals,
   employeePayroll,
+  fleetVehicles,
   members,
   objectEstimateItems,
   objectEstimates,
   objectForemen,
+  objectShiftEquipment,
   objectShiftHours,
   objectShiftLog,
+  objectShiftMaterials,
   objectShifts,
   objectShiftVolumes,
   objects,
   payrollKinds,
+  products,
+  stockBalances,
+  units,
 } from './schema';
+import {
+  applyShiftEquipment,
+  cancelShiftWriteOff,
+  postShiftWriteOff,
+  replaceShiftEquipment,
+  replaceShiftMaterials,
+  type ShiftEquipmentInput,
+  type ShiftEquipmentRow,
+  type ShiftMaterialInput,
+  type ShiftMaterialRow,
+} from './object-shift-extras';
+import { dayPlanForShift, type ShiftDayPlan } from './object-daily-plans';
 import { uuidv7 } from './uuid';
 
 export type ShiftRow = typeof objectShifts.$inferSelect;
 export type ShiftHourRow = typeof objectShiftHours.$inferSelect;
 export type ShiftVolumeRow = typeof objectShiftVolumes.$inferSelect;
+export type { ShiftMaterialInput, ShiftEquipmentInput, ShiftMaterialRow, ShiftEquipmentRow };
 
 /** Контекст записи смены: чей воркспейс, кто автор и его роль (роль решает права и видимость денег) */
 export interface ShiftCtx {
@@ -69,8 +92,12 @@ export interface ShiftVolumeInput {
 }
 
 export interface ShiftSaveInput {
+  brigadeId?: string | null | undefined;
+  inspectorId?: string | null | undefined;
   hours?: ShiftHourInput[] | undefined;
   volumes?: ShiftVolumeInput[] | undefined;
+  materials?: ShiftMaterialInput[] | undefined;
+  equipment?: ShiftEquipmentInput[] | undefined;
   note?: string | undefined;
   /** Причина правки — обязательна при изменении подтверждённой смены */
   reason?: string | undefined;
@@ -100,6 +127,37 @@ export interface ShiftVolumeView {
   qty: string;
 }
 
+export interface ShiftMaterialView {
+  id: string;
+  productId: string;
+  productName: string;
+  unitCode: string;
+  unitSymbol: string;
+  qty: string;
+  note: string;
+}
+
+export interface ShiftEquipmentView {
+  id: string;
+  vehicleId: string | null;
+  vehiclePlate: string | null;
+  equipmentName: string;
+  estimateItemId: string | null;
+  estimateItemName: string | null;
+  volumeQty: string | null;
+  hoursNorm: string | null;
+  hours: string;
+  hourlyRate: string | null;
+  costAmount: string | null;
+  note: string;
+}
+
+export interface ShiftDocumentRef {
+  id: string;
+  number: string | null;
+  status: string;
+}
+
 export interface ShiftLogView {
   id: string;
   at: string;
@@ -119,15 +177,28 @@ export interface ShiftView {
   workDate: string;
   foremanId: string;
   foremanName: string;
+  brigadeId: string | null;
+  brigadeName: string | null;
+  brigadeIsExternal: boolean;
+  brigadeCounterpartyName: string | null;
+  inspectorId: string | null;
+  inspectorName: string | null;
+  writeOffDocument: ShiftDocumentRef | null;
   status: 'draft' | 'confirmed';
   confirmedBy: string | null;
   confirmedAt: string | null;
   note: string;
   hours: ShiftHourView[];
   volumes: ShiftVolumeView[];
+  materials: ShiftMaterialView[];
+  equipment: ShiftEquipmentView[];
+  /** План на этот день (работы, материалы, техника) для подтверждения факта в 1 клик или корректировки ± */
+  dayPlan: ShiftDayPlan;
   totalHours: string;
   /** Сумма смены: только owner/admin; null — нет права видеть деньги */
   totalAmount: string | null;
+  totalEquipmentHours: string;
+  totalEquipmentAmount: string | null;
   /** Сколько строк часов без стоимости (нет ставки): пробел в прогнозе, не ноль */
   noRate: number;
   canSeeCost: boolean;
@@ -144,9 +215,16 @@ export interface ShiftListItem {
   status: 'draft' | 'confirmed';
   foremanId: string;
   foremanName: string;
+  brigadeId: string | null;
+  brigadeName: string | null;
+  brigadeIsExternal: boolean;
+  inspectorId: string | null;
+  inspectorName: string | null;
   note: string;
   totalHours: string;
   totalAmount: string | null;
+  totalEquipmentHours: string;
+  materialsCount: number;
   confirmedAt: string | null;
   employees: number;
   /** Работники без стоимости часа — пробел данных */
@@ -175,11 +253,26 @@ export interface ObjectTimesheet {
 
 export interface ShiftOptions {
   objectId: string;
+  warehouseId: string | null;
   members: { id: string; name: string; title: string; personnelNumber: string | null; badgeCode: string | null }[];
+  brigades: {
+    id: string;
+    name: string;
+    isExternal: boolean;
+    counterpartyName: string | null;
+    leadMemberId: string | null;
+    leadName: string;
+    inspectorMemberId: string | null;
+    memberIds: string[];
+  }[];
   /** Позиции сметы вида work — на них распределяются часы */
-  workItems: { id: string; estimateId: string; estimateName: string; name: string; unitCode: string; qty: string; doneQty: string; laborHours: string }[];
+  workItems: { id: string; estimateId: string; estimateName: string; name: string; unitCode: string; qty: string; doneQty: string; laborHours: string; equipmentHoursNorm: string }[];
   /** Все позиции сметы объекта — для сменного отчёта объёмов */
-  volumeItems: { id: string; name: string; unitCode: string; qty: string; doneQty: string }[];
+  volumeItems: { id: string; name: string; unitCode: string; qty: string; doneQty: string; equipmentHoursNorm: string }[];
+  /** Товары каталога для списания материалов (с остатком на складе объекта, если склад задан) */
+  products: { id: string; name: string; sku: string; unitCode: string; unitSymbol: string; stockQty: string | null }[];
+  /** Активная техника из Автопарка */
+  vehicles: { id: string; plate: string; name: string; kind: string; meterType: string; engineHours: string; hourlyRate: string | null }[];
   /** Дата и прораб по умолчанию для новой смены */
   foremanId: string;
 }
@@ -232,20 +325,34 @@ async function loadShift(db: Db, id: string, lock = false): Promise<ShiftRow> {
   return row;
 }
 
-/** Строки смены: часы и объёмы (порядок — по имени работника и позиции) */
-async function shiftRows(db: Db, shiftId: string): Promise<{ hours: ShiftHourRow[]; volumes: ShiftVolumeRow[] }> {
-  // вставка пачкой даёт одинаковый created_at: порядок добираем по ключу строки, чтобы ответ был стабильным
-  const hours = await db
-    .select()
-    .from(objectShiftHours)
-    .where(eq(objectShiftHours.shiftId, shiftId))
-    .orderBy(asc(objectShiftHours.createdAt), asc(objectShiftHours.memberId), asc(objectShiftHours.estimateItemId));
-  const volumes = await db
-    .select()
-    .from(objectShiftVolumes)
-    .where(eq(objectShiftVolumes.shiftId, shiftId))
-    .orderBy(asc(objectShiftVolumes.createdAt), asc(objectShiftVolumes.estimateItemId));
-  return { hours, volumes };
+/** Строки смены: часы, объёмы, материалы и техника */
+async function shiftRows(
+  db: Db,
+  shiftId: string,
+): Promise<{ hours: ShiftHourRow[]; volumes: ShiftVolumeRow[]; materials: ShiftMaterialRow[]; equipment: ShiftEquipmentRow[] }> {
+  const [hours, volumes, materials, equipment] = await Promise.all([
+    db
+      .select()
+      .from(objectShiftHours)
+      .where(eq(objectShiftHours.shiftId, shiftId))
+      .orderBy(asc(objectShiftHours.createdAt), asc(objectShiftHours.memberId), asc(objectShiftHours.estimateItemId)),
+    db
+      .select()
+      .from(objectShiftVolumes)
+      .where(eq(objectShiftVolumes.shiftId, shiftId))
+      .orderBy(asc(objectShiftVolumes.createdAt), asc(objectShiftVolumes.estimateItemId)),
+    db
+      .select()
+      .from(objectShiftMaterials)
+      .where(eq(objectShiftMaterials.shiftId, shiftId))
+      .orderBy(asc(objectShiftMaterials.createdAt), asc(objectShiftMaterials.productId)),
+    db
+      .select()
+      .from(objectShiftEquipment)
+      .where(eq(objectShiftEquipment.shiftId, shiftId))
+      .orderBy(asc(objectShiftEquipment.createdAt), asc(objectShiftEquipment.id)),
+  ]);
+  return { hours, volumes, materials, equipment };
 }
 
 /** Позиции смет объекта (основная и допработы — включая черновики: прораб распределяет часы по текущей смете) */
@@ -261,6 +368,7 @@ async function objectEstimateItemRows(db: Db, objectId: string) {
       qty: objectEstimateItems.qty,
       doneQty: objectEstimateItems.doneQty,
       laborHours: objectEstimateItems.laborHours,
+      equipmentHoursNorm: objectEstimateItems.equipmentHoursNorm,
     })
     .from(objectEstimateItems)
     .innerJoin(objectEstimates, and(eq(objectEstimates.workspaceId, objectEstimateItems.workspaceId), eq(objectEstimates.id, objectEstimateItems.estimateId)))
@@ -288,23 +396,83 @@ function mergeHourLines(lines: ShiftHourInput[]): ShiftHourInput[] {
   return [...out.values()];
 }
 
-/** Работники и позиции для экрана смены */
+/** Работники, бригады, позиции сметы, материалы склада объекта и техника Автопарка для экрана смены */
 export async function shiftOptions(db: Db, ctx: ShiftCtx, objectId: string): Promise<ShiftOptions> {
-  await assertObject(db, objectId);
+  const object = await assertObject(db, objectId);
   await assertCanLead(db, ctx, objectId);
-  const [memberRows, items] = await Promise.all([
+  const showMoney = canSeeCost(ctx.role);
+  const [memberRows, items, brigadeRows, bmRows, companyRows, prodRows, unitRows, stockRows, vehicleRows] = await Promise.all([
     db
       .select({ id: members.id, name: members.name, title: members.title, personnelNumber: members.personnelNumber, badgeCode: members.badgeCode })
       .from(members)
       .where(and(eq(members.status, 'active'), sql`${members.role} <> 'guest'`))
       .orderBy(asc(members.name)),
     objectEstimateItemRows(db, objectId),
+    db.select().from(brigades).where(isNull(brigades.archivedAt)).orderBy(asc(brigades.name)),
+    db.select().from(brigadeMembers),
+    db.select({ id: companies.id, name: companies.name }).from(companies),
+    db
+      .select({ id: products.id, name: products.name, sku: products.sku, unitCode: products.unitCode })
+      .from(products)
+      .where(and(isNull(products.archivedAt), eq(products.kind, 'goods')))
+      .orderBy(asc(products.name))
+      .limit(500),
+    db.select({ code: units.code, symbol: units.symbol }).from(units),
+    object.warehouseId
+      ? db.select({ productId: stockBalances.productId, qty: stockBalances.qty }).from(stockBalances).where(eq(stockBalances.warehouseId, object.warehouseId))
+      : [],
+    db
+      .select({
+        id: fleetVehicles.id,
+        plate: fleetVehicles.plate,
+        name: fleetVehicles.name,
+        kind: fleetVehicles.kind,
+        meterType: fleetVehicles.meterType,
+        engineHours: fleetVehicles.engineHours,
+        hourlyRate: fleetVehicles.hourlyRate,
+      })
+      .from(fleetVehicles)
+      .where(and(isNull(fleetVehicles.archivedAt), eq(fleetVehicles.status, 'active')))
+      .orderBy(asc(fleetVehicles.name), asc(fleetVehicles.plate))
+      .limit(200),
   ]);
+  const companyById = new Map(companyRows.map(c => [c.id, c.name]));
+  const bmByBrigade = new Map<string, string[]>();
+  for (const bm of bmRows) {
+    const arr = bmByBrigade.get(bm.brigadeId) ?? [];
+    arr.push(bm.memberId);
+    bmByBrigade.set(bm.brigadeId, arr);
+  }
+  const unitSym = new Map(unitRows.map(u => [u.code, u.symbol]));
+  const stockByProd = new Map(stockRows.map(s => [s.productId, s.qty]));
   return {
     objectId,
+    warehouseId: object.warehouseId,
     members: memberRows,
+    brigades: brigadeRows.map(b => ({
+      id: b.id,
+      name: b.name,
+      isExternal: b.isExternal,
+      counterpartyName: b.counterpartyId ? (companyById.get(b.counterpartyId) ?? null) : null,
+      leadMemberId: b.leadMemberId,
+      leadName: b.leadName,
+      inspectorMemberId: b.inspectorMemberId,
+      memberIds: bmByBrigade.get(b.id) ?? [],
+    })),
     workItems: items.filter(i => i.kind === 'work').map(i => ({ ...i })),
-    volumeItems: items.map(i => ({ id: i.id, name: i.name, unitCode: i.unitCode, qty: i.qty, doneQty: i.doneQty })),
+    volumeItems: items.map(i => ({ id: i.id, name: i.name, unitCode: i.unitCode, qty: i.qty, doneQty: i.doneQty, equipmentHoursNorm: i.equipmentHoursNorm })),
+    products: prodRows.map(p => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      unitCode: p.unitCode,
+      unitSymbol: unitSym.get(p.unitCode) ?? p.unitCode,
+      stockQty: object.warehouseId ? (stockByProd.get(p.id) ?? '0') : null,
+    })),
+    vehicles: vehicleRows.map(v => ({
+      ...v,
+      hourlyRate: showMoney ? v.hourlyRate : null,
+    })),
     foremanId: ctx.memberId,
   };
 }
@@ -378,38 +546,63 @@ export async function memberHourCosts(db: Db, workspaceId: string, memberIds: st
 
 /* ---------------- смена ---------------- */
 
-/** Открыть смену (объект, дата, прораб). Повторный вызов на ту же тройку возвращает уже открытую смену */
+/** Открыть смену (объект, дата, прораб/бригада). Повторный вызов возвращает уже открытую смену */
 export async function createShift(
   db: Db,
   ctx: ShiftCtx,
   objectId: string,
-  input: { workDate: string; foremanId?: string | null | undefined; note?: string | undefined },
+  input: { workDate: string; foremanId?: string | null | undefined; brigadeId?: string | null | undefined; inspectorId?: string | null | undefined; note?: string | undefined },
 ): Promise<string> {
   await assertObject(db, objectId);
   const foremanId = await resolveForeman(db, ctx, objectId, input.foremanId);
-  const [existing] = await db
-    .select({ id: objectShifts.id })
-    .from(objectShifts)
-    .where(and(eq(objectShifts.objectId, objectId), eq(objectShifts.workDate, input.workDate), eq(objectShifts.foremanId, foremanId)))
-    .limit(1);
+  let brigadeRow: typeof brigades.$inferSelect | undefined;
+  if (input.brigadeId) {
+    const [b] = await db.select().from(brigades).where(eq(brigades.id, input.brigadeId)).limit(1);
+    if (!b) throw new DomainError(422, 'invalid_reference', 'The brigade does not exist');
+    brigadeRow = b;
+  }
+  const inspectorId = input.inspectorId ?? brigadeRow?.inspectorMemberId ?? null;
+  if (inspectorId) {
+    const [m] = await db.select({ id: members.id }).from(members).where(eq(members.id, inspectorId)).limit(1);
+    if (!m) throw new DomainError(422, 'invalid_reference', 'The inspector does not exist');
+  }
+  const existingCond = input.brigadeId
+    ? and(eq(objectShifts.objectId, objectId), eq(objectShifts.workDate, input.workDate), eq(objectShifts.brigadeId, input.brigadeId))
+    : and(eq(objectShifts.objectId, objectId), eq(objectShifts.workDate, input.workDate), eq(objectShifts.foremanId, foremanId), isNull(objectShifts.brigadeId));
+  const [existing] = await db.select({ id: objectShifts.id }).from(objectShifts).where(existingCond).limit(1);
   if (existing) return existing.id;
   const [row] = await db
     .insert(objectShifts)
-    .values({ workspaceId: ctx.workspaceId, objectId, workDate: input.workDate, foremanId, note: input.note ?? '', createdBy: ctx.memberId })
+    .values({
+      workspaceId: ctx.workspaceId,
+      objectId,
+      workDate: input.workDate,
+      foremanId,
+      brigadeId: input.brigadeId ?? null,
+      inspectorId,
+      note: input.note ?? '',
+      createdBy: ctx.memberId,
+    })
     .returning({ id: objectShifts.id });
-  await db.insert(objectShiftLog).values({ workspaceId: ctx.workspaceId, shiftId: row!.id, authorId: ctx.memberId, action: 'created', after: { workDate: input.workDate, foremanId } });
+  await db.insert(objectShiftLog).values({
+    workspaceId: ctx.workspaceId,
+    shiftId: row!.id,
+    authorId: ctx.memberId,
+    action: 'created',
+    after: { workDate: input.workDate, foremanId, brigadeId: input.brigadeId ?? null, inspectorId },
+  });
   await recordEvent(db, {
     workspaceId: ctx.workspaceId,
     type: 'object_shift.created',
     entity: 'object_shift',
     recordId: row!.id,
     actorId: ctx.memberId,
-    payload: { objectId, workDate: input.workDate, foremanId },
+    payload: { objectId, workDate: input.workDate, foremanId, brigadeId: input.brigadeId ?? null },
   });
   return row!.id;
 }
 
-/** Сохранить часы бригады и объёмы смены. Черновик правят прораб и admin/owner; подтверждённую — только admin/owner с причиной */
+/** Сохранить часы бригады, объёмы, материалы и технику смены. Черновик правят прораб и admin/owner; подтверждённую — только admin/owner с причиной */
 export async function saveShift(db: Db, ctx: ShiftCtx, id: string, input: ShiftSaveInput): Promise<void> {
   const shift = await loadShift(db, id, true);
   const object = await assertObject(db, shift.objectId);
@@ -421,18 +614,44 @@ export async function saveShift(db: Db, ctx: ShiftCtx, id: string, input: ShiftS
     await assertCanLead(db, ctx, shift.objectId);
   }
   const before = confirmed ? await shiftRows(db, id) : null;
-  if (confirmed && before) await applyVolumes(db, before.volumes, -1);
+  if (confirmed && before) {
+    await applyVolumes(db, before.volumes, -1);
+    if (input.materials !== undefined) await cancelShiftWriteOff(db, ctx, shift.writeOffDocumentId);
+    if (input.equipment !== undefined) await applyShiftEquipment(db, before.equipment, -1);
+  }
 
   if (input.hours !== undefined) await replaceHours(db, shift, object, ctx, input.hours);
   if (input.volumes !== undefined) await replaceVolumes(db, shift, input.volumes);
+  if (input.materials !== undefined) await replaceShiftMaterials(db, shift, input.materials);
+  if (input.equipment !== undefined) await replaceShiftEquipment(db, shift, input.equipment);
+
   const set: Partial<typeof objectShifts.$inferInsert> = { updatedAt: new Date() };
   if (input.note !== undefined) set.note = input.note;
-  await db.update(objectShifts).set(set).where(eq(objectShifts.id, id));
+  if ('brigadeId' in input && input.brigadeId !== undefined) {
+    if (input.brigadeId) {
+      const [b] = await db.select({ id: brigades.id }).from(brigades).where(eq(brigades.id, input.brigadeId)).limit(1);
+      if (!b) throw new DomainError(422, 'invalid_reference', 'The brigade does not exist');
+    }
+    set.brigadeId = input.brigadeId;
+  }
+  if ('inspectorId' in input && input.inspectorId !== undefined) {
+    if (input.inspectorId) {
+      const [m] = await db.select({ id: members.id }).from(members).where(eq(members.id, input.inspectorId)).limit(1);
+      if (!m) throw new DomainError(422, 'invalid_reference', 'The inspector does not exist');
+    }
+    set.inspectorId = input.inspectorId;
+  }
 
   if (confirmed) {
     const after = await shiftRows(db, id);
     await applyVolumes(db, after.volumes, 1);
     await snapshotCosts(db, ctx, shift, after.hours);
+    if (input.materials !== undefined) {
+      const { writeOffDocumentId } = await postShiftWriteOff(db, ctx, shift, object, after.materials);
+      set.writeOffDocumentId = writeOffDocumentId;
+    }
+    if (input.equipment !== undefined) await applyShiftEquipment(db, after.equipment, 1);
+    await db.update(objectShifts).set(set).where(eq(objectShifts.id, id));
     await db.insert(objectShiftLog).values({
       workspaceId: ctx.workspaceId,
       shiftId: id,
@@ -442,29 +661,24 @@ export async function saveShift(db: Db, ctx: ShiftCtx, id: string, input: ShiftS
       after: logRows(after),
       reason: input.reason!.trim(),
     });
-    await recordEvent(db, {
-      workspaceId: ctx.workspaceId,
-      type: 'object_shift.updated',
-      entity: 'object_shift',
-      recordId: id,
-      actorId: ctx.memberId,
-      payload: { objectId: shift.objectId, workDate: shift.workDate },
-    });
   } else {
-    await recordEvent(db, {
-      workspaceId: ctx.workspaceId,
-      type: 'object_shift.updated',
-      entity: 'object_shift',
-      recordId: id,
-      actorId: ctx.memberId,
-      payload: { objectId: shift.objectId, workDate: shift.workDate },
-    });
+    await db.update(objectShifts).set(set).where(eq(objectShifts.id, id));
   }
+  await recordEvent(db, {
+    workspaceId: ctx.workspaceId,
+    type: 'object_shift.updated',
+    entity: 'object_shift',
+    recordId: id,
+    actorId: ctx.memberId,
+    payload: { objectId: shift.objectId, workDate: shift.workDate },
+  });
 }
 
-const logRows = (rows: { hours: ShiftHourRow[]; volumes: ShiftVolumeRow[] }) => ({
+const logRows = (rows: { hours: ShiftHourRow[]; volumes: ShiftVolumeRow[]; materials: ShiftMaterialRow[]; equipment: ShiftEquipmentRow[] }) => ({
   hours: rows.hours.map(h => ({ memberId: h.memberId, estimateItemId: h.estimateItemId, hours: h.hours, costRate: h.costRate, costAmount: h.costAmount, note: h.note })),
   volumes: rows.volumes.map(v => ({ estimateItemId: v.estimateItemId, qty: v.qty })),
+  materials: rows.materials.map(m => ({ productId: m.productId, qty: m.qty })),
+  equipment: rows.equipment.map(e => ({ vehicleId: e.vehicleId, equipmentName: e.equipmentName, hours: e.hours, costAmount: e.costAmount })),
 });
 
 /** Часы смены заменяются целиком: работник и позиция — участники воркспейса и позиции сметы этого объекта (вид work) */
@@ -548,32 +762,41 @@ async function snapshotCosts(db: Db, ctx: ShiftCtx, shift: ShiftRow, hours: Shif
   await db.update(objectShifts).set({ updatedAt: new Date() }).where(eq(objectShifts.id, shift.id));
 }
 
-/** Подтвердить смену: снимок ставок, объёмы в done_qty, проверка бюджета объекта (block — 422 budget_exceeded) */
+/** Подтвердить смену: снимок ставок, объёмы в done_qty, списание материалов со склада, часы техники и проверка бюджета */
 export async function confirmShift(db: Db, ctx: ShiftCtx, id: string): Promise<{ warnings: string[] }> {
   const shift = await loadShift(db, id, true);
   if (shift.status === 'confirmed') throw new DomainError(409, 'shift_confirmed', 'The shift is already confirmed');
+  const object = await assertObject(db, shift.objectId);
   await assertCanLead(db, ctx, shift.objectId);
   const rows = await shiftRows(db, id);
-  if (!rows.hours.length && !rows.volumes.length) throw new DomainError(422, 'shift_empty', 'A shift without hours and volumes cannot be confirmed');
+  if (!rows.hours.length && !rows.volumes.length && !rows.materials.length && !rows.equipment.length) {
+    throw new DomainError(422, 'shift_empty', 'An empty shift cannot be confirmed');
+  }
   assertMemberHours(rows.hours.map(h => ({ memberId: h.memberId, hours: h.hours, estimateItemId: h.estimateItemId })));
   await applyVolumes(db, rows.volumes, 1);
   await snapshotCosts(db, ctx, shift, rows.hours);
+  const { writeOffDocumentId, warnings: matWarnings } = await postShiftWriteOff(db, ctx, shift, object, rows.materials);
+  await applyShiftEquipment(db, rows.equipment, 1);
   const now = new Date();
-  await db.update(objectShifts).set({ status: 'confirmed', confirmedBy: ctx.memberId, confirmedAt: now, updatedAt: now }).where(eq(objectShifts.id, id));
+  await db
+    .update(objectShifts)
+    .set({ status: 'confirmed', confirmedBy: ctx.memberId, confirmedAt: now, writeOffDocumentId, updatedAt: now })
+    .where(eq(objectShifts.id, id));
   await db.insert(objectShiftLog).values({ workspaceId: ctx.workspaceId, shiftId: id, authorId: ctx.memberId, action: 'confirmed', after: logRows(rows) });
-  const warnings = await assertObjectBudget(db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, shift.objectId);
+  const budgetWarnings = await assertObjectBudget(db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, shift.objectId);
+  const warnings = [...new Set([...matWarnings, ...budgetWarnings])];
   await recordEvent(db, {
     workspaceId: ctx.workspaceId,
     type: 'object_shift.confirmed',
     entity: 'object_shift',
     recordId: id,
     actorId: ctx.memberId,
-    payload: { objectId: shift.objectId, workDate: shift.workDate, hours: sum(rows.hours.map(h => h.hours)) },
+    payload: { objectId: shift.objectId, workDate: shift.workDate, hours: sum(rows.hours.map(h => h.hours)), writeOffDocumentId },
   });
   return { warnings };
 }
 
-/** Отменить подтверждение: только admin/owner с причиной; объёмы откатываются, снимок стоимости снимается */
+/** Отменить подтверждение: только admin/owner с причиной; объёмы, списание материалов и моточасы техники откатываются */
 export async function unconfirmShift(db: Db, ctx: ShiftCtx, id: string, reason: string): Promise<void> {
   const shift = await loadShift(db, id, true);
   if (shift.status !== 'confirmed') throw new DomainError(409, 'shift_not_confirmed', 'The shift is not confirmed');
@@ -581,8 +804,10 @@ export async function unconfirmShift(db: Db, ctx: ShiftCtx, id: string, reason: 
   if (!reason.trim()) throw new DomainError(422, 'shift_reason_required', 'A reason is required to unconfirm a shift');
   const rows = await shiftRows(db, id);
   await applyVolumes(db, rows.volumes, -1);
+  await cancelShiftWriteOff(db, ctx, shift.writeOffDocumentId);
+  await applyShiftEquipment(db, rows.equipment, -1);
   await db.update(objectShiftHours).set({ costRate: null, costAmount: null, updatedAt: new Date() }).where(eq(objectShiftHours.shiftId, id));
-  await db.update(objectShifts).set({ status: 'draft', confirmedBy: null, confirmedAt: null, updatedAt: new Date() }).where(eq(objectShifts.id, id));
+  await db.update(objectShifts).set({ status: 'draft', confirmedBy: null, confirmedAt: null, writeOffDocumentId: null, updatedAt: new Date() }).where(eq(objectShifts.id, id));
   await db.insert(objectShiftLog).values({ workspaceId: ctx.workspaceId, shiftId: id, authorId: ctx.memberId, action: 'unconfirmed', before: logRows(rows), reason: reason.trim() });
   await recordEvent(db, {
     workspaceId: ctx.workspaceId,
@@ -594,18 +819,36 @@ export async function unconfirmShift(db: Db, ctx: ShiftCtx, id: string, reason: 
   });
 }
 
-/** Смена со строками, журналом и правами текущего участника; деньги — только owner/admin */
+/** Смена со строками, материалами, техникой, журналом и правами текущего участника; деньги — только owner/admin */
 export async function shiftView(db: Db, ctx: ShiftCtx, id: string): Promise<ShiftView> {
   const shift = await loadShift(db, id);
   const showMoney = canSeeCost(ctx.role);
-  const { hours, volumes } = await shiftRows(db, id);
+  const { hours, volumes, materials, equipment } = await shiftRows(db, id);
   const items = await objectEstimateItemRows(db, shift.objectId);
   const itemById = new Map(items.map(i => [i.id, i]));
   const [object] = await db.select({ number: objects.number, name: objects.name }).from(objects).where(eq(objects.id, shift.objectId)).limit(1);
-  const memberIds = [...new Set([shift.foremanId, ...hours.map(h => h.memberId)])];
-  const memberRows = memberIds.length ? await db.select({ id: members.id, name: members.name, personnelNumber: members.personnelNumber }).from(members).where(inArray(members.id, memberIds)) : [];
+  const memberIds = [...new Set([shift.foremanId, shift.inspectorId, ...hours.map(h => h.memberId)].filter((x): x is string => !!x))];
+  const prodIds = [...new Set(materials.map(m => m.productId))];
+  const vehIds = [...new Set(equipment.map(e => e.vehicleId).filter((x): x is string => !!x))];
+  const [memberRows, brigadeRow, writeOffRow, prodRows, unitRows, vehRows, logRowsDb, dayPlan] = await Promise.all([
+    memberIds.length ? db.select({ id: members.id, name: members.name, personnelNumber: members.personnelNumber }).from(members).where(inArray(members.id, memberIds)) : [],
+    shift.brigadeId ? db.select().from(brigades).where(eq(brigades.id, shift.brigadeId)).limit(1).then(r => r[0] ?? null) : null,
+    shift.writeOffDocumentId
+      ? db.select({ id: documents.id, number: documents.number, status: documents.status }).from(documents).where(eq(documents.id, shift.writeOffDocumentId)).limit(1).then(r => r[0] ?? null)
+      : null,
+    prodIds.length ? db.select({ id: products.id, name: products.name, unitCode: products.unitCode }).from(products).where(inArray(products.id, prodIds)) : [],
+    prodIds.length ? db.select({ code: units.code, symbol: units.symbol }).from(units) : [],
+    vehIds.length ? db.select({ id: fleetVehicles.id, plate: fleetVehicles.plate }).from(fleetVehicles).where(inArray(fleetVehicles.id, vehIds)) : [],
+    db.select().from(objectShiftLog).where(eq(objectShiftLog.shiftId, id)).orderBy(desc(objectShiftLog.at)),
+    dayPlanForShift(db, shift.objectId, shift.workDate, shift.brigadeId),
+  ]);
+  const brigadeCompany = brigadeRow?.counterpartyId
+    ? await db.select({ name: companies.name }).from(companies).where(eq(companies.id, brigadeRow.counterpartyId)).limit(1).then(r => r[0]?.name ?? null)
+    : null;
   const memberById = new Map(memberRows.map(m => [m.id, m]));
-  const logRowsDb = await db.select().from(objectShiftLog).where(eq(objectShiftLog.shiftId, id)).orderBy(desc(objectShiftLog.at));
+  const prodById = new Map(prodRows.map(p => [p.id, p]));
+  const unitSym = new Map(unitRows.map(u => [u.code, u.symbol]));
+  const vehById = new Map(vehRows.map(v => [v.id, v]));
   const authorIds = [...new Set(logRowsDb.map(l => l.authorId).filter((x): x is string => !!x))];
   const authors = authorIds.length ? await db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, authorIds)) : [];
   const authorById = new Map(authors.map(a => [a.id, a.name]));
@@ -625,6 +868,7 @@ export async function shiftView(db: Db, ctx: ShiftCtx, id: string): Promise<Shif
     note: h.note,
   }));
   const amount = hours.some(h => h.costAmount === null) ? null : sum(hours.map(h => h.costAmount!));
+  const eqAmount = equipment.length && equipment.every(e => e.costAmount !== null) ? sum(equipment.map(e => e.costAmount!)) : equipment.length ? null : '0.00';
   return {
     id: shift.id,
     objectId: shift.objectId,
@@ -633,6 +877,13 @@ export async function shiftView(db: Db, ctx: ShiftCtx, id: string): Promise<Shif
     workDate: shift.workDate,
     foremanId: shift.foremanId,
     foremanName: memberById.get(shift.foremanId)?.name ?? '',
+    brigadeId: shift.brigadeId,
+    brigadeName: brigadeRow?.name ?? null,
+    brigadeIsExternal: brigadeRow?.isExternal ?? false,
+    brigadeCounterpartyName: brigadeCompany,
+    inspectorId: shift.inspectorId,
+    inspectorName: shift.inspectorId ? (memberById.get(shift.inspectorId)?.name ?? null) : null,
+    writeOffDocument: writeOffRow,
     status: shift.status,
     confirmedBy: shift.confirmedBy,
     confirmedAt: shift.confirmedAt ? shift.confirmedAt.toISOString() : null,
@@ -645,8 +896,38 @@ export async function shiftView(db: Db, ctx: ShiftCtx, id: string): Promise<Shif
       unitCode: itemById.get(v.estimateItemId)?.unitCode ?? '',
       qty: v.qty,
     })),
+    materials: materials.map(m => {
+      const p = prodById.get(m.productId);
+      const u = p?.unitCode ?? '796';
+      return {
+        id: m.id,
+        productId: m.productId,
+        productName: p?.name ?? '',
+        unitCode: u,
+        unitSymbol: unitSym.get(u) ?? u,
+        qty: m.qty,
+        note: m.note,
+      };
+    }),
+    equipment: equipment.map(e => ({
+      id: e.id,
+      vehicleId: e.vehicleId,
+      vehiclePlate: e.vehicleId ? (vehById.get(e.vehicleId)?.plate ?? null) : null,
+      equipmentName: e.equipmentName,
+      estimateItemId: e.estimateItemId,
+      estimateItemName: e.estimateItemId ? (itemById.get(e.estimateItemId)?.name ?? null) : null,
+      volumeQty: e.volumeQty,
+      hoursNorm: e.hoursNorm,
+      hours: e.hours,
+      hourlyRate: showMoney ? e.hourlyRate : null,
+      costAmount: showMoney ? e.costAmount : null,
+      note: e.note,
+    })),
+    dayPlan,
     totalHours: sum(hours.map(h => h.hours)),
     totalAmount: showMoney ? amount : null,
+    totalEquipmentHours: sum(equipment.map(e => e.hours)),
+    totalEquipmentAmount: showMoney ? eqAmount : null,
     noRate: hours.filter(h => h.costRate === null).length,
     canSeeCost: showMoney,
     canWrite,
@@ -665,7 +946,7 @@ export async function shiftView(db: Db, ctx: ShiftCtx, id: string): Promise<Shif
   };
 }
 
-/** Смены объекта за период: статус, часы, сумма (только owner/admin) и число работников без ставки */
+/** Смены объекта за период: статус, бригада, проверяющий, часы, техника, материалы и сумма (только owner/admin) */
 export async function objectShiftsView(
   db: Db,
   ctx: ShiftCtx,
@@ -687,14 +968,30 @@ export async function objectShiftsView(
     .limit(q.limit ?? 100);
   const showMoney = canSeeCost(ctx.role);
   const ids = shifts.map(s => s.shift.id);
-  const hours = ids.length ? await db.select().from(objectShiftHours).where(inArray(objectShiftHours.shiftId, ids)) : [];
+  const brigadeIds = [...new Set(shifts.map(s => s.shift.brigadeId).filter((x): x is string => !!x))];
+  const inspectorIds = [...new Set(shifts.map(s => s.shift.inspectorId).filter((x): x is string => !!x))];
+  const [hours, eqRows, matRows, brigadeRows, inspectorRows] = await Promise.all([
+    ids.length ? db.select().from(objectShiftHours).where(inArray(objectShiftHours.shiftId, ids)) : [],
+    ids.length ? db.select().from(objectShiftEquipment).where(inArray(objectShiftEquipment.shiftId, ids)) : [],
+    ids.length ? db.select({ shiftId: objectShiftMaterials.shiftId }).from(objectShiftMaterials).where(inArray(objectShiftMaterials.shiftId, ids)) : [],
+    brigadeIds.length ? db.select({ id: brigades.id, name: brigades.name, isExternal: brigades.isExternal }).from(brigades).where(inArray(brigades.id, brigadeIds)) : [],
+    inspectorIds.length ? db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, inspectorIds)) : [],
+  ]);
   const byShift = new Map<string, ShiftHourRow[]>();
   for (const h of hours) byShift.set(h.shiftId, [...(byShift.get(h.shiftId) ?? []), h]);
+  const eqByShift = new Map<string, ShiftEquipmentRow[]>();
+  for (const e of eqRows) eqByShift.set(e.shiftId, [...(eqByShift.get(e.shiftId) ?? []), e]);
+  const matCount = new Map<string, number>();
+  for (const m of matRows) matCount.set(m.shiftId, (matCount.get(m.shiftId) ?? 0) + 1);
+  const brigadeById = new Map(brigadeRows.map(b => [b.id, b]));
+  const inspectorById = new Map(inspectorRows.map(m => [m.id, m.name]));
   return {
     objectId,
     canSeeCost: showMoney,
     items: shifts.map(({ shift, foremanName }) => {
       const rows = byShift.get(shift.id) ?? [];
+      const eqs = eqByShift.get(shift.id) ?? [];
+      const b = shift.brigadeId ? brigadeById.get(shift.brigadeId) : undefined;
       const amount = rows.some(r => r.costAmount === null) ? null : sum(rows.map(r => r.costAmount!));
       return {
         id: shift.id,
@@ -702,9 +999,16 @@ export async function objectShiftsView(
         status: shift.status,
         foremanId: shift.foremanId,
         foremanName,
+        brigadeId: shift.brigadeId,
+        brigadeName: b?.name ?? null,
+        brigadeIsExternal: b?.isExternal ?? false,
+        inspectorId: shift.inspectorId,
+        inspectorName: shift.inspectorId ? (inspectorById.get(shift.inspectorId) ?? null) : null,
         note: shift.note,
         totalHours: sum(rows.map(r => r.hours)),
         totalAmount: showMoney ? amount : null,
+        totalEquipmentHours: sum(eqs.map(e => e.hours)),
+        materialsCount: matCount.get(shift.id) ?? 0,
         confirmedAt: shift.confirmedAt ? shift.confirmedAt.toISOString() : null,
         employees: new Set(rows.map(r => r.memberId)).size,
         noRate: rows.filter(r => r.costRate === null).length,

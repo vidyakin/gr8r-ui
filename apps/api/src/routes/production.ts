@@ -4,7 +4,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { asc, and, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { pctFromSettings, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
+import { applyMrpSignal, dismissMrpSignal, listMrpSignals, pctFromSettings, runMrpSignals, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, resolveSpecForProduct, resolveSubstitutesForDeficits, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
 import {
   bomLineCreate,
   bomLineUpdate,
@@ -23,6 +23,9 @@ import {
   itemUpdate,
   MATERIAL_PRICE_SOURCES,
   WASTE_PRICE_SOURCES,
+  mrpRunBody,
+  mrpSignalApplyBody,
+  mrpSignalsQuery,
   needsSupplierOrdersCreate,
   needsCalculateQuery,
   needsOrdersCreate,
@@ -156,7 +159,7 @@ export const toInput = (item: ItemRow, lines: LineRow[], paramKeys: string[] = [
   overheadPct: item.overheadPct,
   paramKeys,
   params,
-  lines: lines.map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, qtyExpr: l.qtyExpr, condition: l.condition })),
+  lines: lines.map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, overlapPct: l.overlapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, qtyExpr: l.qtyExpr, condition: l.condition })),
 });
 
 /* ---------------- продукция и спецификации ---------------- */
@@ -306,6 +309,8 @@ export const itemRoutes = crud({
     await assertProductionKind(ctx, body.productionKindId);
     assertSingleStage(body.mode, body.productionKindId);
     await assertParamsFree(ctx, body.productId, body.params ?? []);
+    if (body.validFrom && body.validTo && body.validTo < body.validFrom)
+      throw new AppError(422, 'invalid_date_range', 'Valid to date must be on or after valid from date', { issues: [{ path: 'validTo', message: 'Must be on or after validFrom' }] });
     return {};
   },
   prepareUpdate: async (ctx, existing, body) => {
@@ -313,6 +318,10 @@ export const itemRoutes = crud({
     if (body.productionKindId !== undefined) await assertProductionKind(ctx, body.productionKindId);
     assertSingleStage(body.mode ?? existing.mode, body.productionKindId !== undefined ? body.productionKindId : existing.productionKindId);
     if (body.params !== undefined) await assertParamsFree(ctx, body.productId ?? existing.productId, body.params);
+    const vf = body.validFrom !== undefined ? body.validFrom : existing.validFrom;
+    const vt = body.validTo !== undefined ? body.validTo : existing.validTo;
+    if (vf && vt && vt < vf)
+      throw new AppError(422, 'invalid_date_range', 'Valid to date must be on or after valid from date', { issues: [{ path: 'validTo', message: 'Must be on or after validFrom' }] });
     // вид спецификации задаёт набор строк, а доли стоимости выходов должны давать 100 %
     const mode = (body.mode ?? existing.mode) as 'assembly' | 'disassembly';
     await assertSpecComposition(ctx, existing.id, mode);
@@ -356,6 +365,7 @@ export const itemRoutes = crud({
         qty: body.kind === 'work' ? '1' : body.qty!,
         unitCode,
         scrapPct: body.kind === 'material' ? (body.scrapPct ?? '0') : '0',
+        overlapPct: body.kind === 'work' ? (body.overlapPct ?? '0') : '0',
         hours: body.kind === 'work' ? (body.hours ?? '0') : '0',
         rate: body.kind === 'work' ? (body.rate ?? null) : null,
         fixedCost: body.kind === 'work' ? (body.fixedCost ?? null) : null,
@@ -470,7 +480,12 @@ export const itemRoutes = crud({
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
     const q = c.req.valid('query');
-    await loadItem(ctx, id);
+    const item = await loadItem(ctx, id);
+    let targetId = id;
+    if (q.date && item.productId) {
+      const resolved = await resolveSpecForProduct(ctx.db, ctx.workspaceId, item.productId, q.date);
+      if (resolved) targetId = resolved.itemId;
+    }
     if (q.warehouseId) {
       const [w] = await ctx.db.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.id, q.warehouseId)).limit(1);
       if (!w) throw notFound('warehouse');
@@ -483,7 +498,7 @@ export const itemRoutes = crud({
     const params = parseParamJson(q.params);
     let explosion: Explosion;
     try {
-      explosion = explodeBom(g.items.map(i => toInput(i, byItem.get(i.id) ?? [], specs.get(i.id)?.keys ?? [], i.id === id ? params : undefined)), id, q.qty);
+      explosion = explodeBom(g.items.map(i => toInput(i, byItem.get(i.id) ?? [], specs.get(i.id)?.keys ?? [], i.id === targetId ? params : undefined)), targetId, q.qty);
     } catch (e) {
       if (e instanceof BomCycleError) throw new AppError(422, 'bom_cycle', e.message, { path: e.path });
       if (e instanceof BomFormulaError) throw new AppError(422, 'formula_error', e.message);
@@ -497,14 +512,27 @@ export const itemRoutes = crud({
       .where(q.warehouseId ? eq(stockBalances.warehouseId, q.warehouseId) : undefined)
       .groupBy(stockBalances.productId);
     const needs = computeNeeds(explosion, new Map(rows.map(r => [r.productId, r.available])));
+    const substMap = await resolveSubstitutesForDeficits(
+      ctx.db,
+      needs.materials.filter(m => m.productId).map(m => ({ productId: m.productId!, deficit: m.deficit })),
+      q.warehouseId,
+    );
     const prod = new Map(g.mats.map(p => [p.id, p]));
     const items = new Map(g.items.map(i => [i.id, i]));
     return c.json({
-      itemId: id,
+      itemId: targetId,
       qty: explosion.qty,
       batchQty: explosion.batchQty,
       warehouseId: q.warehouseId ?? null,
-      materials: needs.materials.map(m => ({ ...m, name: prod.get(m.productId ?? '')?.name ?? m.productId, unitCode: prod.get(m.productId ?? '')?.unitCode ?? null })),
+      materials: needs.materials.map(m => {
+        const sub = m.productId ? substMap.get(m.productId) : undefined;
+        return {
+          ...m,
+          name: prod.get(m.productId ?? '')?.name ?? m.productId,
+          unitCode: prod.get(m.productId ?? '')?.unitCode ?? null,
+          ...(sub && sub.allocations.length ? { substitutes: sub } : {}),
+        };
+      }),
       // расходы подрядчику: в себестоимость входят, но в потребность (остатки склада) не попадают
       expenses: explosion.materials.filter(m => m.expense).map(m => ({ productId: m.productId, name: prod.get(m.productId ?? '')?.name ?? m.productId, unitCode: prod.get(m.productId ?? '')?.unitCode ?? null, qty: m.qty })),
       semis: needs.semis.map(s => ({ ...s, name: items.get(s.itemId ?? '')?.name ?? s.itemId, unitCode: items.get(s.itemId ?? '')?.unitCode ?? null })),
@@ -601,6 +629,9 @@ export const productionRoutes = new Hono<AppEnv>()
           warehouseId: q.warehouseId,
           source: q.source as 'all' | 'orders' | 'plan',
           productId: q.productId,
+          includeObjects: q.includeObjects,
+          multilevel: q.multilevel,
+          workspaceId: ctx.workspaceId,
         },
         { safetyDays: q.safetyDays, safetyPct: q.safetyPct === undefined ? undefined : String(q.safetyPct), historyPeriods: q.historyPeriods },
       ),
@@ -618,7 +649,7 @@ export const productionRoutes = new Hono<AppEnv>()
       singleDate: body.singleDate,
       perCustomerOrder: body.perCustomerOrder,
       comment: body.comment,
-      lines: body.lines.map(l => ({ productId: l.productId, warehouseId: l.warehouseId ?? null, sourceWarehouseId: l.sourceWarehouseId ?? null, workCenterId: l.workCenterId ?? null, qty: l.qty, date: l.date ?? null, customerOrderId: l.customerOrderId ?? null, price: l.price ?? null, supplierId: l.supplierId ?? null })),
+      lines: body.lines.map(l => ({ productId: l.productId, warehouseId: l.warehouseId ?? null, sourceWarehouseId: l.sourceWarehouseId ?? null, workCenterId: l.workCenterId ?? null, qty: l.qty, date: l.date ?? null, customerOrderId: l.customerOrderId ?? null, objectId: l.objectId ?? null, price: l.price ?? null, supplierId: l.supplierId ?? null, replenishment: l.replenishment ?? null, bomLevel: l.bomLevel ?? null })),
     });
     return c.json(res, 201);
   })
@@ -634,6 +665,32 @@ export const productionRoutes = new Hono<AppEnv>()
     const body = c.req.valid('json');
     const res = await createNeedsSupplierOrders(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role }, { date: body.date, comment: body.comment, lines: body.lines });
     return c.json(res, 201);
+  })
+  // сигналы MRP (Action / Exception Messages): список, ручной пересчёт, применить, скрыть
+  .get('/mrp/signals', zValidator('query', mrpSignalsQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const q = c.req.valid('query');
+    const items = await listMrpSignals(ctx.db, q);
+    return c.json({ items });
+  })
+  .post('/mrp/run', write, zValidator('json', mrpRunBody.optional(), validationHook), async c => {
+    const ctx = ctxOf(c);
+    const body = c.req.valid('json') ?? {};
+    const res = await runMrpSignals(ctx.db, { workspaceId: ctx.workspaceId, actorId: ctx.memberId, role: ctx.role }, body);
+    return c.json(res, 201);
+  })
+  .post('/mrp/signals/:id/apply', write, zValidator('param', idParam, validationHook), zValidator('json', mrpSignalApplyBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const res = await applyMrpSignal(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role }, id, body);
+    return c.json(res);
+  })
+  .post('/mrp/signals/:id/dismiss', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const res = await dismissMrpSignal(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, id);
+    return c.json(res);
   })
   .patch('/settings', admin, zValidator('json', productionSettingsUpdate, validationHook), async c => {
     const ctx = ctxOf(c);

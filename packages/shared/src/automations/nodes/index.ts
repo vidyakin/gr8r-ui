@@ -31,6 +31,7 @@ import caseStatusChanged from './trigger-case-status-changed';
 import leadCreated from './trigger-lead-created';
 import leadStatusChanged from './trigger-lead-status-changed';
 import manual from './trigger-manual';
+import mrpSignal from './trigger-mrp-signal';
 import paymentPosted from './trigger-payment-posted';
 import recordCreated from './trigger-record-created';
 import recordUpdated from './trigger-record-updated';
@@ -59,6 +60,7 @@ export const NODE_LIST: AnyNodeDef[] = [
   approvalCompleted,
   approvalStepOverdue,
   emailReceived,
+  mrpSignal,
   // Условия и управление потоком
   condition,
   delay,

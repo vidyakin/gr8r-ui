@@ -265,6 +265,10 @@ export interface ScheduleUnit {
   stageOrder: number;
   /** Потребности по строкам загрузки: исполнитель, участок, ресурсы (часы могут различаться) */
   demands: { rowId: string; hours: string }[];
+  /** Время переналадки (на партию), ч — прибавляется к длительности операции */
+  setupHours?: string | null;
+  /** Процент перекрытия с предыдущей операцией (0..100) */
+  overlapPct?: string | null;
   /** Ручные даты: автопланирование их не двигает */
   manualStart?: string | null;
   manualEnd?: string | null;
@@ -282,6 +286,8 @@ export interface ScheduleUnitResult {
 
 export interface ScheduleResult {
   units: ScheduleUnitResult[];
+  /** Прогнозный старт (полезно при обратном планировании) */
+  forecastStart?: string | null;
   /** Прогнозный финиш */
   forecastEnd: string | null;
 }
@@ -298,18 +304,14 @@ export interface AutoScheduleOptions {
   maxDays?: number;
 }
 
-/**
- * Расстановка операций от даты старта по порядку этапов в пределах свободной мощности.
- * Ручные даты не двигаются: такая операция занимает своё место, а следующие идут после неё.
- */
-export function autoSchedule(units: ScheduleUnit[], rows: LoadRow[], from: string, opts: AutoScheduleOptions = {}): ScheduleResult {
-  const holidays = opts.holidays ?? [];
-  const exceptionsByScope = opts.exceptionsByScope ?? {};
-  const busy = opts.busy ?? {};
-  const maxDays = opts.maxDays ?? 180;
+interface CapacityTracker {
+  remaining: (rowId: string, date: string) => Dec;
+  spend: (rowId: string, date: string, hours: Dec) => void;
+}
+
+function createCapacityTracker(rows: LoadRow[], holidays: Holidays, exceptionsByScope: ExceptionsByScope, busy: BusyLoad): CapacityTracker {
   const byId = new Map(rows.map(r => [r.id, r]));
-  // свободная мощность: остаток в каждой строке за каждый день
-  const free = new Map<string, Map<string, Dec>>();
+  const own = new Map<string, Map<string, Dec>>();
   const cap = (rowId: string, date: string): Dec => {
     const row = byId.get(rowId);
     if (!row) return 0n;
@@ -321,73 +323,188 @@ export function autoSchedule(units: ScheduleUnit[], rows: LoadRow[], from: strin
     let left = cap(rowId, date);
     const used = busy[rowId]?.[date];
     if (used) left = left - dec(used);
-    const own = free.get(rowId)?.get(date);
-    if (own) left = left - own;
+    const spent = own.get(rowId)?.get(date);
+    if (spent) left = left - spent;
     return left > 0n ? left : 0n;
   };
   const spend = (rowId: string, date: string, hours: Dec) => {
-    let m = free.get(rowId);
+    let m = own.get(rowId);
     if (!m) {
       m = new Map();
-      free.set(rowId, m);
+      own.set(rowId, m);
     }
     m.set(date, add(m.get(date) ?? 0n, hours));
   };
+  return { remaining, spend };
+}
 
-  const ordered = [...units].sort((a, b) => a.stageOrder - b.stageOrder);
-  const results: ScheduleUnitResult[] = [];
-  let cursor = from;
-  let forecast: string | null = null;
+function unitDemandsWithSetup(demands: { rowId: string; hours: string }[], setupHours?: string | null): { rowId: string; hours: Dec }[] {
+  const setup = setupHours ? dec(setupHours) : 0n;
+  return demands
+    .map(d => ({ rowId: d.rowId, hours: add(dec(d.hours), setup > 0n ? setup : 0n) }))
+    .filter(d => d.hours > 0n);
+}
 
-  for (const u of ordered) {
-    const demands = u.demands.filter(d => dec(d.hours) > 0n);
-    // ручные даты не двигаем
+function overlapDaysCount(start: string, end: string, overlapPct?: string | null): number {
+  const pct = overlapPct ? Number(overlapPct) : 0;
+  if (!Number.isFinite(pct) || pct <= 0) return 0;
+  const clamped = Math.min(100, Math.max(0, pct));
+  const spanDays = Math.max(1, diffDays(start, end) + 1);
+  return Math.floor((spanDays * clamped) / 100);
+}
+
+interface AllocationOutcome {
+  start: string | null;
+  end: string | null;
+  hours: string;
+  scheduled: boolean;
+  allocations: { rowId: string; date: string; hours: Dec }[];
+}
+
+function simulateUnitAllocation(
+  tracker: CapacityTracker,
+  demands: { rowId: string; hours: Dec }[],
+  cursor: string,
+  step: 1 | -1,
+  maxDays: number,
+): AllocationOutcome {
+  const totalHours = demands.reduce((a, d) => add(a, d.hours), 0n);
+  if (!demands.length) return { start: null, end: null, hours: '0.000', scheduled: false, allocations: [] };
+  let done = 0n;
+  let first: string | null = null;
+  let last: string | null = null;
+  const allocations: { rowId: string; date: string; hours: Dec }[] = [];
+  const tempSpent = new Map<string, Map<string, Dec>>();
+  const rem = (rowId: string, date: string): Dec => {
+    const base = tracker.remaining(rowId, date);
+    const t = tempSpent.get(rowId)?.get(date) ?? 0n;
+    return base > t ? base - t : 0n;
+  };
+  for (let i = 0; i < maxDays && done < ONE; i++) {
+    const date = addDays(cursor, i * step);
+    let frac = ONE;
+    for (const d of demands) {
+      const need = mul(d.hours, ONE - done);
+      if (need <= 0n) continue;
+      const f = roundDiv(rem(d.rowId, date) * ONE, need);
+      if (f < frac) frac = f;
+    }
+    if (frac <= 0n) continue;
+    for (const d of demands) {
+      const need = mul(d.hours, ONE - done);
+      if (need <= 0n) continue;
+      const spent = mul(need, frac);
+      allocations.push({ rowId: d.rowId, date, hours: spent });
+      let m = tempSpent.get(d.rowId);
+      if (!m) {
+        m = new Map();
+        tempSpent.set(d.rowId, m);
+      }
+      m.set(date, add(m.get(date) ?? 0n, spent));
+    }
+    if (first === null) first = date;
+    last = date;
+    done += frac;
+  }
+  const start = step === 1 ? first : last;
+  const end = step === 1 ? last : first;
+  return {
+    start,
+    end,
+    hours: fmt(totalHours, 3),
+    scheduled: !!(start && end && done >= ONE),
+    allocations,
+  };
+}
+
+function scheduleDirected(
+  units: ScheduleUnit[],
+  rows: LoadRow[],
+  anchorDate: string,
+  direction: 'forward' | 'backward',
+  opts: AutoScheduleOptions = {},
+): ScheduleResult {
+  const holidays = opts.holidays ?? [];
+  const exceptionsByScope = opts.exceptionsByScope ?? {};
+  const busy = opts.busy ?? {};
+  const maxDays = opts.maxDays ?? 180;
+  const tracker = createCapacityTracker(rows, holidays, exceptionsByScope, busy);
+
+  const ordered = [...units].sort((a, b) => (direction === 'forward' ? a.stageOrder - b.stageOrder : b.stageOrder - a.stageOrder));
+  const resultsById = new Map<string, ScheduleUnitResult>();
+  let cursor = anchorDate;
+  let forecastStart: string | null = null;
+  let forecastEnd: string | null = null;
+
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const u = ordered[idx];
+    const demands = unitDemandsWithSetup(u.demands, u.setupHours);
     if (u.manualStart && u.manualEnd) {
       const s = u.manualStart <= u.manualEnd ? u.manualStart : u.manualEnd;
       const e = u.manualStart <= u.manualEnd ? u.manualEnd : u.manualStart;
-      results.push({ id: u.id, start: s, end: e, hours: fmt(demands.reduce((a, d) => add(a, dec(d.hours)), 0n), 3), scheduled: true });
-      if (!forecast || e > forecast) forecast = e;
-      if (e >= cursor) cursor = addDays(e, 1);
+      resultsById.set(u.id, { id: u.id, start: s, end: e, hours: fmt(demands.reduce((a, d) => add(a, d.hours), 0n), 3), scheduled: true });
+      if (!forecastStart || s < forecastStart) forecastStart = s;
+      if (!forecastEnd || e > forecastEnd) forecastEnd = e;
+      if (direction === 'forward') {
+        const nextOverlap = idx + 1 < ordered.length ? overlapDaysCount(s, e, ordered[idx + 1]?.overlapPct) : 0;
+        const nextCursor = nextOverlap > 0 ? addDays(e, 1 - nextOverlap) : addDays(e, 1);
+        const clamped = nextCursor < s ? s : nextCursor;
+        if (clamped > cursor) cursor = clamped;
+      } else {
+        const curOverlap = overlapDaysCount(s, e, u.overlapPct);
+        const prevCursor = curOverlap > 0 ? addDays(s, curOverlap - 1) : addDays(s, -1);
+        const clamped = prevCursor > e ? e : prevCursor;
+        if (clamped < cursor) cursor = clamped;
+      }
       continue;
     }
     if (!demands.length) {
-      results.push({ id: u.id, start: null, end: null, hours: '0.000', scheduled: false });
+      resultsById.set(u.id, { id: u.id, start: null, end: null, hours: '0.000', scheduled: false });
       continue;
     }
-    // выполненная доля работы (масштаб 10^-6, как у Dec)
-    let done = 0n;
-    let start: string | null = null;
-    let end: string | null = null;
-    for (let i = 0; i < maxDays && done < ONE; i++) {
-      const date = addDays(cursor, i);
-      // какая доля работы помещается в этот день (по самой «тяжёлой» потребности)
-      let frac = ONE;
-      for (const d of demands) {
-        const need = mul(dec(d.hours), ONE - done);
-        if (need <= 0n) continue;
-        const f = roundDiv(remaining(d.rowId, date) * ONE, need);
-        if (f < frac) frac = f;
+
+    const step: 1 | -1 = direction === 'forward' ? 1 : -1;
+    const outcome = simulateUnitAllocation(tracker, demands, cursor, step, maxDays);
+    for (const al of outcome.allocations) tracker.spend(al.rowId, al.date, al.hours);
+
+    if (outcome.start && outcome.end) {
+      resultsById.set(u.id, { id: u.id, start: outcome.start, end: outcome.end, hours: outcome.hours, scheduled: outcome.scheduled });
+      if (!forecastStart || outcome.start < forecastStart) forecastStart = outcome.start;
+      if (!forecastEnd || outcome.end > forecastEnd) forecastEnd = outcome.end;
+      if (direction === 'forward') {
+        const nextOverlap = idx + 1 < ordered.length ? overlapDaysCount(outcome.start, outcome.end, ordered[idx + 1]?.overlapPct) : 0;
+        const nextCursor = nextOverlap > 0 ? addDays(outcome.end, 1 - nextOverlap) : addDays(outcome.end, 1);
+        cursor = nextCursor < outcome.start ? outcome.start : nextCursor;
+      } else {
+        const curOverlap = overlapDaysCount(outcome.start, outcome.end, u.overlapPct);
+        const prevCursor = curOverlap > 0 ? addDays(outcome.start, curOverlap - 1) : addDays(outcome.start, -1);
+        cursor = prevCursor > outcome.end ? outcome.end : prevCursor;
       }
-      if (frac <= 0n) continue;
-      for (const d of demands) {
-        const need = mul(dec(d.hours), ONE - done);
-        if (need <= 0n) continue;
-        spend(d.rowId, date, mul(need, frac));
-      }
-      if (start === null) start = date;
-      end = date;
-      done += frac;
-    }
-    const hours = demands.reduce((a, d) => add(a, dec(d.hours)), 0n);
-    if (start && end) {
-      results.push({ id: u.id, start, end, hours: fmt(hours, 3), scheduled: done >= ONE });
-      if (!forecast || end > forecast) forecast = end;
-      cursor = addDays(end, 1);
     } else {
-      results.push({ id: u.id, start: null, end: null, hours: fmt(hours, 3), scheduled: false });
+      resultsById.set(u.id, { id: u.id, start: null, end: null, hours: outcome.hours, scheduled: false });
     }
   }
-  return { units: results, forecastEnd: forecast };
+
+  const unitsOut = [...units]
+    .sort((a, b) => a.stageOrder - b.stageOrder)
+    .map(u => resultsById.get(u.id)!);
+  return { units: unitsOut, forecastStart, forecastEnd };
+}
+
+/**
+ * Расстановка операций от даты старта по порядку этапов в пределах свободной мощности.
+ * Ручные даты не двигаются: такая операция занимает своё место, а следующие идут после неё.
+ */
+export function autoSchedule(units: ScheduleUnit[], rows: LoadRow[], from: string, opts: AutoScheduleOptions = {}): ScheduleResult {
+  return scheduleDirected(units, rows, from, 'forward', opts);
+}
+
+/**
+ * Обратное планирование операций от срока сдачи (dueDate) назад к дате старта.
+ * Учитывает время переналадки (setupHours), перекрытие операций (overlapPct), графики и исключения.
+ */
+export function scheduleBackward(units: ScheduleUnit[], rows: LoadRow[], dueDate: string, opts: AutoScheduleOptions = {}): ScheduleResult {
+  return scheduleDirected(units, rows, dueDate, 'backward', opts);
 }
 
 /** Часы работы ресурса на единицу: норматив умножается на количество */
@@ -727,4 +844,288 @@ export function computeHourlyLoad(rows: HourlyRow[], entries: HourlyEntry[], fro
   }
 
   return { rows: results, entries, warnings, timeZone };
+}
+
+/* ---------------- пакетное перепланирование (APS) и расчёт CTP ---------------- */
+
+export interface AltWorkCenterDef {
+  workCenterId: string;
+  priority: number;
+  efficiency: string;
+}
+
+export interface BatchScheduleUnit {
+  id: string;
+  stageOrder: number;
+  memberId?: string | null;
+  workCenterId?: string | null;
+  /** Часы исполнителя и участка */
+  hours: string;
+  /** Дополнительные потребности (например, оборудование) */
+  resourceDemands?: { rowId: string; hours: string }[];
+  setupHours?: string | null;
+  overlapPct?: string | null;
+  /** Ручные даты: не двигаются и резервируют мощность заранее */
+  manualStart?: string | null;
+  manualEnd?: string | null;
+  /** Альтернативные участки (для переключения при нехватке мощности) */
+  altWorkCenters?: AltWorkCenterDef[];
+}
+
+export interface BatchOrderInput {
+  orderId: string;
+  orderNumber?: string;
+  /** Приоритет заказа: меньше — важнее (1..10) */
+  priority: number;
+  /** Самая ранняя дата старта */
+  startDate: string;
+  /** Целевой срок сдачи (для проверки опоздания и backward) */
+  dueDate: string | null;
+  direction?: 'forward' | 'backward';
+  units: BatchScheduleUnit[];
+}
+
+export interface BatchUnitResult {
+  id: string;
+  start: string | null;
+  end: string | null;
+  hours: string;
+  scheduled: boolean;
+  manual: boolean;
+  workCenterId: string | null;
+  switchedFromWorkCenterId: string | null;
+}
+
+export interface BatchOrderResult {
+  orderId: string;
+  orderNumber?: string;
+  priority: number;
+  dueDate: string | null;
+  forecastStart: string | null;
+  /** Реальная дата готовности (Capable-to-Promise) */
+  ctpDate: string | null;
+  isLate: boolean;
+  lateDays: number;
+  allScheduled: boolean;
+  units: BatchUnitResult[];
+}
+
+export interface LateRiskItem {
+  orderId: string;
+  orderNumber?: string;
+  dueDate: string | null;
+  ctpDate: string | null;
+  lateDays: number;
+  reason: 'capacity' | 'unscheduled';
+}
+
+export interface BatchScheduleResult {
+  orders: BatchOrderResult[];
+  lateRisks: LateRiskItem[];
+}
+
+function buildDemandsForCandidate(u: BatchScheduleUnit, workCenterId: string | null, efficiency: string): { rowId: string; hours: Dec }[] {
+  const baseHours = dec(u.hours);
+  const setup = u.setupHours ? dec(u.setupHours) : 0n;
+  const eff = dec(efficiency);
+  const wcHours = eff > 0n && eff !== ONE ? roundDiv(baseHours * ONE, eff) : baseHours;
+  const totalWc = add(wcHours, setup > 0n ? setup : 0n);
+  const totalMember = add(baseHours, setup > 0n ? setup : 0n);
+  const demands: { rowId: string; hours: Dec }[] = [];
+  if (u.memberId && totalMember > 0n) demands.push({ rowId: u.memberId, hours: totalMember });
+  if (workCenterId && totalWc > 0n) demands.push({ rowId: workCenterId, hours: totalWc });
+  for (const r of u.resourceDemands ?? []) {
+    const rh = add(dec(r.hours), setup > 0n ? setup : 0n);
+    if (rh > 0n) demands.push({ rowId: r.rowId, hours: rh });
+  }
+  return demands;
+}
+
+/**
+ * Пакетное перепланирование открытых заказов по приоритетам с жёстким ограничением конечной мощности,
+ * уважением ручных дат (auto_planned = false), переключением на альтернативные участки и расчётом CTP.
+ */
+export function scheduleBatchFiniteCapacity(orders: BatchOrderInput[], rows: LoadRow[], opts: AutoScheduleOptions = {}): BatchScheduleResult {
+  const holidays = opts.holidays ?? [];
+  const exceptionsByScope = opts.exceptionsByScope ?? {};
+  const busy = opts.busy ?? {};
+  const maxDays = opts.maxDays ?? 180;
+  const tracker = createCapacityTracker(rows, holidays, exceptionsByScope, busy);
+
+  // 1. Сначала резервируем мощность под все ручные операции (они не двигаются)
+  for (const order of orders) {
+    for (const u of order.units) {
+      if (!u.manualStart || !u.manualEnd) continue;
+      const s = u.manualStart <= u.manualEnd ? u.manualStart : u.manualEnd;
+      const e = u.manualStart <= u.manualEnd ? u.manualEnd : u.manualStart;
+      const demands = buildDemandsForCandidate(u, u.workCenterId ?? null, '1');
+      const span = dateRange(s, e);
+      for (const d of demands) {
+        const working = span.filter(day => tracker.remaining(d.rowId, day) > 0n);
+        const targetDays = working.length ? working : span;
+        if (!targetDays.length) continue;
+        const per = roundDiv(d.hours, BigInt(targetDays.length));
+        for (const day of targetDays) tracker.spend(d.rowId, day, per);
+      }
+    }
+  }
+
+  // 2. Сортируем заказы: меньший priority = важнее, далее по dueDate, затем по orderId
+  const sortedOrders = [...orders].sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    const da = a.dueDate ?? '9999-12-31';
+    const db = b.dueDate ?? '9999-12-31';
+    if (da !== db) return da < db ? -1 : 1;
+    return a.orderId < b.orderId ? -1 : a.orderId > b.orderId ? 1 : 0;
+  });
+
+  const orderResults: BatchOrderResult[] = [];
+  const lateRisks: LateRiskItem[] = [];
+
+  for (const order of sortedOrders) {
+    const dir = order.direction ?? 'forward';
+    const orderedUnits = [...order.units].sort((a, b) => (dir === 'forward' ? a.stageOrder - b.stageOrder : b.stageOrder - a.stageOrder));
+    let cursor = dir === 'backward' && order.dueDate ? order.dueDate : order.startDate;
+    let forecastStart: string | null = null;
+    let forecastEnd: string | null = null;
+    const unitResultsById = new Map<string, BatchUnitResult>();
+
+    for (let idx = 0; idx < orderedUnits.length; idx++) {
+      const u = orderedUnits[idx];
+      if (u.manualStart && u.manualEnd) {
+        const s = u.manualStart <= u.manualEnd ? u.manualStart : u.manualEnd;
+        const e = u.manualStart <= u.manualEnd ? u.manualEnd : u.manualStart;
+        const demands = buildDemandsForCandidate(u, u.workCenterId ?? null, '1');
+        const h = fmt(demands.reduce((acc, d) => add(acc, d.hours), 0n), 3);
+        unitResultsById.set(u.id, {
+          id: u.id,
+          start: s,
+          end: e,
+          hours: h,
+          scheduled: true,
+          manual: true,
+          workCenterId: u.workCenterId ?? null,
+          switchedFromWorkCenterId: null,
+        });
+        if (!forecastStart || s < forecastStart) forecastStart = s;
+        if (!forecastEnd || e > forecastEnd) forecastEnd = e;
+        if (dir === 'forward') {
+          const nextOverlap = idx + 1 < orderedUnits.length ? overlapDaysCount(s, e, orderedUnits[idx + 1]?.overlapPct) : 0;
+          const nextCursor = nextOverlap > 0 ? addDays(e, 1 - nextOverlap) : addDays(e, 1);
+          const clamped = nextCursor < s ? s : nextCursor;
+          if (clamped > cursor) cursor = clamped;
+        } else {
+          const curOverlap = overlapDaysCount(s, e, u.overlapPct);
+          const prevCursor = curOverlap > 0 ? addDays(s, curOverlap - 1) : addDays(s, -1);
+          const clamped = prevCursor > e ? e : prevCursor;
+          if (clamped < cursor) cursor = clamped;
+        }
+        continue;
+      }
+
+      const primaryWc = u.workCenterId ?? null;
+      const alts = [...(u.altWorkCenters ?? [])].sort((a, b) => a.priority - b.priority);
+      const candidates: { workCenterId: string | null; efficiency: string; isAlt: boolean }[] = [
+        { workCenterId: primaryWc, efficiency: '1', isAlt: false },
+        ...alts.filter(a => a.workCenterId !== primaryWc).map(a => ({ workCenterId: a.workCenterId, efficiency: a.efficiency, isAlt: true })),
+      ];
+
+      const step: 1 | -1 = dir === 'forward' ? 1 : -1;
+      let best: { wc: string | null; isAlt: boolean; outcome: AllocationOutcome } | null = null;
+
+      for (const cand of candidates) {
+        const demands = buildDemandsForCandidate(u, cand.workCenterId, cand.efficiency);
+        if (!demands.length) continue;
+        const outcome = simulateUnitAllocation(tracker, demands, cursor, step, maxDays);
+        if (!best) {
+          best = { wc: cand.workCenterId, isAlt: cand.isAlt, outcome };
+          // Если основной участок уложился и не опаздывает относительно dueDate, альтернативы не нужны
+          if (outcome.scheduled && (!order.dueDate || (outcome.end && outcome.end <= order.dueDate))) break;
+          continue;
+        }
+        // Выбираем альтернативу, если она реально лучше (успела запланироваться, когда основной нет, или заканчивается раньше при forward / начинается позже при backward)
+        if (outcome.scheduled && !best.outcome.scheduled) {
+          best = { wc: cand.workCenterId, isAlt: cand.isAlt, outcome };
+        } else if (outcome.scheduled && best.outcome.scheduled && outcome.end && best.outcome.end) {
+          if (dir === 'forward' && outcome.end < best.outcome.end) {
+            best = { wc: cand.workCenterId, isAlt: cand.isAlt, outcome };
+          } else if (dir === 'backward' && outcome.start && best.outcome.start && outcome.start > best.outcome.start) {
+            best = { wc: cand.workCenterId, isAlt: cand.isAlt, outcome };
+          }
+        }
+      }
+
+      if (!best) {
+        unitResultsById.set(u.id, {
+          id: u.id,
+          start: null,
+          end: null,
+          hours: '0.000',
+          scheduled: false,
+          manual: false,
+          workCenterId: primaryWc,
+          switchedFromWorkCenterId: null,
+        });
+        continue;
+      }
+
+      for (const al of best.outcome.allocations) tracker.spend(al.rowId, al.date, al.hours);
+      const { start, end, hours, scheduled } = best.outcome;
+      unitResultsById.set(u.id, {
+        id: u.id,
+        start,
+        end,
+        hours,
+        scheduled,
+        manual: false,
+        workCenterId: best.wc,
+        switchedFromWorkCenterId: best.isAlt ? primaryWc : null,
+      });
+
+      if (start && end) {
+        if (!forecastStart || start < forecastStart) forecastStart = start;
+        if (!forecastEnd || end > forecastEnd) forecastEnd = end;
+        if (dir === 'forward') {
+          const nextOverlap = idx + 1 < orderedUnits.length ? overlapDaysCount(start, end, orderedUnits[idx + 1]?.overlapPct) : 0;
+          const nextCursor = nextOverlap > 0 ? addDays(end, 1 - nextOverlap) : addDays(end, 1);
+          cursor = nextCursor < start ? start : nextCursor;
+        } else {
+          const curOverlap = overlapDaysCount(start, end, u.overlapPct);
+          const prevCursor = curOverlap > 0 ? addDays(start, curOverlap - 1) : addDays(start, -1);
+          cursor = prevCursor > end ? end : prevCursor;
+        }
+      }
+    }
+
+    const unitsOut = [...order.units].sort((a, b) => a.stageOrder - b.stageOrder).map(u => unitResultsById.get(u.id)!);
+    const allScheduled = unitsOut.every(u => u.scheduled);
+    const isLate = !!(order.dueDate && forecastEnd && forecastEnd > order.dueDate);
+    const lateDays = isLate && order.dueDate && forecastEnd ? diffDays(order.dueDate, forecastEnd) : 0;
+
+    orderResults.push({
+      orderId: order.orderId,
+      orderNumber: order.orderNumber,
+      priority: order.priority,
+      dueDate: order.dueDate,
+      forecastStart,
+      ctpDate: forecastEnd,
+      isLate,
+      lateDays,
+      allScheduled,
+      units: unitsOut,
+    });
+
+    if (!allScheduled || isLate) {
+      lateRisks.push({
+        orderId: order.orderId,
+        orderNumber: order.orderNumber,
+        dueDate: order.dueDate,
+        ctpDate: forecastEnd,
+        lateDays,
+        reason: !allScheduled ? 'unscheduled' : 'capacity',
+      });
+    }
+  }
+
+  return { orders: orderResults, lateRisks };
 }

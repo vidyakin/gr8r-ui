@@ -207,9 +207,14 @@ export interface NeedsCalcRow {
   minQty: string;
   maxQty: string;
   forecast: { period: string; opening: string; incoming: string; consumption: string; closing: string; order: string }[];
+  rawRecommendation: string;
   recommendation: string;
+  minOrderQty: string | null;
+  orderMultiple: string | null;
+  safetyLeadDays: number;
   overdue: string;
   dueDate: string | null;
+  orderDate: string | null;
   avgPerDay: string;
   leadDays: number;
   supplierId: string | null;
@@ -217,11 +222,15 @@ export interface NeedsCalcRow {
   price: string | null;
   priceDate: string | null;
   suppliers: { supplierId: string; name: string; price: string | null; date: string | null }[];
-  incoming: { date: string; qty: string; source: string; documentId: string | null; label: string | null }[];
-  demand: { date: string; qty: string; source: string; documentId: string | null; label: string | null }[];
+  incoming: { date: string; qty: string; source: string; documentId: string | null; label: string | null; objectId?: string | null; objectNumber?: string | null }[];
+  demand: { date: string; qty: string; source: string; documentId: string | null; label: string | null; objectId?: string | null; objectNumber?: string | null }[];
   customerOrderId: string | null;
+  objectId: string | null;
+  objectNumber: string | null;
   itemId: string | null;
   amount: string | null;
+  bomLevel?: number;
+  pegging?: { sourceType: string; sourceId: string | null; sourceNumber: string | null; qty: string; date?: string; chain?: { sourceType: string; sourceId: string | null; sourceNumber: string | null }[] }[];
 }
 
 export interface NeedsCalculation {
@@ -247,6 +256,8 @@ export interface NeedsCalcParams {
   safetyDays: number;
   safetyPct?: string;
   historyPeriods: number;
+  includeObjects: boolean;
+  multilevel: boolean;
 }
 
 export const calcKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'needs-calc', ...rest] as const;
@@ -265,6 +276,8 @@ export function useNeedsCalculation(params: NeedsCalcParams, enabled: boolean) {
         source: params.source,
         safetyDays: String(params.safetyDays),
         historyPeriods: String(params.historyPeriods),
+        includeObjects: String(params.includeObjects),
+        multilevel: String(params.multilevel),
       });
       if (params.from) sp.set('from', params.from);
       if (params.warehouseId) sp.set('warehouseId', params.warehouseId);
@@ -306,4 +319,84 @@ export function useNeedsDraftsApi() {
     onError: e => toast.error(errorMessage(e)),
   });
   return { create, post };
+}
+
+
+/* ---------------- сигналы MRP (Action / Exception Messages, задача #1488) ---------------- */
+
+export type MrpSignalKind = 'expedite' | 'de_expedite' | 'cancel' | 'shortage' | 'late_order';
+export type MrpSignalSeverity = 'info' | 'warn' | 'critical';
+export type MrpSignalStatus = 'open' | 'applied' | 'dismissed';
+
+export interface MrpSignalRow {
+  id: string;
+  runId: string;
+  kind: MrpSignalKind;
+  severity: MrpSignalSeverity;
+  productId: string;
+  productName: string;
+  productSku: string | null;
+  warehouseId: string | null;
+  warehouseName: string | null;
+  documentId: string | null;
+  documentType: string | null;
+  documentNumber: string | null;
+  documentDate: string | null;
+  suggestedDate: string | null;
+  qty: string;
+  status: MrpSignalStatus;
+  payload: Record<string, unknown>;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface MrpSignalsFilter {
+  status?: 'open' | 'applied' | 'dismissed' | 'all';
+  kind?: MrpSignalKind;
+  severity?: MrpSignalSeverity;
+}
+
+const mrpSignalsKey = (ws: string) => ['ws', ws, 'mrp-signals'] as const;
+
+export function useMrpSignals(filter: MrpSignalsFilter, enabled = true) {
+  const ws = useWsId();
+  const q = new URLSearchParams();
+  if (filter.status) q.set('status', filter.status);
+  if (filter.kind) q.set('kind', filter.kind);
+  if (filter.severity) q.set('severity', filter.severity);
+  const qs = q.toString();
+  return useQuery({
+    queryKey: [...mrpSignalsKey(ws), filter],
+    queryFn: () => call<{ items: MrpSignalRow[] }>(ws, 'GET', `/production/mrp/signals${qs ? `?${qs}` : ''}`).then(r => r.items),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useMrpSignalsApi() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: mrpSignalsKey(ws) });
+    void qc.invalidateQueries({ queryKey: calcKey(ws) });
+    void qc.invalidateQueries({ queryKey: ['ws', ws, 'docs'] });
+  };
+  const run = useMutation({
+    mutationFn: (body?: Record<string, unknown>) =>
+      call<{ runId: string; createdCount: number; criticalCount: number }>(ws, 'POST', '/production/mrp/run', body ?? {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  const apply = useMutation({
+    mutationFn: ({ id, body }: { id: string; body?: { suggestedDate?: string; qty?: string } }) =>
+      call<{ id: string; status: 'applied'; action: string; documentId: string | null; createdOrderIds: string[] }>(ws, 'POST', `/production/mrp/signals/${id}/apply`, body ?? {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  const dismiss = useMutation({
+    mutationFn: (id: string) => call<{ id: string; status: 'dismissed' }>(ws, 'POST', `/production/mrp/signals/${id}/dismiss`, {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  return { run, apply, dismiss };
 }

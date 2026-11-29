@@ -2,11 +2,11 @@
    назначения заказ-наряда и работы ресурсов. Перетаскивание полосы меняет даты (и при необходимости
    исполнителя), перегрузка подсвечивается — это предупреждение, план сохраняется в любом случае. */
 import * as React from 'react';
-import { CalendarRange, ChevronLeft, ChevronRight, CircleAlert, Crosshair } from 'lucide-react';
-import { Badge, Button, EmptyState, Segmented, Skeleton, toast } from '@/components/ui';
+import { CalendarRange, ChevronLeft, ChevronRight, CircleAlert, Crosshair, Sparkles } from 'lucide-react';
+import { Badge, Button, Dialog, DialogClose, DialogContent, EmptyState, Segmented, Skeleton, toast } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { TimeGrid } from '../components/time-grid';
-import { usePlanningApi, useLoad, type LoadRowType, type PlannerEntry } from './planning-data';
+import { usePlanningApi, useLoad, useRescheduleAps, type LoadRowType, type PlannerEntry, type RescheduleApsResponse } from './planning-data';
 import { useT } from '@/i18n';
 
 const RH = 36;
@@ -29,9 +29,14 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export function PlannerPage() {
   const api = usePlanningApi();
+  const rescheduleAps = useRescheduleAps();
   const tt = useT();
   const [rowType, setRowType] = React.useState<LoadRowType>('member');
   const [scale, setScale] = React.useState<Scale>('day');
+  const [direction, setDirection] = React.useState<'forward' | 'backward'>('forward');
+  const [apsPreview, setApsPreview] = React.useState<RescheduleApsResponse | null>(null);
+  const [apsBusy, setApsBusy] = React.useState(false);
+  const [lateOrderIds, setLateOrderIds] = React.useState<Set<string>>(() => new Set());
   const [from, setFrom] = React.useState(() => addDays(dayKey(new Date()), -7));
   const days = SCALE_DAYS[scale];
   const to = addDays(from, days - 1);
@@ -104,6 +109,25 @@ export function PlannerPage() {
     }
   };
 
+  const runApsPreview = async () => {
+    setApsBusy(true);
+    const res = await rescheduleAps({ dryRun: true, direction });
+    setApsBusy(false);
+    if (!res) return;
+    setLateOrderIds(new Set(res.lateRisks.map(r => r.orderId)));
+    setApsPreview(res);
+  };
+
+  const applyAps = async () => {
+    setApsBusy(true);
+    const res = await rescheduleAps({ dryRun: false, direction });
+    setApsBusy(false);
+    if (!res) return;
+    setLateOrderIds(new Set(res.lateRisks.map(r => r.orderId)));
+    setApsPreview(null);
+    toast(tt('production.planner.apsApplied', { count: res.shifts.length }));
+  };
+
   const bars = rows.map((row, i) => {
     const y = i * RH;
     const list = byRow.get(row.rowId) ?? [];
@@ -115,11 +139,12 @@ export function PlannerPage() {
           const x = diffDays(from, e.start) * dayWidth + shift;
           const w = Math.max(dayWidth, (diffDays(e.start, e.end) + 1) * dayWidth);
           const over = e.kind === 'resource' ? false : row.overloaded;
+          const isLate = !!(e.documentId && lateOrderIds.has(e.documentId));
           return (
             <div
               key={e.id}
               className={cn('bar', drag?.id === e.id && 'dragging')}
-              style={{ '--c': over ? 'var(--red)' : 'var(--accent)', left: x, top: y + 7, width: w } as React.CSSProperties}
+              style={{ '--c': over || isLate ? 'var(--red)' : 'var(--accent)', left: x, top: y + 7, width: w } as React.CSSProperties}
               title={`${e.title} · ${e.start} → ${e.end} · ${e.hours} ${tt('production.planner.hours')}`}
               onPointerDown={ev => startDrag(ev, e)}
             >
@@ -169,6 +194,19 @@ export function PlannerPage() {
             <Crosshair size={14} />
             {tt('production.planner.today')}
           </Button>
+          <Segmented
+            aria-label={tt('production.planner.directionLabel')}
+            value={direction}
+            onValueChange={v => setDirection(v as 'forward' | 'backward')}
+            items={[
+              { value: 'forward', label: tt('production.planner.directionForward') },
+              { value: 'backward', label: tt('production.planner.directionBackward') },
+            ]}
+          />
+          <Button variant="primary" size="sm" onClick={() => void runApsPreview()} disabled={apsBusy}>
+            <Sparkles size={14} />
+            {tt('production.planner.optimizeAps')}
+          </Button>
         </div>
       </div>
 
@@ -208,6 +246,73 @@ export function PlannerPage() {
           {bars}
         </TimeGrid>
       )}
+
+      <Dialog open={!!apsPreview} onOpenChange={open => { if (!open) setApsPreview(null); }}>
+        <DialogContent
+          title={tt('production.planner.apsPreviewTitle')}
+          description={apsPreview ? tt('production.planner.apsShiftsCount', { count: apsPreview.shifts.length }) : undefined}
+          size="lg"
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="ghost">{tt('common.cancel')}</Button>
+              </DialogClose>
+              {apsPreview && apsPreview.shifts.length > 0 && (
+                <Button variant="primary" onClick={() => void applyAps()} disabled={apsBusy}>
+                  {tt('production.planner.apsApply')}
+                </Button>
+              )}
+            </>
+          }
+        >
+          {apsPreview && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {apsPreview.lateRisks.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <strong style={{ fontSize: 13 }}>{tt('production.planner.apsLateRisks', { count: apsPreview.lateRisks.length })}</strong>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {apsPreview.lateRisks.map(r => (
+                      <Badge key={r.orderId} tone="red">
+                        <CircleAlert size={11} />
+                        {r.orderNumber || r.orderId.slice(0, 8)} ·{' '}
+                        {r.reason === 'unscheduled'
+                          ? tt('production.planner.apsUnscheduled')
+                          : tt('production.planner.apsLateBadge', { days: r.lateDays })}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {apsPreview.shifts.length === 0 ? (
+                <p style={{ fontSize: 13, color: 'var(--muted)' }}>{tt('production.planner.apsNoChanges')}</p>
+              ) : (
+                <div style={{ maxHeight: 320, overflow: 'auto' }}>
+                  <table className="tbl" style={{ width: '100%', fontSize: 12 }}>
+                    <thead>
+                      <tr>
+                        <th>{tt('production.planner.apsOrder')}</th>
+                        <th>{tt('production.planner.apsOperation')}</th>
+                        <th>{tt('production.planner.apsOldDates')}</th>
+                        <th>{tt('production.planner.apsNewDates')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {apsPreview.shifts.map(s => (
+                        <tr key={s.operationId}>
+                          <td>{s.orderNumber}</td>
+                          <td>{s.operationName}</td>
+                          <td>{s.oldStart && s.oldEnd ? `${s.oldStart} → ${s.oldEnd}` : '—'}</td>
+                          <td>{s.newStart && s.newEnd ? `${s.newStart} → ${s.newEnd}` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

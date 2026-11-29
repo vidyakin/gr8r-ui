@@ -24,6 +24,9 @@ export interface StockLevelRow {
   replenishment: StockReplenishment;
   sourceWarehouseId: string | null;
   sourceWarehouseName: string | null;
+  minOrderQty: string | null;
+  orderMultiple: string | null;
+  safetyLeadDays: number;
 }
 
 export const stockLevelsKey = (ws: string, productId: string) => ['ws', ws, 'stock-levels', productId] as const;
@@ -46,7 +49,16 @@ export function StockLevelsTab({ productId }: { productId: string }) {
     try {
       await call(ws, 'PUT', '/stock-levels', {
         productId,
-        rows: next.map(r => ({ warehouseId: r.warehouseId ?? null, minQty: r.minQty, maxQty: r.maxQty, replenishment: r.replenishment, sourceWarehouseId: r.sourceWarehouseId ?? null })),
+        rows: next.map(r => ({
+          warehouseId: r.warehouseId ?? null,
+          minQty: r.minQty,
+          maxQty: r.maxQty,
+          replenishment: r.replenishment,
+          sourceWarehouseId: r.sourceWarehouseId ?? null,
+          minOrderQty: r.minOrderQty ?? null,
+          orderMultiple: r.orderMultiple ?? null,
+          safetyLeadDays: r.safetyLeadDays ?? 0,
+        })),
       });
       void qc.invalidateQueries({ queryKey: stockLevelsKey(ws, productId) });
       void qc.invalidateQueries({ queryKey: ['ws', ws, 'needs-calc'] });
@@ -58,7 +70,7 @@ export function StockLevelsTab({ productId }: { productId: string }) {
   };
 
   const patch = (index: number, body: Partial<StockLevelRow>) => save(rows.map((r, i) => (i === index ? { ...r, ...body } : r)));
-  const add = () => save([...rows, { productId, warehouseId: null, minQty: '0', maxQty: '0', replenishment: 'purchase', sourceWarehouseId: null }]);
+  const add = () => save([...rows, { productId, warehouseId: null, minQty: '0', maxQty: '0', replenishment: 'purchase', sourceWarehouseId: null, minOrderQty: null, orderMultiple: null, safetyLeadDays: 0 }]);
   const remove = (index: number) => save(rows.filter((_, i) => i !== index));
 
   return (
@@ -81,6 +93,15 @@ export function StockLevelsTab({ productId }: { productId: string }) {
                 </th>
                 <th style={{ width: 90 }} className="r">
                   {t('catalog.levels.max')}
+                </th>
+                <th style={{ width: 90 }} className="r">
+                  {t('catalog.levels.minOrderQty')}
+                </th>
+                <th style={{ width: 90 }} className="r">
+                  {t('catalog.levels.orderMultiple')}
+                </th>
+                <th style={{ width: 84 }} className="r">
+                  {t('catalog.levels.safetyLeadDays')}
                 </th>
                 <th style={{ width: 140 }}>{t('catalog.levels.replenishment')}</th>
                 <th style={{ width: 150 }}>{t('catalog.levels.source')}</th>
@@ -116,6 +137,27 @@ export function StockLevelsTab({ productId }: { productId: string }) {
                       <Input aria-label={t('catalog.levels.maximum')} className="num" type="number" step="0.001" value={r.maxQty} onChange={e => patch(i, { maxQty: num(e.target.value) })} style={{ textAlign: 'right' }} />
                     ) : (
                       <span className="num">{r.maxQty}</span>
+                    )}
+                  </td>
+                  <td className="r">
+                    {canWrite ? (
+                      <Input aria-label={t('catalog.levels.minOrderQty')} className="num" type="number" min="0" step="0.001" placeholder="—" value={r.minOrderQty ?? ''} onChange={e => patch(i, { minOrderQty: e.target.value === '' ? null : num(e.target.value) })} style={{ textAlign: 'right' }} />
+                    ) : (
+                      <span className="num">{r.minOrderQty ?? '—'}</span>
+                    )}
+                  </td>
+                  <td className="r">
+                    {canWrite ? (
+                      <Input aria-label={t('catalog.levels.orderMultiple')} className="num" type="number" min="0" step="0.001" placeholder="—" value={r.orderMultiple ?? ''} onChange={e => patch(i, { orderMultiple: e.target.value === '' ? null : num(e.target.value) })} style={{ textAlign: 'right' }} />
+                    ) : (
+                      <span className="num">{r.orderMultiple ?? '—'}</span>
+                    )}
+                  </td>
+                  <td className="r">
+                    {canWrite ? (
+                      <Input aria-label={t('catalog.levels.safetyLeadDays')} className="num" type="number" min="0" max="365" step="1" value={r.safetyLeadDays} onChange={e => patch(i, { safetyLeadDays: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} style={{ textAlign: 'right' }} />
+                    ) : (
+                      <span className="num">{r.safetyLeadDays}</span>
                     )}
                   </td>
                   <td>

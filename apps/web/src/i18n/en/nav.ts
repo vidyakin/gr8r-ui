@@ -93,6 +93,7 @@ export const sections = {
   objects: 'Objects',
   objectsForecast: 'Profit forecast',
   shift: 'Foreman shift',
+  brigades: 'Brigades',
   contracts: 'Contracts',
   tariffPlans: 'Tariff plans',
   billing: 'Billing',

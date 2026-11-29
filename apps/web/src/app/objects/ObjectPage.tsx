@@ -27,6 +27,7 @@ import { EstimateTab } from './EstimateTab';
 import { MilestonesTab } from './MilestonesTab';
 import { BudgetTab } from './BudgetTab';
 import { ShiftsTab } from './ShiftsTab';
+import { WorkPlanTab } from './WorkPlanTab';
 import { ActsTab } from './ActsTab';
 import { SubcontractTab } from './SubcontractTab';
 import { ForecastTab } from './ForecastTab';
@@ -455,6 +456,12 @@ export function ObjectPage() {
                 label: tt('objects.milestones.title'),
                 count: undefined,
                 content: <MilestonesTab objectId={detail!.id} canWrite={canWrite && !archived} />,
+              },
+              // План работ на весь срок по дням (работы, материалы, техника)
+              {
+                id: 'work-plan',
+                label: tt('shifts.plan.tab'),
+                content: <WorkPlanTab objectId={detail!.id} startDate={detail!.startDate} dueDate={detail!.dueDate} canWrite={canWrite && !archived} />,
               },
               // Табель прораба (задача 1271): смены по датам и табель за месяц
               {

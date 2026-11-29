@@ -5,8 +5,11 @@
 import * as React from 'react';
 import { DEFAULT_LOCALE, useI18n, type Locale } from './i18n';
 
+const DEFAULT_LEAD_FORM_URL = 'https://future-erp.ru/api/hooks/leads/01a1e0f7-49d6-70e5-b498-3d49d9420071.Hp_Du7gKNt0eODKXxI-2dmd9XqIevpzB';
 const TOKEN = (import.meta.env.VITE_LEAD_FORM_TOKEN as string | undefined)?.trim();
-const ENDPOINT = (import.meta.env.VITE_LEAD_FORM_URL as string | undefined)?.trim() || (TOKEN ? `/api/hooks/leads/${encodeURIComponent(TOKEN)}` : undefined);
+const ENDPOINT =
+  (import.meta.env.VITE_LEAD_FORM_URL as string | undefined)?.trim() ||
+  (TOKEN ? `/api/hooks/leads/${encodeURIComponent(TOKEN)}` : DEFAULT_LEAD_FORM_URL);
 
 type Status = 'idle' | 'sending' | 'done' | 'error';
 

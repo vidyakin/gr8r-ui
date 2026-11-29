@@ -8,7 +8,7 @@
    иначе спецификация по умолчанию родителя (`product_manufacturing.default_item_id`). Недействительные
    спецификации (`is_invalid`) в новых документах не предлагаются и по умолчанию не выбираются. */
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { buildRecordSchema, paramFields, paramKeyClash, type FieldDef, type FieldType, type SpecParamDef } from '@erp/shared';
+import { buildRecordSchema, paramFields, paramKeyClash, selectBomForDate, type FieldDef, type FieldType, type SpecParamDef } from '@erp/shared';
 import type { Db } from './client';
 import { DomainError } from './errors';
 import { attributeDefs, manufacturedItems, productCategories, productManufacturing, products } from './schema';
@@ -100,24 +100,32 @@ export interface SpecChoice {
 }
 
 /**
- * Спецификация для товара. У варианта — своя спецификация варианта, иначе спецификация по умолчанию родителя.
- * У обычного товара — спецификация по умолчанию (`product_manufacturing.default_item_id`), а без неё — самая ранняя
- * своя (`manufactured_items.product_id`). Недействительные и архивные спецификации пропускаются. null — выпускать нечего.
+ * Спецификация для товара на дату (по умолчанию сегодня). У варианта — своя спецификация варианта, иначе
+ * спецификация по умолчанию родителя. У обычного товара — спецификация по умолчанию (`product_manufacturing.default_item_id`),
+ * если она действует на дату, а без неё — подходящая по дате своя (`manufactured_items.product_id`).
+ * Недействительные и архивные спецификации пропускаются. null — выпускать нечего.
  */
-export async function resolveSpecForProduct(db: Db, workspaceId: string, productId: string): Promise<SpecChoice | null> {
+export async function resolveSpecForProduct(db: Db, workspaceId: string, productId: string, date?: string): Promise<SpecChoice | null> {
+  const targetDate = date ?? new Date().toISOString().slice(0, 10);
   // корень товара: у варианта — его родитель (способ пополнения и спецификация по умолчанию — у родителя)
   const [row] = await db.select({ parentProductId: products.parentProductId }).from(products).where(eq(products.id, productId)).limit(1);
   const rootId = row?.parentProductId ?? productId;
   const isVariant = rootId !== productId;
-  const ownOf = async (pid: string) =>
-    (
-      await db
-        .select({ id: manufacturedItems.id })
-        .from(manufacturedItems)
-        .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.productId, pid), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false)))
-        .orderBy(asc(manufacturedItems.createdAt))
-        .limit(1)
-    )[0];
+  const ownOf = async (pid: string) => {
+    const rows = await db
+      .select({
+        id: manufacturedItems.id,
+        validFrom: manufacturedItems.validFrom,
+        validTo: manufacturedItems.validTo,
+        isInvalid: manufacturedItems.isInvalid,
+        archivedAt: manufacturedItems.archivedAt,
+        createdAt: manufacturedItems.createdAt,
+      })
+      .from(manufacturedItems)
+      .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.productId, pid), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false)))
+      .orderBy(asc(manufacturedItems.createdAt));
+    return selectBomForDate(rows, targetDate);
+  };
   if (isVariant) {
     const own = await ownOf(productId);
     if (own) return { itemId: own.id, productId, rootProductId: rootId, inherited: false };
@@ -125,11 +133,18 @@ export async function resolveSpecForProduct(db: Db, workspaceId: string, product
   const [setting] = await db.select({ defaultItemId: productManufacturing.defaultItemId }).from(productManufacturing).where(eq(productManufacturing.productId, rootId)).limit(1);
   if (setting?.defaultItemId) {
     const [spec] = await db
-      .select({ id: manufacturedItems.id })
+      .select({
+        id: manufacturedItems.id,
+        validFrom: manufacturedItems.validFrom,
+        validTo: manufacturedItems.validTo,
+        isInvalid: manufacturedItems.isInvalid,
+        archivedAt: manufacturedItems.archivedAt,
+        createdAt: manufacturedItems.createdAt,
+      })
       .from(manufacturedItems)
       .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.id, setting.defaultItemId), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false)))
       .limit(1);
-    if (spec) return { itemId: spec.id, productId: rootId, rootProductId: rootId, inherited: isVariant };
+    if (spec && selectBomForDate([spec], targetDate)) return { itemId: spec.id, productId: rootId, rootProductId: rootId, inherited: isVariant };
   }
   if (isVariant) return null;
   const own = await ownOf(productId);

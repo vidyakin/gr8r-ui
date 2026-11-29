@@ -6,6 +6,7 @@ import type { Db } from './client';
 import { DomainError } from './errors';
 import { createDocument, type DocCtx } from './documents';
 import { materialRows, supplierForProduct } from './materials';
+import { resolveSubstitutesForDeficits, type SubstituteResolutionView } from './product-substitutes';
 import { companies, documents, products, productionHeaders, stockBalances, stockReservations, warehouses } from './schema';
 
 /** Строка сводной потребности */
@@ -30,6 +31,8 @@ export interface NeedsRow {
   supplierName: string | null;
   /** Заказы на производство, в которых нужен материал */
   orders: { orderId: string; number: string | null; need: string }[];
+  /** Аналоги / замены, доступные на складах для закрытия дефицита */
+  substitutes?: SubstituteResolutionView;
 }
 
 /** Сводная потребность по материалам проведённых незакрытых заказов на производство */
@@ -94,6 +97,11 @@ export async function productionNeeds(db: Db, _workspaceId: string, params: { pr
       supplierName: supplier?.name ?? null,
       orders: v.orders.map(o => ({ ...o, need: fmt(dec(o.need), 3) })),
     });
+  }
+  const substMap = await resolveSubstitutesForDeficits(db, out.map(r => ({ productId: r.productId, deficit: r.deficit })));
+  for (const row of out) {
+    const sub = substMap.get(row.productId);
+    if (sub && sub.allocations.length) row.substitutes = sub;
   }
   return out.sort((a, b) => Number(a.productName.localeCompare(b.productName)));
 }

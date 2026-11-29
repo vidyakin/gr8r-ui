@@ -129,6 +129,10 @@ export const manufacturedItems = pgTable(
     params: jsonb('params').$type<SpecParamDef[]>().notNull().default([]),
     /** Недействительна: устаревшая спецификация — в новых документах не предлагается и по умолчанию не выбирается */
     isInvalid: boolean('is_invalid').notNull().default(false),
+    /** Дата начала действия версии спецификации (включительно; пусто — без ограничения снизу) */
+    validFrom: date('valid_from'),
+    /** Дата окончания действия версии спецификации (включительно; пусто — бессрочно) */
+    validTo: date('valid_to'),
     /** Дней на изготовление (рабочих, по календарю воркспейса): дата запуска = дата выпуска минус lead_days */
     leadDays: integer('lead_days').notNull().default(0),
     createdAt: createdAt(),
@@ -144,7 +148,38 @@ export const manufacturedItems = pgTable(
     check('manufactured_items_mode_chk', sql`${t.mode} in ('assembly','disassembly')`),
     check('manufactured_items_batch_chk', sql`${t.batchQty} > 0 and ${t.overheadPct} >= 0`),
     check('manufactured_items_lead_chk', sql`${t.leadDays} >= 0`),
+    check('manufactured_items_valid_dates_chk', sql`${t.validTo} is null or ${t.validFrom} is null or ${t.validTo} >= ${t.validFrom}`),
     uniqueIndex('manufactured_items_ws_code_uq').on(t.workspaceId, sql`lower(${t.code})`).where(sql`${t.code} <> ''`),
+  ],
+);
+
+/** Аналоги / замены материалов: при дефиците основного товара можно использовать аналог с коэффициентом замены */
+export const productSubstitutes = pgTable(
+  'product_substitutes',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Основной товар (материал), который заменяем */
+    productId: uuid('product_id').notNull(),
+    /** Товар-аналог (замена) */
+    substituteProductId: uuid('substitute_product_id').notNull(),
+    /** Коэффициент замены: сколько единиц аналога нужно на 1 единицу основного товара */
+    ratio: numeric('ratio', { precision: 18, scale: 6 }).notNull().default('1'),
+    /** Приоритет подбора (меньше — выше приоритет) */
+    priority: integer('priority').notNull().default(1),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('product_substitutes_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'product_substitutes_product_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.substituteProductId], foreignColumns: [products.workspaceId, products.id], name: 'product_substitutes_substitute_fk' }).onDelete('cascade'),
+    check('product_substitutes_diff_chk', sql`${t.productId} <> ${t.substituteProductId}`),
+    check('product_substitutes_ratio_chk', sql`${t.ratio} > 0`),
+    check('product_substitutes_priority_chk', sql`${t.priority} >= 1`),
+    uniqueIndex('product_substitutes_ws_pair_uq').on(t.workspaceId, t.productId, t.substituteProductId),
+    index('product_substitutes_ws_product_idx').on(t.workspaceId, t.productId, t.priority),
   ],
 );
 
@@ -176,6 +211,8 @@ export const bomLines = pgTable(
     unitCode: text('unit_code'),
     /** Отход, % (material) */
     scrapPct: numeric('scrap_pct', { precision: 7, scale: 2 }).notNull().default('0'),
+    /** Перекрытие с предыдущей операцией, % (work, 0..100) */
+    overlapPct: numeric('overlap_pct', { precision: 5, scale: 2 }).notNull().default('0'),
     /** work */
     operation: text('operation').notNull().default(''),
     workCenterId: uuid('work_center_id'),
@@ -210,6 +247,7 @@ export const bomLines = pgTable(
     // формулы и условия считает expr.ts: длина ограничена там же (EXPR_MAX_LENGTH)
     check('bom_lines_expr_chk', sql`length(coalesce(${t.qtyExpr}, '')) <= 500 and length(coalesce(${t.condition}, '')) <= 500`),
     check('bom_lines_nonneg_chk', sql`${t.qty} >= 0 and ${t.scrapPct} >= 0 and ${t.hours} >= 0`),
+    check('bom_lines_overlap_chk', sql`${t.overlapPct} >= 0 and ${t.overlapPct} <= 100`),
     check('bom_lines_semi_mode_chk', sql`(${t.kind} = 'semi' and ${t.semiMode} is not null and ${t.semiMode} in ('stock','explode')) or (${t.kind} <> 'semi' and ${t.semiMode} is null)`),
     index('bom_lines_item_idx').on(t.itemId, t.sortOrder),
     index('bom_lines_child_idx').on(t.childItemId),
@@ -304,6 +342,12 @@ export const stockLevels = pgTable(
     replenishment: text('replenishment', { enum: ['purchase', 'production', 'transfer'] }).notNull().default('purchase'),
     /** Склад-источник (только для перемещения) */
     sourceWarehouseId: uuid('source_warehouse_id'),
+    /** Минимальная партия заказа (MOQ), пусто — без ограничения */
+    minOrderQty: numeric('min_order_qty', { precision: 18, scale: 3 }),
+    /** Кратность партии заказа (округление вверх), пусто — без кратности */
+    orderMultiple: numeric('order_multiple', { precision: 18, scale: 3 }),
+    /** Буфер на приёмку / ОТК в днях */
+    safetyLeadDays: integer('safety_lead_days').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -313,6 +357,7 @@ export const stockLevels = pgTable(
     foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'stock_levels_warehouse_fk' }),
     foreignKey({ columns: [t.workspaceId, t.sourceWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'stock_levels_source_fk' }),
     check('stock_levels_qty_chk', sql`${t.minQty} >= 0 and ${t.maxQty} >= ${t.minQty}`),
+    check('stock_levels_lot_sizing_chk', sql`(${t.minOrderQty} is null or ${t.minOrderQty} >= 0) and (${t.orderMultiple} is null or ${t.orderMultiple} >= 0) and ${t.safetyLeadDays} >= 0`),
     check('stock_levels_replenishment_chk', sql`${t.replenishment} in ('purchase','production','transfer')`),
     // перемещению нужен склад-источник, отличный от склада-получателя
     // перемещение — только на конкретный склад: у нормы по компании склада-получателя нет
@@ -692,6 +737,8 @@ export const operations = pgTable(
     productId: uuid('product_id').notNull(),
     /** Норма времени на единицу продукции, ч */
     normHours: numeric('norm_hours', { precision: 10, scale: 3 }).notNull().default('0'),
+    /** Время переналадки (на партию), ч */
+    setupHours: numeric('setup_hours', { precision: 8, scale: 3 }).notNull().default('0'),
     /** Участок по умолчанию */
     workCenterId: uuid('work_center_id'),
     createdAt: createdAt(),
@@ -702,6 +749,35 @@ export const operations = pgTable(
     foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'operations_product_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.workCenterId], foreignColumns: [workCenters.workspaceId, workCenters.id], name: 'operations_work_center_fk' }),
     check('operations_norm_chk', sql`${t.normHours} >= 0`),
+    check('operations_setup_chk', sql`${t.setupHours} >= 0`),
+  ],
+);
+
+/** Альтернативные участки для операции (APS: переключение при перегрузке основного участка) */
+export const operationAltWorkCenters = pgTable(
+  'operation_alt_work_centers',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Операция (товар каталога) */
+    operationId: uuid('operation_id').notNull(),
+    /** Альтернативный участок */
+    workCenterId: uuid('work_center_id').notNull(),
+    /** Приоритет выбора (меньше — выше приоритет) */
+    priority: integer('priority').notNull().default(1),
+    /** Коэффициент производительности (> 0, 1.0 = стандарт) */
+    efficiency: numeric('efficiency', { precision: 6, scale: 3 }).notNull().default('1'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('operation_alt_work_centers_ws_id_uq').on(t.workspaceId, t.id),
+    unique('operation_alt_work_centers_op_wc_uq').on(t.workspaceId, t.operationId, t.workCenterId),
+    foreignKey({ columns: [t.workspaceId, t.operationId], foreignColumns: [products.workspaceId, products.id], name: 'operation_alt_wc_operation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.workCenterId], foreignColumns: [workCenters.workspaceId, workCenters.id], name: 'operation_alt_wc_work_center_fk' }).onDelete('cascade'),
+    check('operation_alt_wc_efficiency_chk', sql`${t.efficiency} > 0`),
+    check('operation_alt_wc_priority_chk', sql`${t.priority} >= 1`),
+    index('operation_alt_wc_op_idx').on(t.workspaceId, t.operationId, t.priority),
   ],
 );
 
@@ -1059,5 +1135,47 @@ export const materialAllocationRows = pgTable(
     index('material_allocation_rows_document_idx').on(t.documentId, t.sortOrder),
     index('material_allocation_rows_release_idx').on(t.releaseId),
     index('material_allocation_rows_item_idx').on(t.releaseItemId),
+  ],
+);
+
+/** Сигналы MRP (Action / Exception Messages): expedite / de_expedite / cancel / shortage / late_order */
+export const mrpSignals = pgTable(
+  'mrp_signals',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Идентификатор прогона MRP, породившего сигнал */
+    runId: uuid('run_id').notNull(),
+    /** Вид сигнала: ускорить, отложить, отменить, дефицит, просроченный запуск */
+    kind: text('kind', { enum: ['expedite', 'de_expedite', 'cancel', 'shortage', 'late_order'] }).notNull(),
+    /** Критичность */
+    severity: text('severity', { enum: ['info', 'warn', 'critical'] }).notNull(),
+    productId: uuid('product_id').notNull(),
+    warehouseId: uuid('warehouse_id'),
+    /** Связанный документ: заказ поставщику / заказ на производство / заказ покупателя */
+    documentId: uuid('document_id'),
+    /** Предлагаемая дата переноса или запуска */
+    suggestedDate: date('suggested_date', { mode: 'string' }),
+    /** Количество дефицита или заказа */
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    status: text('status', { enum: ['open', 'applied', 'dismissed'] }).notNull().default('open'),
+    /** Контекст сигнала: pegging, исходная дата, задержка в днях, результат применения */
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    resolvedAt: ts('resolved_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('mrp_signals_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'mrp_signals_product_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'mrp_signals_warehouse_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'mrp_signals_document_fk' }).onDelete('set null'),
+    check('mrp_signals_kind_chk', sql`${t.kind} in ('expedite','de_expedite','cancel','shortage','late_order')`),
+    check('mrp_signals_severity_chk', sql`${t.severity} in ('info','warn','critical')`),
+    check('mrp_signals_status_chk', sql`${t.status} in ('open','applied','dismissed')`),
+    check('mrp_signals_qty_chk', sql`${t.qty} >= 0`),
+    index('mrp_signals_ws_status_idx').on(t.workspaceId, t.status, t.severity, t.createdAt),
+    index('mrp_signals_ws_run_idx').on(t.workspaceId, t.runId),
+    index('mrp_signals_ws_product_idx').on(t.workspaceId, t.productId),
   ],
 );

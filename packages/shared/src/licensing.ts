@@ -74,8 +74,8 @@ export const MODULES: readonly ModuleDef[] = [
   def({
     id: 'construction',
     requires: ['production'],
-    paths: ['/objects', '/estimates', '/shifts', '/object-acts', '/sub-acts', '/objects-forecast'],
-    sections: ['objects', 'objectsForecast', 'shift'],
+    paths: ['/objects', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast'],
+    sections: ['objects', 'objectsForecast', 'shift', 'brigades'],
     jobs: ['object.progress_report', 'estimate.ai_extract'],
   }),
   // Добыча — подмодуль производства: взвешивания (весовая), плотность, моточасы

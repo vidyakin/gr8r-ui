@@ -9,10 +9,14 @@ import { z } from 'zod';
 import {
   badgesForPrint,
   confirmShift,
+  createDailyPlanRow,
   createShift,
   createWorker,
+  deleteDailyPlanRow,
   findMemberByBadge,
+  generateObjectDailyPlan,
   issueBadge,
+  listObjectDailyPlans,
   objectShiftsView,
   objectTimesheet,
   saveShift,
@@ -20,10 +24,15 @@ import {
   shiftOptions,
   shiftView,
   unconfirmShift,
+  updateDailyPlanRow,
 } from '@erp/db';
 import {
   badgeCodeParam,
   badgePrintQuery,
+  dailyPlanGenerate,
+  dailyPlanQuery,
+  dailyPlanRowCreate,
+  dailyPlanRowUpdate,
   idParam,
   isoDate,
   objectShiftCreate,
@@ -67,6 +76,31 @@ export const objectShiftObjectRoutes = new Hono<AppEnv>()
   .get('/:id/timesheet', zValidator('param', objectIdParam, validationHook), zValidator('query', timesheetQuery, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await objectTimesheet(ctx.db, c.req.valid('param').id, c.req.valid('query')));
+  })
+  // дневной план работ, материалов и техники по объекту (с фактом из подтверждённых смен)
+  .get('/:id/work-plan', zValidator('param', objectIdParam, validationHook), zValidator('query', dailyPlanQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json({ items: await listObjectDailyPlans(ctx.db, c.req.valid('param').id, c.req.valid('query')) });
+  })
+  // автогенерация дневного плана на весь период на основании сметы
+  .post('/:id/work-plan/generate', requireRole('member'), zValidator('param', objectIdParam, validationHook), zValidator('json', dailyPlanGenerate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await generateObjectDailyPlan(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, c.req.valid('param').id, c.req.valid('json')), 201);
+  })
+  .post('/:id/work-plan', requireRole('member'), zValidator('param', objectIdParam, validationHook), zValidator('json', dailyPlanRowCreate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const id = await createDailyPlanRow(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, c.req.valid('param').id, c.req.valid('json'));
+    return c.json({ id }, 201);
+  })
+  .patch('/:id/work-plan/:planId', requireRole('member'), zValidator('param', z.object({ id: uuid, planId: uuid }), validationHook), zValidator('json', dailyPlanRowUpdate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await updateDailyPlanRow(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, c.req.valid('param').planId, c.req.valid('json'));
+    return c.json({ ok: true });
+  })
+  .delete('/:id/work-plan/:planId', requireRole('member'), zValidator('param', z.object({ id: uuid, planId: uuid }), validationHook), async c => {
+    const ctx = ctxOf(c);
+    await deleteDailyPlanRow(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, c.req.valid('param').planId);
+    return c.json({ ok: true });
   });
 
 /** Смена по id и её действия — корневой путь /shifts (TENANT_PATHS, модуль trade) */

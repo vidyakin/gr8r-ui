@@ -459,3 +459,120 @@ describe('review fixes (stage 5)', () => {
     expect(docs.every((d: any) => d.warehouseId === shop)).toBe(true);
   });
 });
+
+describe('lot sizing and safety lead buffer', () => {
+  test('stock levels store MOQ, orderMultiple and safetyLeadDays, and calculate applies them', async () => {
+    const prod = (await mk(owner, '/products', { name: `Лот ${uniq()}`, unitCode: '006', price: 100, purchasePrice: 50, vatRate: 'none', defaultSupplierId: supplier, leadDays: 3 })).id;
+    const saved = await levels(prod, [
+      { warehouseId: null, minQty: '10', maxQty: '12', replenishment: 'purchase', minOrderQty: '15', orderMultiple: '5', safetyLeadDays: 2 },
+    ]);
+    expect(saved.status).toBe(200);
+    expect(saved.body.items[0]).toMatchObject({
+      minOrderQty: '15.000',
+      orderMultiple: '5.000',
+      safetyLeadDays: 2,
+    });
+
+    // остаток 2, min 10, max 12 → исходный дефицит = 10; MOQ = 15, кратность 5 → к заказу 15;
+    // при заказе покупателя на 2 в текущем периоде: 12 + 2 - 0 = 14 → MOQ 15, кратность 5 → 15.
+    // проверим случай: остаток 0, min 10, max 16 → исходный дефицит 16, MOQ 15, кратность 5 → 20
+    await levels(prod, [
+      { warehouseId: null, minQty: '10', maxQty: '16', replenishment: 'purchase', minOrderQty: '15', orderMultiple: '5', safetyLeadDays: 2 },
+    ]);
+    const calc = await owner.get(`/production/needs/calculate?byWarehouse=false&productId=${prod}&from=${monday(0)}&periods=2`);
+    expect(calc.status).toBe(200);
+    const row = calc.body.rows.find((r: any) => r.productId === prod);
+    expect(row).toBeDefined();
+    expect(row.rawRecommendation).toBe('16.000');
+    expect(row.recommendation).toBe('20.000');
+    expect(row.minOrderQty).toBe('15.000');
+    expect(row.orderMultiple).toBe('5.000');
+    expect(row.safetyLeadDays).toBe(2);
+    expect(row.dueDate).toBe(monday(0));
+    // dueDate (monday(0)) минус (leadDays 3 + safetyLeadDays 2 = 5 дней)
+    expect(row.orderDate).toBe(fromMonday(0, -5));
+  });
+});
+
+
+describe('multi-level MRP (BOM + pegging)', () => {
+  test('3-level BOM propagates demand from FG -> Semi -> Raw with partial stock, date shift, pegging and creates linked drafts', async () => {
+    // 3 уровня: ГП (Стол) -> ПФ (Каркас, ×2) -> Сырьё (Профиль, ×3)
+    const raw = (await mk(owner, '/products', { name: `Профиль ${uniq()}`, unitCode: '006', price: 200, purchasePrice: 120, vatRate: 'none', defaultSupplierId: supplier, leadDays: 2 })).id;
+    const semiProd = (await mk(owner, '/products', { name: `Каркас ${uniq()}`, unitCode: '006', price: 1000 })).id;
+    const fgProd = (await mk(owner, '/products', { name: `Стол ${uniq()}`, unitCode: '006', price: 5000 })).id;
+
+    const semiItem = (await mk(owner, '/manufactured-items', { name: `Каркас изд ${uniq()}`, productId: semiProd, batchQty: '1', leadDays: 2 })).id;
+    await mk(owner, `/manufactured-items/${semiItem}/lines`, { kind: 'material', productId: raw, qty: '3' });
+    await mk(owner, '/production-orders/product-settings', { productId: semiProd, replenishment: 'production', defaultItemId: semiItem });
+
+    const fgItem = (await mk(owner, '/manufactured-items', { name: `Стол изд ${uniq()}`, productId: fgProd, batchQty: '1', leadDays: 2 })).id;
+    await mk(owner, `/manufactured-items/${fgItem}/lines`, { kind: 'semi', childItemId: semiItem, qty: '2' });
+    await mk(owner, '/production-orders/product-settings', { productId: fgProd, replenishment: 'production', defaultItemId: fgItem });
+
+    // Норма только на ГП (и на ПФ с частичным остатком 4 шт); на сырьё норма не задана — должно подхватиться из BOM
+    await levels(fgProd, [{ warehouseId: main, minQty: '0', maxQty: '0', replenishment: 'production', safetyLeadDays: 1 }]);
+    await levels(semiProd, [{ warehouseId: main, minQty: '0', maxQty: '0', replenishment: 'production' }]);
+    await receipt(semiProd, '4', main);
+
+    // Заказ покупателя на 5 шт ГП в следующей неделе
+    const co = await mk(owner, '/documents', {
+      type: 'customer_order',
+      counterpartyId: customer,
+      warehouseId: main,
+      dueDate: fromMonday(1, 2),
+      lines: [{ productId: fgProd, qty: '5', price: '5000', discountPct: '0' }],
+    });
+    await owner.post(`/documents/${co.id}/post`);
+
+    const calc = await owner.get(`/production/needs/calculate?multilevel=1&method=orders&step=week&periods=4&from=${monday(0)}&byWarehouse=true&warehouseId=${main}&productId=${fgProd}`);
+    expect(calc.status).toBe(200);
+    const rows = calc.body.rows as any[];
+    const fgRow = rows.find(r => r.productId === fgProd);
+    const semiRow = rows.find(r => r.productId === semiProd);
+    const rawRow = rows.find(r => r.productId === raw);
+
+    expect(fgRow).toBeDefined();
+    expect(fgRow.bomLevel).toBe(0);
+    expect(fgRow.recommendation).toBe('5.000');
+    expect(fgRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'customer_order', sourceId: co.id, qty: '5.000' }),
+    ]);
+
+    // ПФ: нужно 5 × 2 = 10, на складе 4 → дефицит 6
+    expect(semiRow).toBeDefined();
+    expect(semiRow.bomLevel).toBe(1);
+    expect(semiRow.balance).toBe('4.000');
+    expect(semiRow.recommendation).toBe('6.000');
+    expect(semiRow.dueDate).toBe(fgRow.orderDate);
+    expect(semiRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'parent_item', sourceId: fgProd, qty: '10.000' }),
+    ]);
+
+    // Сырьё: нужно 6 × 3 = 18
+    expect(rawRow).toBeDefined();
+    expect(rawRow.bomLevel).toBe(2);
+    expect(rawRow.recommendation).toBe('18.000');
+    expect(rawRow.dueDate).toBe(semiRow.orderDate);
+    expect(rawRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'parent_item', sourceId: semiProd, qty: '18.000' }),
+    ]);
+
+    // Создание связанных черновиков одним вызовом POST /production/needs/orders (ГП + ПФ + сырьё)
+    const draftsRes = await owner.post('/production/needs/orders', {
+      replenishment: 'purchase',
+      comment: 'Многоуровневый MRP',
+      lines: [
+        { productId: fgProd, warehouseId: main, qty: fgRow.recommendation, date: fgRow.dueDate, replenishment: 'production', bomLevel: 0 },
+        { productId: semiProd, warehouseId: main, qty: semiRow.recommendation, date: semiRow.dueDate, replenishment: 'production', bomLevel: 1 },
+        { productId: raw, warehouseId: main, qty: rawRow.recommendation, date: rawRow.dueDate, replenishment: 'purchase', bomLevel: 2, supplierId: supplier },
+      ],
+    });
+    expect(draftsRes.status).toBe(201);
+    expect(draftsRes.body.orders).toHaveLength(3);
+    const prodOrders = draftsRes.body.orders.filter((o: any) => o.type === 'production_order');
+    const supOrders = draftsRes.body.orders.filter((o: any) => o.type === 'supplier_order');
+    expect(prodOrders).toHaveLength(2);
+    expect(supOrders).toHaveLength(1);
+  });
+});

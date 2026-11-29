@@ -41,6 +41,7 @@ import {
   productionOrderQuery,
   productionOrderUpdate,
   productManufacturingSet,
+  scheduleOrderInput,
   semiOrdersCreate,
   supplierOrdersCreate,
 } from '@erp/shared';
@@ -230,10 +231,21 @@ export const productionOrderRoutes = new Hono<AppEnv>()
     });
     return c.json(await detail(ctx, id), 201);
   })
-  // автопланирование: операции расставляются от даты старта по порядку этапов в пределах свободной мощности
+  // автопланирование: операции расставляются от даты старта (forward) или от срока сдачи (backward) в пределах свободной мощности
   .post('/:id/schedule', write, zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
-    const res = await scheduleProductionOrder(ctx.db, docCtx(ctx), c.req.valid('param').id);
+    const raw = await c.req.text();
+    let json: unknown = {};
+    if (raw.trim()) {
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        throw new AppError(400, 'invalid_json', 'Invalid JSON body');
+      }
+    }
+    const parsed = scheduleOrderInput.safeParse(json);
+    if (!parsed.success) throw new AppError(400, 'validation_error', 'Invalid schedule options', { issues: parsed.error.issues });
+    const res = await scheduleProductionOrder(ctx.db, docCtx(ctx), c.req.valid('param').id, parsed.data);
     return c.json(res);
   })
   // состояние заказа (отдельно от проведения)

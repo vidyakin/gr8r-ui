@@ -148,7 +148,7 @@ export async function loadProductionGraph(db: Db) {
     overheadPct: i.overheadPct,
     // ключи, доступные в формулах строк: параметры спецификации и характеристики категории товара
     paramKeys: specParams.get(i.id)?.keys ?? [],
-    lines: (byItem.get(i.id) ?? []).map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, stageId: l.stageId, qtyExpr: l.qtyExpr, condition: l.condition })),
+    lines: (byItem.get(i.id) ?? []).map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, overlapPct: l.overlapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, stageId: l.stageId, qtyExpr: l.qtyExpr, condition: l.condition })),
   }));
   return { items, byItem, centers, mats, avg, inputs };
 }
@@ -873,7 +873,7 @@ async function customerPlans(db: Db, ctx: DocCtx, customerOrderId: string, reque
 }
 
 /** Строки заказа покупателя, которые производятся: товар с пополнением «производство» и остаток к выпуску */
-async function producibleLines(db: Db, ctx: DocCtx, customerOrderId: string): Promise<{ customerOrderLineId: string; qty: string; stageId: string | null }[]> {
+async function producibleLines(db: Db, ctx: DocCtx, customerOrderId: string, date?: string): Promise<{ customerOrderLineId: string; qty: string; stageId: string | null }[]> {
   const lines = await db.select().from(documentLines).where(eq(documentLines.documentId, customerOrderId));
   const settings = await db.select().from(productManufacturing);
   const byProduct = new Map(settings.map(s => [s.productId, s]));
@@ -881,7 +881,7 @@ async function producibleLines(db: Db, ctx: DocCtx, customerOrderId: string): Pr
   const shipped = await shippedQty(db, ctx.workspaceId, lines.map(l => l.id));
   const out: { customerOrderLineId: string; qty: string; stageId: string | null }[] = [];
   for (const l of lines) {
-    const choice = await resolveSpecForProduct(db, ctx.workspaceId, l.productId);
+    const choice = await resolveSpecForProduct(db, ctx.workspaceId, l.productId, date);
     const s = choice ? byProduct.get(choice.rootProductId) : undefined;
     if (!s || s.replenishment !== 'production') continue;
     const left = dec(l.qty) - (shipped.get(l.id) ?? 0n) - (produced.get(l.id) ?? 0n);
@@ -901,7 +901,8 @@ export async function createProductionOrderFromCustomerOrder(
   if (!order) throw new DomainError(404, 'not_found', 'document not found');
   if (order.type !== 'customer_order') throw new DomainError(422, 'invalid_type', 'This is not a customer order');
   if (order.status !== 'posted') throw new DomainError(422, 'base_not_posted', 'Post the customer order first');
-  const lines = await producibleLines(db, ctx, input.customerOrderId);
+  const orderDate = input.date ?? order.date;
+  const lines = await producibleLines(db, ctx, input.customerOrderId, orderDate);
   if (!lines.length) throw new DomainError(422, 'nothing_to_create', 'None of the products of this customer order is produced: set the way it is replenished and the default specification');
   const docLines = await db.select().from(documentLines).where(eq(documentLines.documentId, input.customerOrderId));
   const byLine = new Map(docLines.map(l => [l.id, l]));
@@ -909,7 +910,7 @@ export async function createProductionOrderFromCustomerOrder(
   for (const l of lines) {
     const src = byLine.get(l.customerOrderLineId);
     if (!src) continue;
-    const choice = await resolveSpecForProduct(db, ctx.workspaceId, src.productId);
+    const choice = await resolveSpecForProduct(db, ctx.workspaceId, src.productId, orderDate);
     if (!choice) continue;
     items.push({ itemId: choice.itemId, qty: l.qty, customerOrderLineId: l.customerOrderLineId, params: src.params ?? {} });
   }
