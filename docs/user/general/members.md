@@ -16,7 +16,7 @@ sources:
   - apps/web/src/app/positions/*.ts*
   - apps/web/src/app/shifts/MemberLabour.tsx
   - packages/shared/src/schemas/work.ts
-verified: 48957e8a30
+verified: b242addb52
 screenshots: []
 ---
 

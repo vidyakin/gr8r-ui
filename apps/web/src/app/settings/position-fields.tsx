@@ -52,7 +52,7 @@ function FieldPermissionsMatrix({ value, onChange }: Props) {
 
   if (catalog.isPending) return <p role="status" className="muted text-sm mt-2">{t('common.loading')}</p>;
   if (catalog.isError) return (
-    <Alert tone="error" className="mt-2">
+    <Alert tone="danger" className="mt-2">
       {t('positions.fieldAccess.loadError')}
       <Button size="sm" variant="secondary" className="ml-2" onClick={() => void catalog.refetch()}>{t('common.retry')}</Button>
     </Alert>

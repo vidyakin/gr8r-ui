@@ -15,7 +15,7 @@ sources:
   - apps/web/src/app/settings/account.tsx
   - apps/web/src/app/overlays/new-workspace.tsx
   - apps/web/src/app/layout/UserMenu.tsx
-verified: 48957e8a30
+verified: b242addb52
 screenshots: []
 ---
 

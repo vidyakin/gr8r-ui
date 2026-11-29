@@ -17,7 +17,7 @@ sources:
   - apps/web/src/i18n/ru/secrets.ts
   - apps/web/src/i18n/ru/ic-sync.ts
   - apps/api/src/routes/secrets.ts
-verified: 48957e8a30
+verified: b242addb52
 screenshots: []
 ---
 

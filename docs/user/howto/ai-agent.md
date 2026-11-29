@@ -9,7 +9,7 @@ sources:
   - apps/api/src/routes/ai-agent.ts
   - packages/db/src/replenishment.ts
 screenshots: []
-verified: 48957e8a30
+verified: b242addb52
 ---
 
 # Работа с ИИ-агентом
