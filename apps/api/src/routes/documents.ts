@@ -134,7 +134,9 @@ import {
 import { crud, ctxOf, validationHook, type Ctx } from '../crud';
 import { assertDocumentPrintAccess, hiddenFieldsOf, requireVisibleFields } from '../field-access';
 import { AppError, notFound } from '../errors';
-import { hasRole, requireRole } from '../middleware';
+import { aiAgentForecastQuery } from '@erp/shared';
+import { stockDepletionForecast } from '@erp/db';
+import { hasRole, requireRole, requireSection } from '../middleware';
 import type { AppEnv } from '../types';
 
 const admin = requireRole('admin');
@@ -839,6 +841,9 @@ export const costItemRoutes = crud({
 /* ---------------- склад ---------------- */
 
 export const stockRoutes = new Hono<AppEnv>()
+  .get('/depletion-forecast', requireSection('stock'), zValidator('query', aiAgentForecastQuery, validationHook), async c =>
+    c.json(await stockDepletionForecast(c.var.db, c.req.valid('query'))),
+  )
   // остатки партий по складам и товарам (задача 1187): номер партии, даты, количество; фильтр истекающих
   .get('/batches', zValidator('query', batchQuery, validationHook), async c => {
     const ctx = ctxOf(c);

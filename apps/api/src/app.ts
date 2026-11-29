@@ -82,6 +82,8 @@ import { docTemplateRoutes } from './routes/doc-templates';
 import { bankImportRoutes } from './routes/bank-import';
 import { flowRoutes, flowRunRoutes } from './routes/flows';
 import { hookRoutes } from './routes/hooks';
+import { completeAiAgent, type AiAgentComplete } from './ai-agent/provider';
+import { aiAgentRoutes, limitAiAgentTurns } from './routes/ai-agent';
 import { aiChatRoutes } from './routes/ai-chats';
 import { leadFormRoutes, leadRoutes, leadStatusRoutes } from './routes/leads';
 import { dealFunnelRoutes, dealLostReasonRoutes, dealPipelineRoutes, dealStageRoutes } from './routes/pipelines';
@@ -112,6 +114,7 @@ import {
 } from './routes/work';
 import type { AppConfig, AppEnv } from './types';
 import { inviteRoutes, workspaceRoutes } from './workspaces';
+import { internalTenantRequests } from './internal-tenant-request';
 import { SessionCache } from './session-cache';
 import { AccessCache } from './access-cache';
 
@@ -126,13 +129,15 @@ export interface AppDeps {
   sessionCache?: SessionCache;
   accessCache?: AccessCache;
   numberingSql?: Sql;
+  aiAgentComplete?: AiAgentComplete;
 }
 
 /** Ресурсы арендатора: каждый путь защищён цепочкой «сессия → членство → транзакция с RLS» */
-export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
+export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
 
-function buildTenantApi() {
+function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   const guarded = new Hono<AppEnv>();
+  guarded.post('/ai-agent/sessions/:id/messages', requireSession, limitAiAgentTurns());
   for (const p of TENANT_PATHS) {
     // каждый корневой путь принадлежит модулю (@erp/shared licensing): путь без модуля — ошибка сборки, а не дыра в запрете
     const module = MODULE_OF_PATH.get(p);
@@ -180,6 +185,7 @@ function buildTenantApi() {
     .route('/ad-report', adReportRoutes)
     .route('/lead-forms', leadFormRoutes)
     .route('/ai-chats', aiChatRoutes)
+    .route('/ai-agent', aiAgentRoutes(getApp, complete))
     .route('/cases', caseRoutes)
     .route('/case-forms', caseFormRoutes)
     .route('/case-sla-rules', caseSlaRoutes)
@@ -305,9 +311,9 @@ export function createApp(deps: AppDeps) {
   const accessCache = deps.accessCache ?? new AccessCache(config.accessCacheTtlMs);
   // свой маленький пул: запрос, держащий соединение основного, не ждёт второе из того же пула
   const numberingSql = deps.numberingSql ?? createSql(databaseUrl(), numberingSqlOptions(config));
-  const tenantApi = buildTenantApi();
   // MCP вызывает маршруты всего приложения (apps/api/src/mcp): ссылка ставится после сборки
   let self: Hono<AppEnv> | null = null;
+  const tenantApi = buildTenantApi(() => self!, deps.aiAgentComplete ?? completeAiAgent);
 
   const app = new Hono<AppEnv>()
     .use('*', async (c, next) => {
@@ -316,6 +322,18 @@ export function createApp(deps: AppDeps) {
       c.set('sessionCache', sessionCache);
       c.set('accessCache', accessCache);
       c.set('numberingSql', numberingSql);
+      const forwarded = internalTenantRequests.get(c.req.raw);
+      if (forwarded) {
+        internalTenantRequests.delete(c.req.raw);
+        const { user, sessionId, workspaceId, memberId, role, tx, db } = forwarded;
+        c.set('user', user);
+        c.set('sessionId', sessionId);
+        c.set('workspaceId', workspaceId);
+        c.set('memberId', memberId);
+        c.set('role', role);
+        c.set('tx', tx);
+        c.set('db', db);
+      }
       let ip = 'unknown';
       try {
         const forwarded = config.trustProxy ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() : undefined;

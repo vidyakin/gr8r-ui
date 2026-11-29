@@ -1,7 +1,6 @@
 /* Инструменты MCP на чтение (docs/architecture/mcp.md). Каждый — поверх внутреннего GET в API (call.ts):
    права, RLS, разделы токена и должности проверяет обычная цепочка маршрута. Описания — английский / русский. */
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { DOCUMENT_GROUPS, DOCUMENT_STATUSES, DOCUMENT_TYPES } from '@erp/shared';
 import { z } from 'zod';
 import type { CallResult, WriteMethod } from './call';
@@ -20,7 +19,9 @@ export type ApiSender = (method: WriteMethod, path: string, body: unknown) => Pr
 export interface ToolContext {
   call: ApiCaller;
   send: ApiSender;
-  token: { id: string; workspaceId: string; memberId: string; readOnly: boolean; sections: string[] | null; canPost: boolean };
+  token?: { id: string; workspaceId: string; memberId: string; readOnly: boolean; sections: string[] | null; canPost: boolean };
+  readOnly: boolean;
+  canPost: boolean;
 }
 
 const limitArg = z.number().int().min(1).max(MAX_LIMIT).optional().describe(`Page size, default ${DEFAULT_LIMIT}, max ${MAX_LIMIT} / Размер страницы`);
@@ -84,13 +85,19 @@ const inChunks = async <T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<
   return out;
 };
 
-export function registerTools(server: McpServer, ctx: ToolContext) {
+export type RegisterTool = <Shape extends z.ZodRawShape>(
+  name: string,
+  config: { description: string; inputSchema?: Shape; annotations: ToolAnnotations },
+  run: (args: z.output<z.ZodObject<Shape>>) => Promise<CallToolResult>,
+) => void;
+
+export function registerTools(register: RegisterTool, ctx: ToolContext) {
   const { call, send } = ctx;
   const ro = { readOnlyHint: true, openWorldHint: false } as const;
   /** Аннотация записи: destructiveHint — только у действия, меняющего остатки и статусы необратимо */
   const rw = (destructive: boolean) => ({ readOnlyHint: false, destructiveHint: destructive, idempotentHint: false, openWorldHint: false }) as const;
 
-  server.registerTool(
+  register(
     'whoami',
     {
       description: 'Who the agent acts as: employee, role, workspace and token restrictions / От чьего имени работает агент: сотрудник, роль, воркспейс и ограничения токена',
@@ -99,12 +106,11 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async () => {
       const me = await call('/auth/me');
       if (!me.ok) return fail(me);
-      const { id, ...token } = ctx.token;
-      return ok({ me: me.data, token: { id, ...token } });
+      return ok({ me: me.data, token: ctx.token });
     },
   );
 
-  server.registerTool(
+  register(
     'search',
     {
       description:
@@ -129,7 +135,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     },
   );
 
-  server.registerTool(
+  register(
     'kb_search',
     {
       description: 'Full-text search across Knowledge Base documents and notes / Полнотекстовый поиск по разделу «Документы»',
@@ -144,7 +150,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async ({ q, folderId, kind, limit }) => answer(await call('/kb/search', { q, folderId, kind, limit })),
   );
 
-  server.registerTool(
+  register(
     'kb_ask',
     {
       description: 'Ask a question to the Knowledge Base AI assistant (hybrid RAG with source citations) / Задать вопрос базе знаний с ИИ-ответом и сносками на источники',
@@ -158,7 +164,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async ({ question, folderId, limit }) => answer(await call('/kb/ask', { question, folderId, limit })),
   );
 
-  server.registerTool(
+  register(
     'get_entity',
     {
       description: 'Get one record by kind and id / Карточка записи по виду и id',
@@ -168,7 +174,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async ({ kind, id }) => answer(await call(`${ENTITY_KINDS[kind].path}/${id}`)),
   );
 
-  server.registerTool(
+  register(
     'list_entities',
     {
       description:
@@ -188,7 +194,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
       answer(await call(ENTITY_KINDS[kind].path, { ...filters, q: query, sort, archived, ...page(limit, offset) })),
   );
 
-  server.registerTool(
+  register(
     'list_documents',
     {
       description:
@@ -215,7 +221,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
       answer(await call('/documents', { ...rest, type: type?.join(','), status: status?.join(','), q: query, ...page(limit, offset) })),
   );
 
-  server.registerTool(
+  register(
     'get_document',
     {
       description: 'Get a document with its lines / Документ со строками',
@@ -225,7 +231,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async ({ id }) => answer(await call(`/documents/${id}`)),
   );
 
-  server.registerTool(
+  register(
     'stock_balances',
     {
       description: 'Stock balances of products by warehouse / Остатки товаров по складам',
@@ -243,7 +249,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
       answer(await call('/stock/balances', { ...rest, q: query, nonZero: nonZero === undefined ? undefined : String(nonZero), ...page(limit, offset) })),
   );
 
-  server.registerTool(
+  register(
     'list_tasks',
     {
       description: 'List tasks with filters by project, assignee, status, priority and due date / Задачи: проект, исполнитель, статус, приоритет, срок',
@@ -264,7 +270,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     async ({ query, limit, offset, ...rest }) => answer(await call('/tasks', { ...rest, q: query, ...page(limit, offset) })),
   );
 
-  server.registerTool(
+  register(
     'run_report',
     {
       description: `Run a key report by name (${REPORT_NAMES.join(', ')}); params go to the report as query parameters / Ключевой отчёт по имени; params уходят в отчёт параметрами запроса`,
@@ -280,8 +286,8 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
   /* ---------- запись (задача 1287, docs/architecture/mcp.md, «Запись») ----------
      Инструменты записи регистрируются только токену не только для чтения: у read_only их нет в tools/list.
      Каждый вызов — обычный POST/PATCH маршрута API: роль, разделы токена, модуль и can_post проверяет сам маршрут. */
-  if (!ctx.token.readOnly) {
-    server.registerTool(
+  if (!ctx.readOnly) {
+    register(
       'create_task',
       {
         description:
@@ -301,7 +307,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
         answer(await send('POST', '/tasks', { projectId, title, description, assigneeId, status, priority, dueDate })),
     );
 
-    server.registerTool(
+    register(
       'update_task',
       {
         description: 'Update a task: title, status, assignee, priority or due date / Изменить задачу: название, статус, исполнитель, приоритет или срок',
@@ -319,7 +325,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
         answer(await send('PATCH', `/tasks/${id}`, { title, status, assigneeId, priority, dueDate })),
     );
 
-    server.registerTool(
+    register(
       'add_comment',
       {
         description: 'Add a comment to a task / Добавить комментарий к задаче',
@@ -332,7 +338,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
       async ({ taskId, body }) => answer(await send('POST', '/comments', { taskId, body })),
     );
 
-    server.registerTool(
+    register(
       'create_deal',
       {
         description:
@@ -352,7 +358,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
         answer(await send('POST', '/deals', { name, companyId, amount, currency, pipelineId, stageId, closeDate })),
     );
 
-    server.registerTool(
+    register(
       'update_deal',
       {
         description: 'Update a deal: name, amount, stage or close date / Изменить сделку: название, сумма, этап или дата закрытия',
@@ -368,7 +374,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
       async ({ id, name, amount, stageId, closeDate }) => answer(await send('PATCH', `/deals/${id}`, { name, amount, stageId, closeDate })),
     );
 
-    server.registerTool(
+    register(
       'create_lead',
       {
         description: 'Create a lead (name, company name, phone, email, comment, source) / Создать лид (название, компания, телефон, email, комментарий, источник)',
@@ -386,7 +392,7 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
         answer(await send('POST', '/leads', { name, companyName, phone, email, comment, source })),
     );
 
-    server.registerTool(
+    register(
       'create_document',
       {
         description:
@@ -418,8 +424,8 @@ export function registerTools(server: McpServer, ctx: ToolContext) {
     );
 
     // проведение меняет нумерацию, остатки и финансы: только токену с правом «Проводить, оплачивать, удалять» (can_post)
-    if (ctx.token.canPost) {
-      server.registerTool(
+    if (ctx.canPost) {
+      register(
         'post_document',
         {
           description: 'Post a draft document: assign its number and apply stock and finance movements / Провести черновик документа: присвоить номер, изменить остатки и финансы',

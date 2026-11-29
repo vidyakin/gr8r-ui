@@ -17,9 +17,9 @@ const mk = async (c: Client, path: string, body: Record<string, unknown> = {}) =
 
 beforeAll(async () => {
   owner = new Client();
-  await owner.signup({ email: `${uniq('mrp-sig-a')}@test.dev`, name: 'Owner A', workspaceName: 'MRP Signals A' });
+  await owner.signup({ email: `${uniq()}@test.dev`, name: 'Owner A', workspaceName: 'MRP Signals A' });
   other = new Client();
-  await other.signup({ email: `${uniq('mrp-sig-b')}@test.dev`, name: 'Owner B', workspaceName: 'MRP Signals B' });
+  await other.signup({ email: `${uniq()}@test.dev`, name: 'Owner B', workspaceName: 'MRP Signals B' });
 
   const wh = await mk(owner, '/warehouses', { name: 'Основной склад MRP' });
   warehouseId = wh.id;

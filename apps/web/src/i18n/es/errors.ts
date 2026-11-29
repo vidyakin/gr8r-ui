@@ -3,6 +3,12 @@ import type { Widen } from '../types';
 import type { errors as E } from '../en/errors';
 
 export const errors: Widen<typeof E> = {
+  ai_agent_not_configured: 'Conecta un proveedor de IA en Ajustes → Integraciones.',
+  ai_agent_key_required: 'Reemplaza o elimina la clave de API al cambiar la URL del proveedor.',
+  ai_agent_provider_error: 'El proveedor de IA no pudo responder. Revisa los ajustes o inténtalo de nuevo.',
+  ai_agent_incomplete: 'El agente no pudo completar la consulta. Prueba con una pregunta más específica.',
+  ai_agent_plan_unavailable: 'Este plan ya no está pendiente de confirmación.',
+  ai_agent_plan_failed: 'No se pudo aplicar uno de los cambios del plan.',
   ip_self_lockout: "Incluye tu dirección IP actual antes de guardar la lista.",
   ip_blocked: "Esta dirección IP no tiene acceso al espacio de trabajo.",
   totp_required: "Activa la autenticación de dos factores para acceder a este espacio de trabajo.",

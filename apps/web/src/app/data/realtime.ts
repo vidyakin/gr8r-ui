@@ -121,6 +121,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'license') batch.add(['ws', ws]);
       if (e.entity === 'position' || e.entity === 'product_kind') batch.add(['ws', ws, 'catalog']);
       if (e.entity === 'secret') batch.add(['ws', ws, 'secrets']);
+      if (e.entity === 'secret' || e.entity === 'ai_agent') batch.add(['ws', ws, 'ai-agent']);
       // Почта (задача 1092): email.received/email.linked и mailbox.synced, ящики и письма — ['ws', id, 'email', …]; статус письма меняет ленту касаний лида (ключ 'leads')
       if (e.entity === 'mailbox' || e.entity === 'email') batch.add(['ws', ws, 'email']);
       if (e.entity === 'email') batch.add(['ws', ws, 'leads']);

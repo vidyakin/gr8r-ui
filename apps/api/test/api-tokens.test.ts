@@ -2,7 +2,7 @@
    read_only, разделы токена, запрет /api-tokens и /auth/* по токену, отзыв и срок, права участников, служебные сотрудники,
    полнота маппингов и изоляция арендаторов. */
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { TOKEN_OPEN_PATHS, TOKEN_PATH_SECTIONS } from '@erp/shared';
+import { TOKEN_OPEN_PATHS, TOKEN_PATH_SECTIONS, TOKEN_SESSION_ONLY_PATHS } from '@erp/shared';
 import { TENANT_PATHS } from '../src/app';
 import { addMember, admin, Client } from './helpers';
 
@@ -149,11 +149,12 @@ describe('api tokens', () => {
     expect((await tok('GET', '/projects', token, ws)).status).toBe(200);
   });
 
-  test('TOKEN_PATH_SECTIONS ∪ TOKEN_OPEN_PATHS exactly covers TENANT_PATHS', () => {
-    const union = new Set([...TOKEN_PATH_SECTIONS.keys(), ...TOKEN_OPEN_PATHS]);
+  test('token route policies cover TENANT_PATHS exactly', () => {
+    const classified = [...TOKEN_PATH_SECTIONS.keys(), ...TOKEN_OPEN_PATHS, ...TOKEN_SESSION_ONLY_PATHS];
+    const union = new Set(classified);
+    expect(classified.length).toBe(union.size);
     expect(union.size).toBe(TENANT_PATHS.length);
     for (const p of TENANT_PATHS) expect(union.has(p), `missing ${p}`).toBe(true);
-    for (const p of TOKEN_PATH_SECTIONS.keys()) expect(TOKEN_OPEN_PATHS.has(p), `duplicated ${p}`).toBe(false);
   });
 
   test('another tenant does not see or revoke foreign tokens (RLS)', async () => {

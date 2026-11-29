@@ -2,6 +2,12 @@ import type { Widen } from '../types';
 import type { errors as E } from '../en/errors';
 
 export const errors: Widen<typeof E> = {
+  ai_agent_not_configured: 'Подключите ИИ-провайдера в разделе «Настройки → Интеграции».',
+  ai_agent_key_required: 'При смене адреса провайдера замените или удалите ключ API.',
+  ai_agent_provider_error: 'Провайдер не смог ответить. Проверьте настройки или повторите запрос.',
+  ai_agent_incomplete: 'Агент не смог завершить запрос. Попробуйте задать более конкретный вопрос.',
+  ai_agent_plan_unavailable: 'Этот план больше не ожидает подтверждения.',
+  ai_agent_plan_failed: 'Не удалось применить одно из изменений плана.',
   ip_self_lockout: "Добавьте свой текущий IP-адрес в белый список перед сохранением.",
   ip_blocked: "С этого IP-адреса нельзя открыть воркспейс.",
   totp_required: "Подключите двухфакторную аутентификацию, чтобы открыть воркспейс.",
