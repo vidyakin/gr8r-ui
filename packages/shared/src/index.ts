@@ -80,3 +80,4 @@ export * from './security';
 export * from './schemas/security';
 export * from './schemas/supplier-portal';
 export * from './schemas/ai-agent';
+export * from './schemas/telephony';
