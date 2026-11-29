@@ -320,3 +320,83 @@ export function useNeedsDraftsApi() {
   });
   return { create, post };
 }
+
+
+/* ---------------- сигналы MRP (Action / Exception Messages, задача #1488) ---------------- */
+
+export type MrpSignalKind = 'expedite' | 'de_expedite' | 'cancel' | 'shortage' | 'late_order';
+export type MrpSignalSeverity = 'info' | 'warn' | 'critical';
+export type MrpSignalStatus = 'open' | 'applied' | 'dismissed';
+
+export interface MrpSignalRow {
+  id: string;
+  runId: string;
+  kind: MrpSignalKind;
+  severity: MrpSignalSeverity;
+  productId: string;
+  productName: string;
+  productSku: string | null;
+  warehouseId: string | null;
+  warehouseName: string | null;
+  documentId: string | null;
+  documentType: string | null;
+  documentNumber: string | null;
+  documentDate: string | null;
+  suggestedDate: string | null;
+  qty: string;
+  status: MrpSignalStatus;
+  payload: Record<string, unknown>;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface MrpSignalsFilter {
+  status?: 'open' | 'applied' | 'dismissed' | 'all';
+  kind?: MrpSignalKind;
+  severity?: MrpSignalSeverity;
+}
+
+const mrpSignalsKey = (ws: string) => ['ws', ws, 'mrp-signals'] as const;
+
+export function useMrpSignals(filter: MrpSignalsFilter, enabled = true) {
+  const ws = useWsId();
+  const q = new URLSearchParams();
+  if (filter.status) q.set('status', filter.status);
+  if (filter.kind) q.set('kind', filter.kind);
+  if (filter.severity) q.set('severity', filter.severity);
+  const qs = q.toString();
+  return useQuery({
+    queryKey: [...mrpSignalsKey(ws), filter],
+    queryFn: () => call<{ items: MrpSignalRow[] }>(ws, 'GET', `/production/mrp/signals${qs ? `?${qs}` : ''}`).then(r => r.items),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useMrpSignalsApi() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: mrpSignalsKey(ws) });
+    void qc.invalidateQueries({ queryKey: calcKey(ws) });
+    void qc.invalidateQueries({ queryKey: ['ws', ws, 'docs'] });
+  };
+  const run = useMutation({
+    mutationFn: (body?: Record<string, unknown>) =>
+      call<{ runId: string; createdCount: number; criticalCount: number }>(ws, 'POST', '/production/mrp/run', body ?? {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  const apply = useMutation({
+    mutationFn: ({ id, body }: { id: string; body?: { suggestedDate?: string; qty?: string } }) =>
+      call<{ id: string; status: 'applied'; action: string; documentId: string | null; createdOrderIds: string[] }>(ws, 'POST', `/production/mrp/signals/${id}/apply`, body ?? {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  const dismiss = useMutation({
+    mutationFn: (id: string) => call<{ id: string; status: 'dismissed' }>(ws, 'POST', `/production/mrp/signals/${id}/dismiss`, {}),
+    onSuccess: () => invalidate(),
+    onError: e => toast.error(errorMessage(e)),
+  });
+  return { run, apply, dismiss };
+}

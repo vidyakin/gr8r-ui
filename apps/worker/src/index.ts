@@ -13,6 +13,7 @@ import { runNextContactsOnce } from './next-contacts';
 import { runObjectReportsOnce } from './object-reports';
 import { runAppointmentsOnce } from './appointments';
 import { runFleetOnce } from './fleet';
+import { runMrpOnce } from './mrp';
 import { scheduleIcSyncs } from './integrations-1c-sync';
 import { runIcExportsOnce } from './integrations-1c';
 import { processWebhookDeliveriesOnce } from './webhooks';
@@ -129,6 +130,9 @@ while (!stopping) {
       // автопарк: сроки документов машин и водителей (ОСАГО, права, техосмотр…)
       const fleet = await runFleetOnce(sql);
       if (fleet) o.log(`fleet documents: ${fleet} reminder(s)`);
+      // фоновый MRP-прогон: расчёт сигналов и уведомления по критичным дефицитам/срывам
+      const mrpCritical = await runMrpOnce(sql);
+      if (mrpCritical) o.log(`mrp: ${mrpCritical} critical signal(s)`);
       if (appts.reminders || appts.alerts) o.log(`appointments: ${appts.reminders} reminder(s), ${appts.alerts} unclosed-day alert(s)`);
     }
     const events = await processEventsOnce(sql, o);

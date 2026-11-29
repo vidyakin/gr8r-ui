@@ -58,6 +58,8 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'document') batch.add(['ws', ws, 'production']);
       // План производства: карточка, потребности, журнал и «Заказы по плану» — ['ws', id, 'production-plans', …]
       if (e.entity === 'production_plan' || e.entity === 'document') batch.add(['ws', ws, 'production-plans']);
+      // Сигналы MRP: ['ws', id, 'mrp-signals', …]
+      if (e.entity === 'mrp_signal') batch.add(['ws', ws, 'mrp-signals']);
       // Автопарк (задача 1210): события fleet_* (машины, документы, путевые листы, топливо, ТО, ремонты, штрафы), должности водителей;
       // рейсы (задача 1211) — fleet_trip; доставки меняют экран диспетчера
       if (e.entity.startsWith('fleet_') || e.entity === 'position' || e.entity === 'delivery') batch.add(['ws', ws, 'fleet']);

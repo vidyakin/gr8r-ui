@@ -15,6 +15,7 @@ import { useWarehouses } from '../docs/data';
 import { useWorkCenters } from '../catalog/data';
 import { fmtDate, parse } from '../lib/dates';
 import { needsKey, useProductionNeeds, type NeedsRow as ProductionNeedsRow, type SupplierOrdersResult } from './orders-data';
+import { MrpSignalsTab } from './MrpSignalsTab';
 import { calcKey, useNeedsCalculation, useNeedsDraftsApi, type NeedsCalcParams, type NeedsCalcRow } from './plans-data';
 import { tEnum, tProductionEnum, useT } from '@/i18n';
 import { NumberField } from '@/components/erp/number-field';
@@ -63,7 +64,7 @@ export function ProductionNeedsPage() {
   const warehouses = useWarehouses();
   const workCenters = useWorkCenters();
   const drafts = useNeedsDraftsApi();
-  const [tab, setTab] = React.useState<'stock' | 'production'>('stock');
+  const [tab, setTab] = React.useState<'stock' | 'production' | 'signals'>('stock');
   const [step, setStep] = React.useState<Step>('recommendations');
   const [params, setParams] = React.useState<NeedsCalcParams>(DEFAULT_PARAMS);
   const [from, setFrom] = React.useState('');
@@ -203,9 +204,12 @@ export function ProductionNeedsPage() {
         <button type="button" className={`tab${tab === 'production' ? ' on' : ''}`} aria-current={tab === 'production' ? 'page' : undefined} onClick={() => setTab('production')}>
           {tt('production.needs.tabProduction')}
         </button>
+        <button type="button" className={`tab${tab === 'signals' ? ' on' : ''}`} aria-current={tab === 'signals' ? 'page' : undefined} onClick={() => setTab('signals')}>
+          {tt('production.needs.tabSignals')}
+        </button>
       </nav>
 
-      {tab === 'production' ? <ProductionOrdersNeeds /> : (
+      {tab === 'production' ? <ProductionOrdersNeeds /> : tab === 'signals' ? <MrpSignalsTab /> : (
         <>
           <nav className="tabs doc-tabs" aria-label={tt('production.needs.stepsLabel')}>
             {STEPS.map(s => (

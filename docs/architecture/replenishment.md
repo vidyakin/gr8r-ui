@@ -83,3 +83,13 @@
 - **Права.** Планы, нормы, заполнение, заказы и расчёт — member и выше (справочники по складам и участкам —
   admin и выше, как у соседних маршрутов); чтение — любой участник; цены поставщиков и суммы заказа видят
   admin и owner (`maskCost`).
+- **Многоуровневый MRP и политики партионности (#1482, #1483, #1484):**
+  - В `stock_levels` добавлены `min_order_qty` (MOQ), `order_multiple` (кратность партии) и `safety_lead_days` (буфер на приёмку/ОТК). Чистые функции `applyLotSizing` и `orderDateWithBuffer` в `packages/shared/src/replenishment.ts`.
+  - В расчёт потребностей подключён спрос из смет и недельных планов активных объектов (`includeObjects=true`, `packages/db/src/replenishment-objects.ts`).
+  - Режим `multilevel=true`: `computeLowLevelCodes` и `runMultiLevelMrp` выполняют поуровневый прогон (ГП L0 → ПФ L1 → сырьё L2) с неттингом, сдвигом дат по рабочему календарю на `lead_days + safety_lead_days` и сохранением pegging-цепочки.
+- **Сигналы MRP и фоновый воркер (#1485, #1488):**
+  - Таблица `mrp_signals` (миграция `0159_mrp_signals.sql`, RLS `app_secure_tenant_table`): виды `expedite | de_expedite | cancel | shortage | late_order`, критичность `info | warn | critical`, статусы `open | applied | dismissed`.
+  - Чистый расчёт `computeMrpSignals` (`packages/shared/src/mrp-signals.ts`), сервис `packages/db/src/mrp-signals.ts`, API: `GET /production/mrp/signals`, `POST /production/mrp/run`, `POST /production/mrp/signals/:id/apply` (перенос даты `due_date`, отмена черновика или создание дозаказа) и `POST /production/mrp/signals/:id/dismiss`.
+  - Воркер `apps/worker/src/mrp.ts` (`runMrpOnce`): раз в сутки в заданный час (`workspaces.settings.mrpHour`, по умолчанию 03:00 UTC) запускает прогон по арендаторам с модулем `production`, обновляет `mrp_signals`, отправляет внутренние уведомления (`notifications`) администраторам и события outbox (`mrp.signal_created`).
+  - Автоматизации: узел-триггер `trigger.mrp_signal` (`packages/shared/src/automations/nodes/trigger-mrp-signal.ts`).
+  - Интерфейс: вкладка **Сигналы MRP** в `/production/needs` (`MrpSignalsTab.tsx`) с фильтрами, кнопками «Применить» / «Скрыть» / «Запустить пересчёт» и realtime-обновлением по сущности `mrp_signal`.
