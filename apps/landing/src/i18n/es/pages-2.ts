@@ -45,14 +45,14 @@ export const esPages2: Pick<Dict['modulePages'], 'services' | 'production' | 'sa
   production: {
     features: [
       {
-        title: 'Listas de materiales y producción paramétrica',
-        text: 'La especificación reúne materias primas, semielaborados, operaciones y subproductos de salida (corte o desensamble). Con especificaciones paramétricas defines medidas, material y opciones en el pedido — consumos y costo se recalculan al instante.',
+        title: 'Listas de materiales (BOM), versiones por fecha y sustitutos',
+        text: 'La especificación reúne materias primas, semielaborados, operaciones y subproductos. Las BOM paramétricas recalculan consumos y costos al instante, mientras las versiones por fecha y sustitutos resuelven cambios de receta y faltantes sin fricción.',
         list: [
           'Parámetros del producto (número, lista, casilla) y «dimensión de stock» para variantes sin inflar el catálogo',
-          'Árbol multinivel de semielaborados de cualquier profundidad con prevención de ciclos',
-          'Porcentaje de merma, residuos recuperables, gastos indirectos y plazo de fabricación en días',
+          'Árbol multinivel de semielaborados con prevención de ciclos y versiones de BOM por fecha (valid_from / valid_to)',
+          'Materiales sustitutos con prioridad y factor de conversión, merma, residuos recuperables y plazos de fabricación',
         ],
-        screen: 'Especificación paramétrica: parámetros, materiales, semielaborados y operaciones',
+        screen: 'Especificación paramétrica: parámetros, versiones BOM, materiales, sustitutos y operaciones',
       },
       {
         title: 'Órdenes de producción y disponibilidad de materiales',
@@ -85,24 +85,24 @@ export const esPages2: Pick<Dict['modulePages'], 'services' | 'production' | 'sa
         screen: 'Etapas de producción, parte a destajo y reparto de materiales por turno',
       },
       {
-        title: 'Planificación de producción y cálculo de necesidades (MRP)',
-        text: 'Elabora planes de producción por periodos a partir del historial de ventas, salidas y pedidos de clientes. El asistente MRP de 3 pasos calcula automáticamente qué comprar y qué fabricar.',
+        title: 'MRP I multinivel y «Señales MRP» (Closed-Loop)',
+        text: 'Ciclo MRP I completo: cálculo multinivel (producto terminado → semielaborados → materias primas) considerando stock, reservas, pedidos, planes y presupuestos de obra. Un worker nocturno detecta desviaciones y genera señales accionables en un clic.',
         list: [
-          'Planes por periodo con pestañas «Necesidades» (materiales y horas frente a capacidad) y «Plan vs. real»',
-          'Panel «Órdenes desde el plan» que genera borradores por la diferencia pendiente sin duplicados',
-          'Asistente MRP en 3 pasos (Recomendaciones → Planificación → Órdenes) por horizonte, almacén y método',
+          'Low-Level Code Netting con desplazamiento de fechas por calendario laboral, reglas de lote (MOQ, múltiplos, búfer CC) y Pegging hasta el pedido de cliente',
+          'Pestaña «Señales MRP» (expedite, de_expedite, cancel, shortage, late_order): reprograma entregas, cancela borradores sobrantes o crea pedidos en un clic',
+          'Worker MRP nocturno con notificaciones internas, disparador de automatización (trigger.mrp_signal) y planes con «Plan vs. real»',
         ],
-        screen: 'Plan de producción por periodos y asistente MRP de cálculo de necesidades',
+        screen: 'MRP multinivel (BOM + Pegging) y pestaña «Señales MRP» con acciones rápidas',
       },
       {
-        title: 'Carga de equipos, talleres y calendarios de turnos',
-        text: 'El planificador visual muestra la carga de operarios, talleres y equipos clave en una línea de tiempo. Arrastra operaciones para reprogramar y detecta sobrecargas al instante.',
+        title: 'MRP II y APS: capacidad finita, setup y cálculo CTP',
+        text: 'Planificador visual bajo estándar MRP II / APS: calcula la planificación inversa desde la fecha de entrega, contempla tiempos de preparación (setup) y reasigna operaciones sobrecargadas a centros alternativos.',
         list: [
-          'Planificador de carga con arrastrar y soltar por talleres, operarios y máquinas',
-          'Catálogo de recursos clave y talleres con tarifas por hora',
-          'Calendarios de turnos, festivos y excepciones (mantenimiento, vacaciones, bajas)',
+          'Planificación inversa (Backward Scheduling), tiempos de setup y centros de trabajo alternativos con drag-and-drop',
+          'Reprogramación masiva por capacidad finita (APS) con vista previa (dryRun) y aplicación en un clic',
+          'Cálculo CTP (Capable-to-Promise) con la fecha real de entrega según carga del taller, calendarios de turnos, festivos y disponibilidad de materiales',
         ],
-        screen: 'Planificador de carga de talleres y equipos con calendarios de turnos',
+        screen: 'Planificador de recursos (APS): capacidad finita, setup, centros alternativos y cálculo CTP',
       },
       {
         title: 'Cierre mensual, costos indirectos y maquila',
