@@ -36,6 +36,8 @@ export const chats: Widen<typeof E> = {
     like: 'Buena traducción',
     dislike: 'Mala traducción',
     deleteMessage: 'Eliminar mensaje',
+    createTask: 'Crear tarea',
+    taskContext: 'Del chat «{chat}» ({author})',
     noMessages: 'Aún no hay mensajes',
     noMessagesHint: 'Envía el primer mensaje; se traducirá automáticamente para cada participante.',
     guestLink: 'Enlace de invitado',
