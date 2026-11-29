@@ -229,6 +229,8 @@ export interface NeedsCalcRow {
   objectNumber: string | null;
   itemId: string | null;
   amount: string | null;
+  bomLevel?: number;
+  pegging?: { sourceType: string; sourceId: string | null; sourceNumber: string | null; qty: string; date?: string; chain?: { sourceType: string; sourceId: string | null; sourceNumber: string | null }[] }[];
 }
 
 export interface NeedsCalculation {
@@ -255,6 +257,7 @@ export interface NeedsCalcParams {
   safetyPct?: string;
   historyPeriods: number;
   includeObjects: boolean;
+  multilevel: boolean;
 }
 
 export const calcKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'needs-calc', ...rest] as const;
@@ -274,6 +277,7 @@ export function useNeedsCalculation(params: NeedsCalcParams, enabled: boolean) {
         safetyDays: String(params.safetyDays),
         historyPeriods: String(params.historyPeriods),
         includeObjects: String(params.includeObjects),
+        multilevel: String(params.multilevel),
       });
       if (params.from) sp.set('from', params.from);
       if (params.warehouseId) sp.set('warehouseId', params.warehouseId);

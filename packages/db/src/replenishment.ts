@@ -7,16 +7,21 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   applyLotSizing,
   dec,
+  div,
   explodeBom,
   withItemParams,
+  withPct,
   fmt,
   orderDateWithBuffer,
+  runMultiLevelMrp,
   startBeforeLead,
   salesMinMax,
   salesStatistics,
   stockForecast,
   type Dec,
   type ForecastPeriod,
+  type MrpItemInput,
+  type MrpPeggingEntry,
   type Role,
   type StockFlow,
 } from '@erp/shared';
@@ -54,6 +59,10 @@ export interface NeedsQuery {
   productId?: string;
   /** Учитывать спрос по материалам из планов и смет активных объектов */
   includeObjects?: boolean;
+  /** Многоуровневый расчёт MRP по BOM (Low-Level Code Netting + pegging) */
+  multilevel?: boolean;
+  /** Воркспейс (для рабочего календаря при многоуровневом расчёте) */
+  workspaceId?: string;
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -141,6 +150,10 @@ export interface NeedsCalcRow {
   itemId: string | null;
   /** Сумма заказа по цене поставщика (видна admin и owner) */
   amount: string | null;
+  /** Уровень BOM (при multilevel=true): 0 = ГП, 1 = ПФ, 2 = сырьё */
+  bomLevel?: number;
+  /** Цепочка источников спроса (при multilevel=true) */
+  pegging?: MrpPeggingEntry[];
 }
 
 export interface NeedsResult {
@@ -182,7 +195,7 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
 
   const all = await db.select().from(stockLevels);
   // по складам действуют нормы складов, по компании — строка без склада: иначе один товар дал бы несколько рекомендаций
-  const levels: {
+  type LevelRow = {
     productId: string;
     warehouseId: string | null;
     replenishment: 'purchase' | 'production' | 'transfer';
@@ -192,7 +205,8 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
     minOrderQty: string | null;
     orderMultiple: string | null;
     safetyLeadDays: number;
-  }[] = all.filter(l => (query.productId ? l.productId === query.productId : true) && (query.byWarehouse ? l.warehouseId !== null : l.warehouseId === null));
+  };
+  const levels: LevelRow[] = all.filter(l => (query.productId ? l.productId === query.productId : true) && (query.byWarehouse ? l.warehouseId !== null : l.warehouseId === null));
 
   const objectDemand = query.includeObjects !== false ? await loadObjectDemandFlows(db, query.productId) : [];
   if (objectDemand.length) {
@@ -219,6 +233,70 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
     }
   }
   if (!levels.length) return empty();
+
+  const graph = query.multilevel ? await loadProductionGraph(db) : null;
+  const itemById = graph ? new Map(graph.items.map(i => [i.id, i])) : new Map();
+  const itemOfGraphProduct = graph ? new Map(graph.items.filter(i => i.productId).map(i => [i.productId!, i])) : new Map();
+  const allSettings = query.multilevel ? await db.select().from(productManufacturing) : [];
+  const allSettingsMap = new Map(allSettings.map(s => [s.productId, s]));
+
+  // при многоуровневом расчёте добавляем дочерние компоненты BOM, даже если на них не задана норма запаса
+  const bomChildrenFor = (productId: string): { productId: string; qtyPerUnit: string }[] => {
+    if (!graph) return [];
+    const defId = allSettingsMap.get(productId)?.defaultItemId;
+    const item = (defId ? itemById.get(defId) : null) ?? itemOfGraphProduct.get(productId);
+    if (!item) return [];
+    const batch = dec(item.batchQty);
+    const denom = batch > 0n ? batch : 1000000n;
+    const rawLines = graph.byItem.get(item.id) ?? [];
+    const acc = new Map<string, Dec>();
+    for (const l of rawLines) {
+      if (l.kind === 'material' && l.productId) {
+        const q = div(withPct(dec(l.qty), dec(l.scrapPct)), denom);
+        if (q > 0n) acc.set(l.productId, (acc.get(l.productId) ?? 0n) + q);
+      } else if (l.kind === 'semi' && l.childItemId) {
+        const child = itemById.get(l.childItemId);
+        if (child?.productId) {
+          const q = div(dec(l.qty), denom);
+          if (q > 0n) acc.set(child.productId, (acc.get(child.productId) ?? 0n) + q);
+        }
+      }
+    }
+    return [...acc.entries()].map(([pid, q]) => ({ productId: pid, qtyPerUnit: fmt(q, 6) }));
+  };
+
+  if (query.multilevel) {
+    const levelKeys = new Set(levels.map(l => `${l.productId}:${l.warehouseId ?? ''}`));
+    const queue = [...levels];
+    const visited = new Set<string>();
+    while (queue.length) {
+      const cur = queue.shift()!;
+      const vKey = `${cur.productId}:${cur.warehouseId ?? ''}`;
+      if (visited.has(vKey)) continue;
+      visited.add(vKey);
+      for (const ch of bomChildrenFor(cur.productId)) {
+        const key = `${ch.productId}:${cur.warehouseId ?? ''}`;
+        if (!levelKeys.has(key)) {
+          levelKeys.add(key);
+          const s = allSettingsMap.get(ch.productId);
+          const hasItem = !!((s?.defaultItemId && itemById.get(s.defaultItemId)) || itemOfGraphProduct.get(ch.productId));
+          const virtual: LevelRow = {
+            productId: ch.productId,
+            warehouseId: cur.warehouseId,
+            minQty: '0.000',
+            maxQty: '0.000',
+            replenishment: s?.replenishment ?? (hasItem ? 'production' : 'purchase'),
+            sourceWarehouseId: null,
+            minOrderQty: null,
+            orderMultiple: null,
+            safetyLeadDays: 0,
+          };
+          levels.push(virtual);
+          queue.push(virtual);
+        }
+      }
+    }
+  }
   const productIds = [...new Set(levels.map(l => l.productId))];
   const prods = await db.select().from(products).where(inArray(products.id, productIds));
   const byProduct = new Map(prods.map(p => [p.id, p]));
@@ -240,6 +318,56 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
   const history = query.method === 'sales_statistics' ? await salesPerDay(db, productIds, from, query.step, safety.historyPeriods ?? 6, defaultWh) : new Map<string, string>();
   const inWarehouse = (f: ProductFlow, warehouseId: string | null) => !query.byWarehouse || !warehouseId || (f.warehouseId ?? defaultWh) === warehouseId;
 
+  // при multilevel=1 прогоняем runMultiLevelMrp по уровням BOM (по складам или по компании целиком)
+  type MrpResultItem = ReturnType<typeof runMultiLevelMrp>['items'][number];
+  const mrpByKey = new Map<string, MrpResultItem>();
+  if (query.multilevel) {
+    const cal = query.workspaceId ? await calendarContext(db, query.workspaceId) : null;
+    const byWh = new Map<string, LevelRow[]>();
+    for (const level of levels) {
+      if (query.warehouseId && level.warehouseId !== query.warehouseId) continue;
+      const whKey = query.byWarehouse ? (level.warehouseId ?? '') : '';
+      byWh.set(whKey, [...(byWh.get(whKey) ?? []), level]);
+    }
+    for (const [whKey, whLevels] of byWh) {
+      const mrpInputs: MrpItemInput[] = [];
+      for (const level of whLevels) {
+        const product = byProduct.get(level.productId);
+        if (!product) continue;
+        const item = itemOfProduct.get(level.productId) ?? null;
+        const made = (allSettingsMap.get(level.productId)?.replenishment ?? level.replenishment) === 'production' ? item : null;
+        const bal = (query.byWarehouse && level.warehouseId ? balances.filter(b => b.productId === level.productId && b.warehouseId === level.warehouseId) : balances.filter(b => b.productId === level.productId)).reduce((a, b) => a + dec(b.qty), 0n);
+        const inc = incoming.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
+        const dem = demand.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
+        const leadDays = made ? (made.leadDays ?? 0) : (product.leadDays ?? 0);
+        mrpInputs.push({
+          productId: level.productId,
+          productName: product.name,
+          balance: fmt(bal, 3),
+          reserved: '0.000', // резерв не вычитаем повторно: заказ покупателя уже в demand
+          minQty: level.minQty,
+          maxQty: level.maxQty,
+          minOrderQty: level.minOrderQty,
+          orderMultiple: level.orderMultiple,
+          leadDays: level.replenishment === 'transfer' ? 0 : leadDays,
+          safetyLeadDays: level.safetyLeadDays,
+          incoming: inc,
+          demand: dem,
+          bomChildren: bomChildrenFor(level.productId),
+        });
+      }
+      const mrp = runMultiLevelMrp({
+        items: mrpInputs,
+        periods,
+        today: now,
+        calendar: cal?.defaultCalendar ?? null,
+        holidays: cal?.holidays ?? [],
+        exceptions: cal?.exceptions ?? [],
+      });
+      for (const r of mrp.items) mrpByKey.set(`${r.productId}:${whKey}`, r);
+    }
+  }
+
   const rows: NeedsCalcRow[] = [];
   for (const level of levels) {
     if (query.replenishment !== 'all' && level.replenishment !== query.replenishment) continue;
@@ -251,30 +379,45 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
     const balance = (query.byWarehouse && level.warehouseId ? balances.filter(b => b.productId === level.productId && b.warehouseId === level.warehouseId) : balances.filter(b => b.productId === level.productId)).reduce((a, b) => a + dec(b.qty), 0n);
     const reserved = reservations.filter(r => r.productId === level.productId && (level.warehouseId && query.byWarehouse ? r.warehouseId === level.warehouseId : true)).reduce((a, r) => a + dec(r.qty), 0n);
     const inc = incoming.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
-    const dem = demand.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
+    let dem = demand.filter(f => f.productId === level.productId && inWarehouse(f, level.warehouseId));
     const avgPerDay = history.get(query.byWarehouse && level.warehouseId ? `${level.productId}:${level.warehouseId}` : level.productId) ?? '0.000';
     const leadDays = made ? (made.leadDays ?? 0) : (product.leadDays ?? 0);
+    const mrp = query.multilevel ? mrpByKey.get(`${level.productId}:${query.byWarehouse ? (level.warehouseId ?? '') : ''}`) : undefined;
     let rawRecommendation = '0.000';
+    let recommendation = '0.000';
     let overdue = '0.000';
     let forecast: ForecastPeriod[] = [];
-    if (query.method === 'orders') {
-      const f = stockForecast({ balance: fmt(balance, 3), periods, incoming: inc, demand: dem, minQty: level.minQty, maxQty: level.maxQty, today: now });
-      rawRecommendation = f.recommendation;
-      overdue = f.overdue;
-      forecast = f.periods;
-    } else if (query.method === 'sales_minmax') {
-      rawRecommendation = salesMinMax(fmt(balance, 3), level.minQty, level.maxQty);
-      forecast = stockForecast({ balance: fmt(balance, 3), periods, incoming: [], demand: [], minQty: level.minQty, maxQty: level.maxQty, today: now }).periods;
+    let dueDate: string | null = null;
+    let orderDate: string | null = null;
+    if (mrp) {
+      rawRecommendation = mrp.rawRecommendation;
+      recommendation = mrp.recommendation;
+      overdue = mrp.overdue;
+      forecast = mrp.forecast;
+      dueDate = mrp.dueDate;
+      orderDate = mrp.orderDate;
+      dem = mrp.demand.map(d => ({ ...d, productId: level.productId, warehouseId: level.warehouseId }));
     } else {
-      rawRecommendation = salesStatistics({ avgPerDay, leadDays: String(leadDays), balance: fmt(balance, 3), safetyDays: String(safety.safetyDays ?? 0), safetyPct: safety.safetyPct ?? null });
+      if (query.method === 'orders') {
+        const f = stockForecast({ balance: fmt(balance, 3), periods, incoming: inc, demand: dem, minQty: level.minQty, maxQty: level.maxQty, today: now });
+        rawRecommendation = f.recommendation;
+        overdue = f.overdue;
+        forecast = f.periods;
+      } else if (query.method === 'sales_minmax') {
+        rawRecommendation = salesMinMax(fmt(balance, 3), level.minQty, level.maxQty);
+        forecast = stockForecast({ balance: fmt(balance, 3), periods, incoming: [], demand: [], minQty: level.minQty, maxQty: level.maxQty, today: now }).periods;
+      } else {
+        rawRecommendation = salesStatistics({ avgPerDay, leadDays: String(leadDays), balance: fmt(balance, 3), safetyDays: String(safety.safetyDays ?? 0), safetyPct: safety.safetyPct ?? null });
+      }
+      recommendation = applyLotSizing(rawRecommendation, { minOrderQty: level.minOrderQty, orderMultiple: level.orderMultiple });
+      dueDate = dueDateOf(forecast, inc);
+      orderDate = dueDate ? orderDateWithBuffer(dueDate, level.replenishment === 'transfer' ? 0 : leadDays, level.safetyLeadDays) : null;
     }
-    const recommendation = applyLotSizing(rawRecommendation, { minOrderQty: level.minOrderQty, orderMultiple: level.orderMultiple });
-    const dueDate = dueDateOf(forecast, inc);
-    const orderDate = dueDate ? orderDateWithBuffer(dueDate, level.replenishment === 'transfer' ? 0 : leadDays, level.safetyLeadDays) : null;
     const supplierId = level.replenishment === 'purchase' ? await supplierForProduct(db, level.productId) : null;
     const last = supplierId ? await lastSupplierPrice(db, level.productId, supplierId) : { price: null, date: null };
     const price = last.price ?? product.purchasePrice;
     const rec = dec(recommendation);
+    const peggingCustomerOrder = mrp?.pegging.find(p => p.sourceType === 'customer_order')?.sourceId ?? mrp?.pegging.flatMap(p => p.chain ?? []).find(c => c.sourceType === 'customer_order')?.sourceId ?? null;
     rows.push({
       productId: level.productId,
       productName: product.name,
@@ -305,15 +448,16 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
       suppliers: level.replenishment === 'purchase' ? (await supplierHistory(db, level.productId)).map(s => ({ ...s, price: maskCost(s.price, role) })) : [],
       incoming: inc,
       demand: dem,
-      customerOrderId: dem.find(d => d.source === 'customer_order')?.documentId ?? null,
+      customerOrderId: dem.find(d => d.source === 'customer_order')?.documentId ?? peggingCustomerOrder,
       objectId: dem.find(d => d.objectId)?.objectId ?? null,
       objectNumber: dem.find(d => d.objectId)?.objectNumber ?? null,
       itemId: made?.id ?? null,
       amount: rec > 0n ? maskCost(fmt(dec(price) * rec / 1000000n, 2), role) : null,
+      ...(mrp ? { bomLevel: mrp.bomLevel, pegging: mrp.pegging } : {}),
     });
   }
   return {
-    rows: rows.sort((a, b) => a.productName.localeCompare(b.productName) || (a.warehouseName ?? '').localeCompare(b.warehouseName ?? '')),
+    rows: rows.sort((a, b) => ((a.bomLevel ?? 0) - (b.bomLevel ?? 0)) || a.productName.localeCompare(b.productName) || (a.warehouseName ?? '').localeCompare(b.warehouseName ?? '')),
     periods,
     today: now,
     from,
@@ -514,6 +658,10 @@ export interface NeedsDraftLine {
   price?: string | null;
   /** Поставщик строки (выбран на шаге «Планирование»): пусто — поставщик товара по умолчанию */
   supplierId?: string | null;
+  /** Способ пополнения строки (перекрывает общий для многоуровневого расчёта) */
+  replenishment?: 'purchase' | 'production' | 'transfer' | null;
+  /** Уровень BOM строки (0 = ГП, 1 = ПФ, 2 = сырьё) */
+  bomLevel?: number | null;
 }
 
 export interface NeedsDraftsResult {
@@ -554,7 +702,9 @@ export async function createNeedsDrafts(
     for (const p of await db.select({ id: products.id, leadDays: products.leadDays }).from(products).where(inArray(products.id, prodIds)))
       leadOf.set(p.id, p.leadDays);
   }
-  if (input.replenishment === 'production')
+  const modeOf = (l: NeedsDraftLine): 'purchase' | 'production' | 'transfer' => l.replenishment ?? input.replenishment;
+  const hasProduction = input.lines.some(l => modeOf(l) === 'production');
+  if (hasProduction)
     for (const [productId, itemId] of itemOf) {
       const [it] = await db.select({ leadDays: manufacturedItems.leadDays }).from(manufacturedItems).where(eq(manufacturedItems.id, itemId)).limit(1);
       if (it) leadOf.set(productId, it.leadDays);
@@ -565,7 +715,7 @@ export async function createNeedsDrafts(
       safetyOf.set(`${sl.productId}:${sl.warehouseId ?? ''}`, sl.safetyLeadDays);
   }
   const safetyDaysFor = (l: NeedsDraftLine): number => safetyOf.get(`${l.productId}:${l.warehouseId ?? ''}`) ?? safetyOf.get(`${l.productId}:`) ?? 0;
-  const earliest = (l: NeedsDraftLine): string => shiftDays(today(), (input.replenishment === 'transfer' ? 0 : (leadOf.get(l.productId) ?? 0)) + safetyDaysFor(l));
+  const earliest = (l: NeedsDraftLine): string => shiftDays(today(), (modeOf(l) === 'transfer' ? 0 : (leadOf.get(l.productId) ?? 0)) + safetyDaysFor(l));
   const lineDate = (l: NeedsDraftLine): string => {
     const want = l.date || input.date || today();
     const min = earliest(l);
@@ -582,19 +732,23 @@ export async function createNeedsDrafts(
   const groups = new Map<string, NeedsDraftLine[]>();
   /** Поставщик строки закупки: выбранный на строке, общий из запроса, иначе поставщик товара по умолчанию */
   const supplierOf = new Map<NeedsDraftLine, string | null>();
-  for (const line of input.lines) {
-    if (input.replenishment === 'purchase') supplierOf.set(line, line.supplierId ?? input.supplierId ?? (await supplierForProduct(db, line.productId)));
-    const source = input.replenishment === 'purchase' ? (supplierOf.get(line) ?? '—') : input.replenishment === 'transfer' ? (line.sourceWarehouseId ?? '—') : (input.workCenterId ?? line.workCenterId ?? '—');
+  const sortedLines = [...input.lines].sort((a, b) => (a.bomLevel ?? 0) - (b.bomLevel ?? 0));
+  for (const line of sortedLines) {
+    const mode = modeOf(line);
+    if (mode === 'purchase') supplierOf.set(line, line.supplierId ?? input.supplierId ?? (await supplierForProduct(db, line.productId)));
+    const source = mode === 'purchase' ? (supplierOf.get(line) ?? '—') : mode === 'transfer' ? (line.sourceWarehouseId ?? '—') : (input.workCenterId ?? line.workCenterId ?? '—');
     // склад-получатель — тоже часть ключа: один документ приходует на один склад.
     // «отдельно под каждый заказ покупателя» добавляет заказ покупателя в ключ группировки
-    const key = `${input.replenishment}|${source}|${line.warehouseId ?? ''}${input.perCustomerOrder && line.customerOrderId ? `|${line.customerOrderId}` : ''}${line.objectId ? `|obj:${line.objectId}` : ''}|${dateOf([line])}`;
+    const levelPart = mode === 'production' && line.bomLevel !== undefined && line.bomLevel !== null ? `|L${line.bomLevel}` : '';
+    const key = `${mode}|${source}|${line.warehouseId ?? ''}${levelPart}${input.perCustomerOrder && line.customerOrderId ? `|${line.customerOrderId}` : ''}${line.objectId ? `|obj:${line.objectId}` : ''}|${dateOf([line])}`;
     groups.set(key, [...(groups.get(key) ?? []), line]);
   }
   const orders: NeedsDraftsResult['orders'] = [];
   const skipped: NeedsDraftsResult['skipped'] = [];
   for (const lines of groups.values()) {
+    const mode = modeOf(lines[0]!);
     const date = dateOf(lines);
-    if (input.replenishment === 'purchase') {
+    if (mode === 'purchase') {
       const supplierId = supplierOf.get(lines[0]!) ?? null;
       if (!supplierId) {
         for (const l of lines) skipped.push({ productId: l.productId, productName: nameOf.get(l.productId) ?? l.productId, qty: l.qty, reason: 'no_supplier' });
@@ -617,7 +771,7 @@ export async function createNeedsDrafts(
       });
       const [doc] = await db.select({ number: documents.number }).from(documents).where(eq(documents.id, id)).limit(1);
       orders.push({ id, type: 'supplier_order', number: doc?.number ?? null, supplierId, date, lines: rows.map(r => ({ productId: r.productId, productName: nameOf.get(r.productId) ?? r.productId, qty: r.qty })) });
-    } else if (input.replenishment === 'production') {
+    } else if (mode === 'production') {
       const items: { itemId: string; qty: string }[] = [];
       for (const l of lines) {
         const itemId = itemOf.get(l.productId);

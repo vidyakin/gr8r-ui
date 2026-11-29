@@ -493,3 +493,86 @@ describe('lot sizing and safety lead buffer', () => {
     expect(row.orderDate).toBe(fromMonday(0, -5));
   });
 });
+
+
+describe('multi-level MRP (BOM + pegging)', () => {
+  test('3-level BOM propagates demand from FG -> Semi -> Raw with partial stock, date shift, pegging and creates linked drafts', async () => {
+    // 3 уровня: ГП (Стол) -> ПФ (Каркас, ×2) -> Сырьё (Профиль, ×3)
+    const raw = (await mk(owner, '/products', { name: `Профиль ${uniq()}`, unitCode: '006', price: 200, purchasePrice: 120, vatRate: 'none', defaultSupplierId: supplier, leadDays: 2 })).id;
+    const semiProd = (await mk(owner, '/products', { name: `Каркас ${uniq()}`, unitCode: '006', price: 1000 })).id;
+    const fgProd = (await mk(owner, '/products', { name: `Стол ${uniq()}`, unitCode: '006', price: 5000 })).id;
+
+    const semiItem = (await mk(owner, '/manufactured-items', { name: `Каркас изд ${uniq()}`, productId: semiProd, batchQty: '1', leadDays: 2 })).id;
+    await mk(owner, `/manufactured-items/${semiItem}/lines`, { kind: 'material', productId: raw, qty: '3' });
+    await mk(owner, '/production-orders/product-settings', { productId: semiProd, replenishment: 'production', defaultItemId: semiItem });
+
+    const fgItem = (await mk(owner, '/manufactured-items', { name: `Стол изд ${uniq()}`, productId: fgProd, batchQty: '1', leadDays: 2 })).id;
+    await mk(owner, `/manufactured-items/${fgItem}/lines`, { kind: 'semi', childItemId: semiItem, qty: '2' });
+    await mk(owner, '/production-orders/product-settings', { productId: fgProd, replenishment: 'production', defaultItemId: fgItem });
+
+    // Норма только на ГП (и на ПФ с частичным остатком 4 шт); на сырьё норма не задана — должно подхватиться из BOM
+    await levels(fgProd, [{ warehouseId: main, minQty: '0', maxQty: '0', replenishment: 'production', safetyLeadDays: 1 }]);
+    await levels(semiProd, [{ warehouseId: main, minQty: '0', maxQty: '0', replenishment: 'production' }]);
+    await receipt(semiProd, '4', main);
+
+    // Заказ покупателя на 5 шт ГП в следующей неделе
+    const co = await mk(owner, '/documents', {
+      type: 'customer_order',
+      counterpartyId: customer,
+      warehouseId: main,
+      dueDate: fromMonday(1, 2),
+      lines: [{ productId: fgProd, qty: '5', price: '5000', discountPct: '0' }],
+    });
+    await owner.post(`/documents/${co.id}/post`);
+
+    const calc = await owner.get(`/production/needs/calculate?multilevel=1&method=orders&step=week&periods=4&from=${monday(0)}&byWarehouse=true&warehouseId=${main}&productId=${fgProd}`);
+    expect(calc.status).toBe(200);
+    const rows = calc.body.rows as any[];
+    const fgRow = rows.find(r => r.productId === fgProd);
+    const semiRow = rows.find(r => r.productId === semiProd);
+    const rawRow = rows.find(r => r.productId === raw);
+
+    expect(fgRow).toBeDefined();
+    expect(fgRow.bomLevel).toBe(0);
+    expect(fgRow.recommendation).toBe('5.000');
+    expect(fgRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'customer_order', sourceId: co.id, qty: '5.000' }),
+    ]);
+
+    // ПФ: нужно 5 × 2 = 10, на складе 4 → дефицит 6
+    expect(semiRow).toBeDefined();
+    expect(semiRow.bomLevel).toBe(1);
+    expect(semiRow.balance).toBe('4.000');
+    expect(semiRow.recommendation).toBe('6.000');
+    expect(semiRow.dueDate).toBe(fgRow.orderDate);
+    expect(semiRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'parent_item', sourceId: fgProd, qty: '10.000' }),
+    ]);
+
+    // Сырьё: нужно 6 × 3 = 18
+    expect(rawRow).toBeDefined();
+    expect(rawRow.bomLevel).toBe(2);
+    expect(rawRow.recommendation).toBe('18.000');
+    expect(rawRow.dueDate).toBe(semiRow.orderDate);
+    expect(rawRow.pegging).toEqual([
+      expect.objectContaining({ sourceType: 'parent_item', sourceId: semiProd, qty: '18.000' }),
+    ]);
+
+    // Создание связанных черновиков одним вызовом POST /production/needs/orders (ГП + ПФ + сырьё)
+    const draftsRes = await owner.post('/production/needs/orders', {
+      replenishment: 'purchase',
+      comment: 'Многоуровневый MRP',
+      lines: [
+        { productId: fgProd, warehouseId: main, qty: fgRow.recommendation, date: fgRow.dueDate, replenishment: 'production', bomLevel: 0 },
+        { productId: semiProd, warehouseId: main, qty: semiRow.recommendation, date: semiRow.dueDate, replenishment: 'production', bomLevel: 1 },
+        { productId: raw, warehouseId: main, qty: rawRow.recommendation, date: rawRow.dueDate, replenishment: 'purchase', bomLevel: 2, supplierId: supplier },
+      ],
+    });
+    expect(draftsRes.status).toBe(201);
+    expect(draftsRes.body.orders).toHaveLength(3);
+    const prodOrders = draftsRes.body.orders.filter((o: any) => o.type === 'production_order');
+    const supOrders = draftsRes.body.orders.filter((o: any) => o.type === 'supplier_order');
+    expect(prodOrders).toHaveLength(2);
+    expect(supOrders).toHaveLength(1);
+  });
+});

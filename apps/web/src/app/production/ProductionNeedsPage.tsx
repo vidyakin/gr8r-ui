@@ -49,6 +49,7 @@ const DEFAULT_PARAMS: NeedsCalcParams = {
   safetyDays: 0,
   historyPeriods: 6,
   includeObjects: true,
+  multilevel: false,
 };
 
 /** Значение «Все склады» в списке: Radix Select не принимает пустую строку */
@@ -101,32 +102,59 @@ export function ProductionNeedsPage() {
 
   const create = async () => {
     if (!selected.length) return;
-    const byMode = new Map<StockReplenishment, { productId: string; warehouseId: string | null; sourceWarehouseId: string | null; workCenterId: string | null; qty: string; date: string | null; customerOrderId: string | null; objectId: string | null; price: string | null; supplierId: string | null }[]>();
-    for (const r of selected) {
-      const q = qtyOf(r);
-      if (Number(q) <= 0) continue;
-      const mode = modeOf(r);
+    type DraftReqLine = {
+      productId: string;
+      warehouseId: string | null;
+      sourceWarehouseId: string | null;
+      workCenterId: string | null;
+      qty: string;
+      date: string | null;
+      customerOrderId: string | null;
+      objectId: string | null;
+      price: string | null;
+      supplierId: string | null;
+      replenishment?: StockReplenishment;
+      bomLevel?: number | null;
+    };
+    const buildLine = (r: NeedsCalcRow, q: string, mode: StockReplenishment): DraftReqLine => {
       const e = editOf(r);
-      byMode.set(mode, [
-        ...(byMode.get(mode) ?? []),
-        {
-          productId: r.productId,
-          warehouseId: r.warehouseId,
-          sourceWarehouseId: mode === 'transfer' ? (e.sourceWarehouseId ?? r.sourceWarehouseId) : null,
-          workCenterId: mode === 'production' ? (e.workCenterId ?? null) : null,
-          qty: q,
-          date: dateOf(r),
-          customerOrderId: r.customerOrderId,
-          objectId: r.objectId,
-          price: null,
-          supplierId: mode === 'purchase' ? supplierOf(r) : null,
-        },
-      ]);
-    }
+      return {
+        productId: r.productId,
+        warehouseId: r.warehouseId,
+        sourceWarehouseId: mode === 'transfer' ? (e.sourceWarehouseId ?? r.sourceWarehouseId) : null,
+        workCenterId: mode === 'production' ? (e.workCenterId ?? null) : null,
+        qty: q,
+        date: dateOf(r),
+        customerOrderId: r.customerOrderId,
+        objectId: r.objectId,
+        price: null,
+        supplierId: mode === 'purchase' ? supplierOf(r) : null,
+        replenishment: mode,
+        bomLevel: r.bomLevel ?? null,
+      };
+    };
     let all: { id: string; type: string; number: string | null; date: string }[] = [];
-    for (const [replenishment, lines] of byMode) {
-      const res = await drafts.create.mutateAsync({ replenishment, lines, singleDate, perCustomerOrder, comment: tt('production.needs.comment') });
-      if (res) all = [...all, ...res.orders.map(o => ({ id: o.id, type: o.type, number: o.number, date: o.date }))];
+    if (params.multilevel) {
+      const lines = selected
+        .map(r => ({ r, q: qtyOf(r), mode: modeOf(r) }))
+        .filter(x => Number(x.q) > 0)
+        .map(x => buildLine(x.r, x.q, x.mode));
+      if (lines.length) {
+        const res = await drafts.create.mutateAsync({ replenishment: lines[0]!.replenishment ?? 'purchase', lines, singleDate, perCustomerOrder, comment: tt('production.needs.comment') });
+        if (res) all = res.orders.map(o => ({ id: o.id, type: o.type, number: o.number, date: o.date }));
+      }
+    } else {
+      const byMode = new Map<StockReplenishment, DraftReqLine[]>();
+      for (const r of selected) {
+        const q = qtyOf(r);
+        if (Number(q) <= 0) continue;
+        const mode = modeOf(r);
+        byMode.set(mode, [...(byMode.get(mode) ?? []), buildLine(r, q, mode)]);
+      }
+      for (const [replenishment, lines] of byMode) {
+        const res = await drafts.create.mutateAsync({ replenishment, lines, singleDate, perCustomerOrder, comment: tt('production.needs.comment') });
+        if (res) all = [...all, ...res.orders.map(o => ({ id: o.id, type: o.type, number: o.number, date: o.date }))];
+      }
     }
     setCreated(all);
     setStep('orders');
@@ -243,6 +271,10 @@ export function ProductionNeedsPage() {
                 <Checkbox aria-label={tt('production.needs.includeObjects')} checked={params.includeObjects} onChange={e => set({ includeObjects: e.target.checked })} />
                 {tt('production.needs.includeObjects')}
               </label>
+              <label className="row" style={{ gap: 8, alignItems: 'center', height: 'var(--h-md)', fontSize: 13 }}>
+                <Checkbox aria-label={tt('production.needs.multilevel')} checked={params.multilevel} onChange={e => set({ multilevel: e.target.checked })} />
+                {tt('production.needs.multilevel')}
+              </label>
               <label className="field" style={{ width: 150 }}>
                 <span className="label">{tt('production.needs.safetyDays')}</span>
                 <NumberField decimal step={0.1} min={0} max={365} value={params.safetyDays} aria-label={tt('production.needs.safetyDays')} onChange={v => set({ safetyDays: v || 0 })} />
@@ -312,7 +344,14 @@ export function ProductionNeedsPage() {
                               {Number(r.recommendation) > 0 && canWrite && <input type="checkbox" className="check" aria-label={tt('production.needs.selectRow', { name: r.productName })} checked={!!sel[k]} onChange={() => setSel(s => ({ ...s, [k]: !s[k] }))} />}
                             </td>
                           )}
-                          <td className="trunc">{r.productName}</td>
+                          <td className="trunc">
+                            {r.bomLevel !== undefined && (
+                              <Badge tone="neutral" style={{ marginRight: 6 }}>
+                                {tt('production.needs.levelBadge', { level: r.bomLevel })}
+                              </Badge>
+                            )}
+                            {r.productName}
+                          </td>
                           <td className="trunc muted">
                             {r.warehouseName ?? tt('production.needs.company')}
                             {r.objectNumber && (
@@ -415,14 +454,35 @@ export function ProductionNeedsPage() {
                             )}
                           </td>
                         </tr>
-                        {step === 'recommendations' && (r.incoming.length > 0 || r.demand.length > 0) && (
+                        {step === 'recommendations' && (r.incoming.length > 0 || r.demand.length > 0 || (r.pegging?.length ?? 0) > 0) && (
                           <tr className="sub">
                             <td colSpan={12}>
                               <details>
                                 <summary>
                                   {tt('production.needs.docsSummary', { incoming: r.incoming.length, demand: r.demand.length })}
+                                  {r.pegging && r.pegging.length > 0 ? ` · ${tt('production.needs.peggingSummary', { count: r.pegging.length })}` : ''}
                                 </summary>
                                 <ul className="muted" style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 12.5 }}>
+                                  {r.pegging?.map((p, i) => {
+                                    const pegLabel = (src: string) => {
+                                      switch (src) {
+                                        case 'customer_order': return tt('production.needs.peggingSource.customer_order');
+                                        case 'plan': return tt('production.needs.peggingSource.plan');
+                                        case 'production_order': return tt('production.needs.peggingSource.production_order');
+                                        case 'parent_item': return tt('production.needs.peggingSource.parent_item');
+                                        case 'stock_level': return tt('production.needs.peggingSource.stock_level');
+                                        default: return src;
+                                      }
+                                    };
+                                    return (
+                                      <li key={`p${i}`}>
+                                        {pegLabel(p.sourceType)}
+                                        {p.sourceNumber ? ` ${p.sourceNumber}` : ''}
+                                        {` · ${p.qty}`}
+                                        {p.chain && p.chain.length > 0 ? ` (${p.chain.map(c => c.sourceNumber ?? pegLabel(c.sourceType)).join(' ← ')})` : ''}
+                                      </li>
+                                    );
+                                  })}
                                   {r.incoming.map((f, i) => (
                                     <li key={`i${i}`}>
                                       {f.date} · +{f.qty} · {tProductionEnum('needSource', f.source, SOURCE_LABEL[f.source] ?? f.source)}

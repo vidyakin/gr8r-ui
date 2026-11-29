@@ -515,6 +515,8 @@ export const needsCalculateQuery = z.object({
     historyPeriods: z.coerce.number().int().min(1).max(60).default(6),
     /** Учитывать спрос по материалам из планов и смет активных объектов */
     includeObjects: z.stringbool().default(true),
+    /** Многоуровневый расчёт MRP по BOM (Low-Level Code Netting + pegging) */
+    multilevel: z.stringbool().default(false),
   });
 
 /** Черновики заказов по рассчитанной потребности */
@@ -554,6 +556,10 @@ export const needsOrdersCreate = z.object({
         objectId: uuid.nullish(),
         /** Цена за единицу: пусто — последняя цена поставщика */
         price: nonNeg(1e9).nullish(),
+        /** Способ пополнения строки (для многоуровневого расчёта: ГП/ПФ — production, сырьё — purchase) */
+        replenishment: z.enum(STOCK_REPLENISHMENT).nullish(),
+        /** Уровень BOM строки (0 = ГП, 1 = ПФ, 2 = сырьё) */
+        bomLevel: z.number().int().min(0).nullish(),
       }),
     )
     .min(1)
