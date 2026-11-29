@@ -1,0 +1,61 @@
+{
+  "id": "sales",
+  "order": 6,
+  "kind": "module",
+  "name": "Торговля, склад и финансы",
+  "nameEn": "Sales, Warehouse & Finance",
+  "maturity": "Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства",
+  "summary": "Сквозные продажи и закупки, адресное хранение и ГТД/партии, штрихкоды и этикетки, P&L и ABC-анализ, лояльность, ДДС, платёжный календарь, банки и инвестпроекты.",
+  "aiIntro": "End-to-end sales, inventory with optional bin storage, P&L/ABC analytics, barcode labels, loyalty, and treasury/finance.",
+  "features": [
+    {
+      "id": "sales-stock-bins",
+      "title": "Продажи, резервы, адресный склад и ГТД",
+      "summary": "Цепочка заказ → счёт → реализация с резервированием, партии, серийные номера, комплекты товаров, адресное хранение по ячейкам (зона/стеллаж/полка/ячейка) и страна происхождения/ГТД.",
+      "aiSummary": "End-to-end sales & stock: customer orders to invoices/shipments carrying over remaining quantities, stock reservations, single-transaction posting, product kits, packaging units, serials, optional warehouse bin storage (zone/rack/shelf/cell), and batch country-of-origin & customs declaration (GTD) tracking.",
+      "uiRoute": "/sales",
+      "status": "live"
+    },
+    {
+      "id": "pnl-abc-barcodes",
+      "title": "P&L продаж, ABC-анализ, штрихкоды и лояльность",
+      "summary": "Отчёт P&L (валовая прибыль и маржа по 6 разрезам), ABC по выручке и прибыли (80/15/5) с экспортом XLSX, генерация EAN-13, печать этикеток и ценников PDF, скидки, промокоды и карты лояльности.",
+      "aiSummary": "Sales P&L (gross profit & margin across 6 groupings), ABC analysis (80/15/5) with XLSX export, EAN-13 barcode generation, printable barcode labels (58x40, 43x25 mm) and price tags (A6/A4 PDF), supplier ratings, and loyalty programs (discounts, promo codes, loyalty cards).",
+      "uiRoute": "/sales/profit",
+      "status": "live"
+    },
+    {
+      "id": "finance-treasury",
+      "title": "Финансы, ДДС, платёжный календарь и банки",
+      "summary": "Кассы и расчётные счета, ДДС, платёжный календарь, заявки на оплату, взаиморасчёты, импорт банковских выписок, интеграции с Т-Банком, Точкой, Сбером, ЮKassa и инвестпроекты.",
+      "aiSummary": "Finance & Treasury: cash desks and bank accounts, cash flow (DDS), payment calendar, payment requests, receivables/payables, bank statement import, bank API & payment links (T-Bank, Tochka, Sber, YooKassa), and investment projects (plan vs. fact & payback).",
+      "uiRoute": "/money",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/documents.md",
+      "docs/architecture/payments.md"
+    ],
+    "tables": [
+      "products",
+      "warehouses",
+      "warehouse_bins",
+      "stock_balances",
+      "stock_moves",
+      "stock_batches",
+      "payments",
+      "loyalty_cards"
+    ],
+    "workers": [
+      "loyalty-expiration"
+    ]
+  },
+  "codePaths": [
+    "packages/db/src/stock.ts",
+    "packages/db/src/payments.ts",
+    "apps/api/src/routes/sales-profit.ts"
+  ],
+  "verified": "5ff324a19e"
+}

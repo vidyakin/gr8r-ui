@@ -1,0 +1,63 @@
+{
+  "id": "automations",
+  "order": 8,
+  "kind": "module",
+  "name": "Автоматизации и интеграции",
+  "nameEn": "Automations & Integrations",
+  "maturity": "Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData",
+  "summary": "Визуальный редактор сценариев (триггеры, условия, задержки, действия, рассылка остатков CSV/XLSX), версионированный REST API v1 (OpenAPI 3.0.3), вебхуки HMAC-SHA256 и двусторонний обмен с 1С.",
+  "aiIntro": "Visual workflow builder, scheduled stock-report mailing, REST API v1, signed webhooks, and full 1C EnterpriseData exchange.",
+  "features": [
+    {
+      "id": "visual-flows-and-stock-mail",
+      "title": "Визуальные сценарии, MRP-триггер и рассылка остатков",
+      "summary": "Холст «событие → условия → действия» с версиями и историей запусков: триггеры по событиям, расписанию, почте и сигналам MRP (trigger.mrp_signal); действия, Telegram, письма и узел «Отправить остатки» (CSV/XLSX по складам и категориям).",
+      "aiSummary": "Visual canvas ('event -> conditions -> actions') with versioning, delays up to 30 days, triggers (record/field changes, cron schedule, manual, email received, deal/lead/case/SLA/payment, and MRP signals trigger.mrp_signal), actions (update field, create task, notify, HTTP request, Telegram, email, comment, and scheduled 'Send stock report' CSV/XLSX email by warehouses/categories with free-stock-only option).",
+      "uiRoute": "/automations",
+      "status": "live",
+      "task": "#1461, #1488"
+    },
+    {
+      "id": "rest-api-webhooks",
+      "title": "Публичный REST API v1 и исходящие вебхуки",
+      "summary": "Версионированный REST API v1 (/api/v1) со схемой OpenAPI 3.0.3 (/docs/api), Bearer-токены с гранулярными правами и вебхуки с подписью HMAC-SHA256 и автоповторами.",
+      "aiSummary": "Public versioned REST API v1 (/api/v1, OpenAPI 3.0.3, /docs/api, granular Bearer token permissions with FLS) and HMAC-SHA256 signed outgoing entity webhooks with worker retries and delivery logs.",
+      "uiRoute": "/settings/webhooks",
+      "status": "live"
+    },
+    {
+      "id": "1c-exchange",
+      "title": "Интеграция с 1С (EnterpriseData 1.15 / 1.17)",
+      "summary": "Обмен с 1С:БП 3.0, УТ и УНФ: выгрузка и импорт справочников/остатков/документов по XML, сверка расхождений и двусторонний HTTP-обмен с квитированием.",
+      "aiSummary": "Full 1C integration (1C:Accounting 3.0, UT, UNF) via EnterpriseData 1.15/1.17 XML (manual & scheduled export, directory & opening balance import, document/amount/payment/stock reconciliation, and bidirectional HTTP exchange).",
+      "uiRoute": "/settings/integrations",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/automations.md",
+      "docs/architecture/integrations-1c.md"
+    ],
+    "tables": [
+      "automation_flows",
+      "automation_runs",
+      "webhooks",
+      "webhook_deliveries",
+      "api_tokens"
+    ],
+    "workers": [
+      "flows",
+      "webhooks",
+      "integrations-1c",
+      "integrations-1c-sync"
+    ]
+  },
+  "codePaths": [
+    "packages/shared/src/automations/nodes",
+    "apps/worker/src/flows",
+    "apps/worker/src/webhooks.ts",
+    "apps/api/src/routes/v1"
+  ],
+  "verified": "5ff324a19e"
+}

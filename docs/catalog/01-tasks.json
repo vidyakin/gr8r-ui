@@ -1,0 +1,53 @@
+{
+  "id": "tasks",
+  "order": 1,
+  "kind": "module",
+  "name": "Проекты и задачи",
+  "nameEn": "Tasks & Projects",
+  "maturity": "Полный рабочий контур (доска, список, календарь, таймлайн, табель, Whiteboards)",
+  "summary": "Управление проектами и задачами команды, учёт времени, недельный табель, шаблоны проектов, интерактивные доски и постановка задач из чатов.",
+  "aiIntro": "Project and task management with time tracking and built-in whiteboards.",
+  "features": [
+    {
+      "id": "views-and-tasks",
+      "title": "Представления проектов и карточка задачи",
+      "summary": "Доска, список, таблица, календарь и таймлайн; приоритеты 1–10, метки, подзадачи, повторяющиеся задачи, сохранённые виды и шаблоны проектов.",
+      "aiSummary": "Board, list, table, calendar, and timeline views; priorities 1–10, colored labels, subtasks, due dates, recurring tasks, saved views, and project templates.",
+      "uiRoute": "/projects",
+      "status": "live"
+    },
+    {
+      "id": "time-and-timesheet",
+      "title": "Учёт времени и недельный табель",
+      "summary": "Списание факта на задачу против плановой нормы, недельный табель сотрудников и связь с начислением зарплаты.",
+      "aiSummary": "Time tracking vs. estimates and employee weekly timesheets linked to payroll.",
+      "uiRoute": "/timesheet",
+      "status": "live"
+    },
+    {
+      "id": "whiteboards-and-chat-tasks",
+      "title": "Интерактивные доски (Whiteboards) и задачи из чата",
+      "summary": "Бесконечный холст с живыми карточками задач/сделок и превращением стикера в задачу, а также создание задачи собеседнику в 1 клик из любого сообщения чата.",
+      "aiSummary": "Built-in interactive Whiteboards (included in core at no extra cost) with live ERP/CRM cards and one-click sticky-to-task conversion, plus one-click task creation from any chat message pre-assigned to the interlocutor.",
+      "uiRoute": "/whiteboards",
+      "status": "live"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/work.md"
+    ],
+    "tables": [
+      "projects",
+      "tasks",
+      "time_logs",
+      "project_templates"
+    ]
+  },
+  "codePaths": [
+    "apps/api/src/routes/work.ts",
+    "apps/web/src/app/overlays/task-form.tsx",
+    "apps/web/src/app/chats/ChatThread.tsx"
+  ],
+  "verified": "5ff324a19e"
+}

@@ -1,0 +1,82 @@
+{
+  "id": "crm",
+  "order": 2,
+  "kind": "module",
+  "name": "CRM и продажи",
+  "nameEn": "CRM",
+  "maturity": "Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS)",
+  "summary": "Лиды, сделки и воронки, маркетинговая атрибуция и ROMI, обращения клиентов с SLA, встраиваемый ИИ-виджет, права на записи (RLS) и поля (FLS).",
+  "aiIntro": "End-to-end CRM with lead forms, multi-pipelines, support cases, AI chat widget, and granular RLS/FLS permissions.",
+  "features": [
+    {
+      "id": "leads-and-pipelines",
+      "title": "Лиды, воронки и сделки",
+      "summary": "Формы сайта с защитой от дублей и honeypot, распределение по кругу, множественные воронки с вероятностями, обязательными полями, нормативом сроков и причинами проигрыша.",
+      "aiSummary": "Website lead forms (duplicate detection, honeypot, round-robin assignment), deals, multiple pipelines with stage probabilities, required fields, and overdue alerts.",
+      "uiRoute": "/crm/deals",
+      "status": "live"
+    },
+    {
+      "id": "utm-romi-sales-plan",
+      "title": "Рекламные каналы, ROMI и планы продаж",
+      "summary": "UTM-атрибуция от лида до проведённой реализации, расчёт конверсии, стоимости клиента и ROMI, сценарные планы продаж.",
+      "aiSummary": "UTM campaign attribution, ROMI/ROI analytics based on posted shipments, and scenario-based sales plans.",
+      "uiRoute": "/crm/ad-report",
+      "status": "live"
+    },
+    {
+      "id": "cases-sla",
+      "title": "Обращения клиентов (тикеты и SLA)",
+      "summary": "Список и канбан обращений из почты, веб-форм и вручную, контроль сроков SLA по приоритету с уведомлениями и триггерами автоматизаций, создание заказ-наряда из обращения.",
+      "aiSummary": "Customer Support Cases (tickets with SLA tracking, web forms, email threading, and work-order creation).",
+      "uiRoute": "/crm/cases",
+      "status": "live"
+    },
+    {
+      "id": "ai-widget-chats",
+      "title": "Встраиваемый ИИ-виджет и мультиязычные чаты",
+      "summary": "Виджет на любой сайт одной строкой <script>, визуальный редактор скриптов продаж, перевод на менеджера в мультиязычные чаты с автопереводом и создание лида или задачи в 1 клик.",
+      "aiSummary": "Embeddable AI chat widget (<script>) for any client website with visual sales script editor, domain allowlist, soft chime, one-click handoff to built-in multilingual Chats with auto-translation, and one-click lead or task creation.",
+      "uiRoute": "/crm/ai-chats",
+      "status": "live"
+    },
+    {
+      "id": "record-and-field-security",
+      "title": "Права на записи (RLS) и полные права на поля (FLS)",
+      "summary": "Видимость записей по должностям («Все» / «Отдел и подотделы» / «Только свои») и независимые права чтения/записи на каждое системное и кастомное поле.",
+      "aiSummary": "Position-based record access (All / Department + sub-departments / Own only via PostgreSQL RLS) and full Field Level Security (independent read and write rules per field across UI, API, search, sorting, print, and REST v1).",
+      "uiRoute": "/settings/positions",
+      "status": "live",
+      "task": "#1439"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/crm.md",
+      "docs/architecture/cases.md",
+      "docs/architecture/positions.md"
+    ],
+    "tables": [
+      "companies",
+      "contacts",
+      "leads",
+      "deals",
+      "pipelines",
+      "cases",
+      "ai_chat_sessions"
+    ],
+    "workers": [
+      "deal-overdue",
+      "case-sla",
+      "next-contacts"
+    ]
+  },
+  "codePaths": [
+    "apps/api/src/routes/crm.ts",
+    "apps/api/src/routes/leads.ts",
+    "apps/api/src/routes/cases.ts",
+    "apps/api/src/routes/ai-chats.ts",
+    "apps/api/src/landing-ai"
+  ],
+  "verified": "5ff324a19e"
+}
