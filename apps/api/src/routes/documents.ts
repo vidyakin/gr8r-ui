@@ -91,6 +91,7 @@ import {
   costItemUpdate,
   DOCUMENT_META,
   assertNoHiddenFieldWrite,
+  hidesDocumentAmounts,
   maskFields,
   maskRows,
   documentCreate,
@@ -132,7 +133,7 @@ import {
   uuid,
 } from '@erp/shared';
 import { crud, ctxOf, validationHook, type Ctx } from '../crud';
-import { assertDocumentPrintAccess, hiddenFieldsOf, requireVisibleFields } from '../field-access';
+import { allowDocumentProjection, assertDocumentFieldWrite, assertDocumentPrintAccess, assertFieldFilters, hiddenFieldsOf, readOnlyFieldsOf, requireVisibleFields, visibleSearchColumns } from '../field-access';
 import { AppError, notFound } from '../errors';
 import { hasRole, requireRole } from '../middleware';
 import type { AppEnv } from '../types';
@@ -294,7 +295,7 @@ function bankAccountList(ownerTable: typeof companies | typeof organizations, ki
       const ctx = ctxOf(c);
       const id = c.req.valid('param').id;
       const body = c.req.valid('json');
-      if (kind === 'company') requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: body }, await hiddenFieldsOf(ctx)));
+      if (kind === 'company') requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: body }, await readOnlyFieldsOf(ctx)));
       const [owner] = await ctx.db.select({ id: ownerTable.id, country: ownerTable.country }).from(ownerTable).where(eq(ownerTable.id, id)).limit(1);
       if (!owner) throw notFound(kind);
       assertBankAccountRequisites(owner.country, body);
@@ -419,7 +420,7 @@ export const bankAccountRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const [acc] = await ctx.db.select().from(bankAccounts).where(eq(bankAccounts.id, c.req.valid('param').id)).limit(1).for('update');
     if (!acc) throw notFound('bank_account');
-    if (acc.companyId) requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: true }, await hiddenFieldsOf(ctx)));
+    if (acc.companyId) requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: true }, await readOnlyFieldsOf(ctx)));
     if (acc.organizationId && ctx.role !== 'owner' && ctx.role !== 'admin') throw new AppError(403, 'forbidden', 'This action requires the admin role or higher');
     const body = c.req.valid('json');
     if (body.account !== undefined || body.bik !== undefined) {
@@ -437,7 +438,7 @@ export const bankAccountRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const [acc] = await ctx.db.select().from(bankAccounts).where(eq(bankAccounts.id, c.req.valid('param').id)).limit(1).for('update');
     if (!acc) throw notFound('bank_account');
-    if (acc.companyId) requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: true }, await hiddenFieldsOf(ctx)));
+    if (acc.companyId) requireVisibleFields(assertNoHiddenFieldWrite('company', { bankAccounts: true }, await readOnlyFieldsOf(ctx)));
     if (acc.organizationId && ctx.role !== 'owner' && ctx.role !== 'admin') throw new AppError(403, 'forbidden', 'This action requires the admin role or higher');
     await ctx.db.delete(bankAccounts).where(eq(bankAccounts.id, acc.id));
     await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: 'bank_account.deleted', entity: 'bank_account', recordId: acc.id, actorId: ctx.memberId, payload: {} });
@@ -462,7 +463,7 @@ const isInternal = (t: string) => DOCUMENT_META[t as DocumentType]?.party === nu
 /** Карточка документа с учётом скрытых полей и видимости себестоимости составляющих комплекта */
 async function respondDoc(ctx: Ctx, id: string, extra?: Record<string, unknown>) {
   const hidden = await hiddenFieldsOf(ctx);
-  const detail = maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidden.includes('document.total'));
+  const detail = maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden));
   return maskFields('document', extra ? { ...detail, ...extra } : detail, hidden);
 }
 
@@ -489,6 +490,7 @@ export const documentRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
     const hidden = await hiddenFieldsOf(ctx);
+    const search = q.q ? await visibleSearchColumns(ctx, 'document', [documents.number, documents.comment]) : [];
     const conds: (SQL | undefined)[] = [
       q.type?.length ? inArray(documents.type, q.type) : undefined,
       q.group ? inArray(documents.type, documentTypesOf(q.group)) : undefined,
@@ -501,14 +503,16 @@ export const documentRoutes = new Hono<AppEnv>()
       q.basedOnId ? eq(documents.basedOnId, q.basedOnId) : undefined,
       q.from ? sql`${documents.date} >= ${q.from}` : undefined,
       q.to ? sql`${documents.date} <= ${q.to}` : undefined,
-      q.q ? or(ilike(documents.number, `%${escapeLike(q.q)}%`), ilike(documents.comment, `%${escapeLike(q.q)}%`), ilike(companies.name, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`)), ilike(companies.name, `%${escapeLike(q.q)}%`)) : undefined,
     ];
     const where = and(...conds);
     const sortKey = (q.sort ?? '-date').replace(/^-/, '');
-    const sortCol = hidden.includes('document.total') && ['net', 'vat', 'total', 'amountNet', 'amountVat'].includes(sortKey)
+    const sortCol = hidesDocumentAmounts(hidden) && ['net', 'vat', 'total', 'amountNet', 'amountVat'].includes(sortKey)
       ? documents.date : SORTABLE[sortKey as keyof typeof SORTABLE];
     if (!sortCol) throw new AppError(400, 'invalid_sort', `Cannot sort by "${sortKey}". Allowed: ${Object.keys(SORTABLE).join(', ')}`);
     const order = (q.sort ?? '-date').startsWith('-') ? desc(sortCol) : asc(sortCol);
+    await assertFieldFilters(ctx, 'document', where, order, desc(documents.createdAt));
+    allowDocumentProjection(ctx);
     // число документов и суммы выборки — одним проходом. Суммы продаж и закупок: отменённые и внутренние документы в них не входят
     // (у внутренних своя стоимость по себестоимости). Контрагент нужен только для поиска по его названию
     const inSum = sql`${documents.status} <> 'cancelled' and ${documents.type} not in ('stock_transfer','write_off','stock_posting','opening_stock')`;
@@ -564,9 +568,10 @@ export const documentRoutes = new Hono<AppEnv>()
   })
   .get('/:id', zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
+    allowDocumentProjection(ctx);
     await payrollGuard(c, ctx, c.req.valid('param').id);
     const hidden = await hiddenFieldsOf(ctx);
-    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, c.req.valid('param').id), canSeeCost(ctx.role), !hidden.includes('document.total'));
+    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, c.req.valid('param').id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden));
     // заказ-наряд: добавляем вид, состояния, материалы и назначения
     if (detail.type === 'work_order') {
       const wo = await workOrderDetail(ctx.db, detail.id);
@@ -605,13 +610,13 @@ export const documentRoutes = new Hono<AppEnv>()
   .post('/', write, zValidator('json', documentCreate, validationHook), async c => {
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
-    requireVisibleFields(assertNoHiddenFieldWrite('document', await c.req.json(), await hiddenFieldsOf(ctx)));
+    await assertDocumentFieldWrite(ctx, await c.req.json(), false);
     // производственные документы создаются своим сервисом: у них позиции и состав, а не строки товаров
     // производственные документы и прочие затраты создаются своим сервисом: у них позиции и состав, а не строки товаров
     if (body.type === 'production' || body.type === 'production_order' || body.type === 'other_costs' || body.type === 'material_allocation' || body.type === 'sales_plan' || body.type === 'service_day' || body.type === 'price_setting' || body.type === 'landed_cost' || isCashDocType(body.type)) throw new AppError(422, 'production_api_only', 'This document type is created in its own section of Production');
     const id = await createDocument(ctx.db, docCtx(ctx), body);
     const hidden = await hiddenFieldsOf(ctx);
-    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidden.includes('document.total'));
+    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden));
     // заказ-наряд: карточка сразу с видом, состояниями, материалами и назначениями
     if (detail.type === 'work_order') return c.json(maskFields('document', { ...detail, ...(await workOrderDetail(ctx.db, id)) }, hidden), 201);
     return c.json(maskFields('document', detail, hidden), 201);
@@ -619,10 +624,10 @@ export const documentRoutes = new Hono<AppEnv>()
   .patch('/:id', write, zValidator('param', idParam, validationHook), zValidator('json', documentUpdate, validationHook), async c => {
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
+    await assertDocumentFieldWrite(ctx, await c.req.json(), true);
     const patchedType = await documentTypeOf(ctx, id);
     if (patchedType === 'price_setting') throw new AppError(422, 'pricing_api_only', 'The price setting is edited through /pricing/settings');
     if (isCashDocType(patchedType)) throw new AppError(422, 'payments_api_only', 'Payment documents are edited through /payments');
-    requireVisibleFields(assertNoHiddenFieldWrite('document', await c.req.json(), await hiddenFieldsOf(ctx)));
     await updateDocument(ctx.db, docCtx(ctx), id, c.req.valid('json'));
     return c.json(await respondDoc(ctx, id));
   })
@@ -656,7 +661,7 @@ export const documentRoutes = new Hono<AppEnv>()
     // стоимость (цена и сумма) видят только admin и owner
     const seeCost = canSeeCost(ctx.role);
     const hidden = await hiddenFieldsOf(ctx);
-    return c.json({ ...r, moves: maskRows('document', r.moves.map(m => (seeCost ? m : { ...m, cost: null, amount: null })), hidden), costVisible: seeCost && !hidden.includes('document.total') });
+    return c.json({ ...r, moves: maskRows('document', r.moves.map(m => (seeCost ? m : { ...m, cost: null, amount: null })), hidden), costVisible: seeCost && !hidesDocumentAmounts(hidden) });
   })
   // серийные номера строки документа или материала заказ-наряда (у товаров с учётом по номерам); список заменяется целиком
   .put('/:id/serials', write, zValidator('param', idParam, validationHook), zValidator('json', documentSerialsSave, validationHook), async c => {
@@ -767,14 +772,14 @@ export const documentRoutes = new Hono<AppEnv>()
   .post('/:id/variants', write, zValidator('param', idParam, validationHook), zValidator('json', variantCreate, validationHook), async c => {
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
-    requireVisibleFields(assertNoHiddenFieldWrite('document', { lines: [] }, await hiddenFieldsOf(ctx)));
+    requireVisibleFields(assertNoHiddenFieldWrite('document', { lines: [] }, await readOnlyFieldsOf(ctx)));
     await createVariant(ctx.db, docCtx(ctx), id, c.req.valid('json'));
     return c.json(maskFields('document', await documentDetail(ctx.db, id), await hiddenFieldsOf(ctx)), 201);
   })
   .post('/:id/variants/:variantId/activate', write, zValidator('param', z.object({ id: uuid, variantId: uuid }), validationHook), async c => {
     const ctx = ctxOf(c);
     const { id, variantId } = c.req.valid('param');
-    requireVisibleFields(assertNoHiddenFieldWrite('document', { lines: [] }, await hiddenFieldsOf(ctx)));
+    requireVisibleFields(assertNoHiddenFieldWrite('document', { lines: [] }, await readOnlyFieldsOf(ctx)));
     await activateVariant(ctx.db, docCtx(ctx), id, variantId);
     return c.json(maskFields('document', await documentDetail(ctx.db, id), await hiddenFieldsOf(ctx)));
   })

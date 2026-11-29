@@ -16,9 +16,9 @@ import {
   updateDocument,
   warehouses,
 } from '@erp/db';
-import { assertNoHiddenFieldWrite, maskFields, maskRows, documentCreate, documentUpdate, idParam, isCashDocType, type DocumentType } from '@erp/shared';
+import { hidesDocumentAmounts, maskFields, maskRows, documentCreate, documentUpdate, idParam, isCashDocType, type DocumentType } from '@erp/shared';
 import { ctxOf, escapeLike, validationHook, type Ctx } from '../../crud';
-import { hiddenFieldsOf, requireVisibleFields } from '../../field-access';
+import { allowDocumentProjection, assertDocumentFieldWrite, assertFieldFilters, hiddenFieldsOf, visibleSearchColumns } from '../../field-access';
 import { AppError, notFound } from '../../errors';
 import { requireRole } from '../../middleware';
 import type { AppEnv } from '../../types';
@@ -41,6 +41,7 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
     const q = c.req.valid('query');
     const hidden = await hiddenFieldsOf(ctx);
     const since = parseUpdatedSince(q.updatedSince);
+    const search = q.q ? await visibleSearchColumns(ctx, 'document', [documents.number, documents.comment]) : [];
     const conds: (SQL | undefined)[] = [
       q.type ? eq(documents.type, q.type as DocumentType) : undefined,
       q.status ? eq(documents.status, q.status) : undefined,
@@ -49,9 +50,11 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
       q.dateFrom ? sql`${documents.date} >= ${q.dateFrom}` : undefined,
       q.dateTo ? sql`${documents.date} <= ${q.dateTo}` : undefined,
       since ? gte(documents.updatedAt, since) : undefined,
-      q.q ? or(ilike(documents.number, `%${escapeLike(q.q)}%`), ilike(documents.comment, `%${escapeLike(q.q)}%`), ilike(companies.name, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`)), ilike(companies.name, `%${escapeLike(q.q)}%`)) : undefined,
     ];
     const where = and(...conds);
+    await assertFieldFilters(ctx, 'document', where, desc(documents.date), desc(documents.createdAt));
+    allowDocumentProjection(ctx);
     const totalQ = ctx.db.select({ n: count() }).from(documents);
     const [{ n }] = await (q.q ? totalQ.leftJoin(companies, eq(companies.id, documents.counterpartyId)) : totalQ).where(where);
     const rows = await ctx.db
@@ -75,7 +78,8 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
   .get('/documents/:id', zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
     const hidden = await hiddenFieldsOf(ctx);
-    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, c.req.valid('param').id), canSeeCost(ctx.role), !hidden.includes('document.total'));
+    allowDocumentProjection(ctx);
+    const detail = maskDocumentKitCosts(await documentDetail(ctx.db, c.req.valid('param').id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden));
     if (isInternal(detail.type) && !canSeeCost(ctx.role)) {
       return c.json(maskFields('document', { ...detail, lines: detail.lines.map(l => ({ ...l, price: '0.00' })), costTotal: null }, hidden));
     }
@@ -84,7 +88,7 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
   .post('/documents', write, zValidator('json', documentCreate, validationHook), async c => {
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
-    requireVisibleFields(assertNoHiddenFieldWrite('document', await c.req.json(), await hiddenFieldsOf(ctx)));
+    await assertDocumentFieldWrite(ctx, await c.req.json(), false);
     if (
       body.type === 'production' ||
       body.type === 'production_order' ||
@@ -100,18 +104,18 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
     }
     const id = await createDocument(ctx.db, docCtx(ctx), body);
     const hidden = await hiddenFieldsOf(ctx);
-    return c.json(maskFields('document', maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidden.includes('document.total')), hidden), 201);
+    return c.json(maskFields('document', maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden)), hidden), 201);
   })
   .patch('/documents/:id', write, zValidator('param', idParam, validationHook), zValidator('json', documentUpdate, validationHook), async c => {
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
+    await assertDocumentFieldWrite(ctx, await c.req.json(), true);
     const type = await documentTypeOf(ctx, id);
     if (type === 'price_setting') throw new AppError(422, 'pricing_api_only', 'The price setting is edited through /pricing/settings');
     if (isCashDocType(type)) throw new AppError(422, 'payments_api_only', 'Payment documents are edited through /payments');
-    requireVisibleFields(assertNoHiddenFieldWrite('document', await c.req.json(), await hiddenFieldsOf(ctx)));
     await updateDocument(ctx.db, docCtx(ctx), id, c.req.valid('json'));
     const hidden = await hiddenFieldsOf(ctx);
-    return c.json(maskFields('document', maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidden.includes('document.total')), hidden));
+    return c.json(maskFields('document', maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden)), hidden));
   })
   .post('/documents/:id/post', write, zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
@@ -121,5 +125,5 @@ export const v1DocumentRoutes = new Hono<AppEnv>()
     if (type !== 'payment_request') await assertApproved(ctx.db, { kind: 'document', id });
     const warnings = await postDocument(ctx.db, docCtx(ctx), id);
     const hidden = await hiddenFieldsOf(ctx);
-    return c.json(maskFields('document', { ...maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidden.includes('document.total')), warnings }, hidden));
+    return c.json(maskFields('document', { ...maskDocumentKitCosts(await documentDetail(ctx.db, id), canSeeCost(ctx.role), !hidesDocumentAmounts(hidden)), warnings }, hidden));
   });

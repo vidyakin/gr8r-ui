@@ -31,6 +31,7 @@ export * from './appointments';
 export * from './delivery';
 export * from './positions';
 export * from './field-mask';
+export * from './field-level-security';
 export * from './departments';
 export * from './project-templates';
 export * from './payments';

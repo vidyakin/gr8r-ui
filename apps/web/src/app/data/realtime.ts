@@ -43,6 +43,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       }
       // Конструктор сущностей: метаданные и записи пользовательских сущностей живут в отдельных запросах
       if (e.entity === 'entity' || e.entity === 'field') batch.add(['ws', ws, 'meta']);
+      if (e.entity === 'position' || e.type.startsWith('member.')) batch.add(['ws', ws]);
       if (e.entity === 'field' || e.entity === 'position' || e.type.startsWith('member.')) {
         engine.refresh(['companies', 'contacts', 'deals', 'tasks', 'projects']);
         for (const key of ['positions', 'meta', 'records', 'record', 'ref-title', 'ref-search', 'leads', 'pipelines', 'docs', 'catalog', 'cases']) {

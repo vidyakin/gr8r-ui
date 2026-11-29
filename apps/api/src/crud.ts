@@ -2,7 +2,7 @@
    Каждая запись пишет событие в outbox в той же транзакции. Доступ к данным — только через c.var.db (контекст арендатора + RLS):
    в запросах нет ручных фильтров по workspace_id — изоляцию гарантирует БД. */
 import { zValidator } from '@hono/zod-validator';
-import { and, asc, count, desc, eq, ilike, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { getTableColumns } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Context } from 'hono';
@@ -10,7 +10,7 @@ import { Hono } from 'hono';
 import { archiveAttachmentsOf, recordEvent, type Db, type Tx } from '@erp/db';
 import { idParam, maskRows, type ListQuery, type Page, type Role } from '@erp/shared';
 import type { z } from 'zod';
-import { hiddenFieldsOf } from './field-access';
+import { allowFieldQueries, assertFieldFilters, assertFieldWrite, hiddenFieldsOf, visibleSearchColumns } from './field-access';
 import { AppError, badRequest, notFound } from './errors';
 import { hasRole, requireRole } from './middleware';
 import type { AppEnv } from './types';
@@ -95,8 +95,7 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
   const write = requireRole(o.writeRole ?? 'member');
   const decorate = async (ctx: Ctx, rows: Row<T>[]): Promise<(Row<T> & E)[]> => {
     const result = o.decorate ? await o.decorate(ctx, rows) : rows as (Row<T> & E)[];
-    if (!('custom' in cols) || !result.length || ['company', 'contact', 'deal', 'lead'].includes(o.entity)) return result;
-    return maskRows(o.entity, result, await hiddenFieldsOf(ctx));
+    return result.length ? maskRows(o.entity, result, await hiddenFieldsOf(ctx)) : result;
   };
 
   const parseSort = (sort: string | undefined): SQL[] => {
@@ -116,7 +115,11 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
     const conds: (SQL | undefined)[] = [o.scope?.(ctx), ...(o.filters?.(q as z.output<QS>, ctx) ?? [])];
     if (q.q) {
       const columns = typeof o.search === 'function' ? await o.search(ctx) : o.search;
-      if (columns?.length) conds.push(or(...columns.map(col => ilike(col, `%${escapeLike(q.q!)}%`)), o.searchExtra?.(q.q, q as z.output<QS>)));
+      if (columns?.length) {
+        const visible = await visibleSearchColumns(ctx, o.entity, columns);
+        const extra = o.searchExtra?.(q.q, q as z.output<QS>);
+        conds.push(or(...visible.map(col => ilike(col, `%${escapeLike(q.q!)}%`)), extra) ?? sql`false`);
+      }
     }
     if (hasArchive) {
       if (q.archived === 'exclude') conds.push(isNull(cols.archivedAt));
@@ -135,7 +138,17 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
       const where = await baseWhere(ctx, q);
       const hiddenSort = await o.hiddenSortKeys?.(ctx);
       const sort = hiddenSort?.length ? q.sort?.split(',').filter(key => !hiddenSort.includes(key.replace(/^-/, ''))).join(',') || undefined : q.sort;
-      const rows = (await ctx.db.select().from(table).where(where).orderBy(...parseSort(sort)).limit(q.limit).offset(q.offset)) as Row<T>[];
+      const order = parseSort(sort);
+      if (sort) await assertFieldFilters(ctx, o.entity, where, ...order);
+      else {
+        await assertFieldFilters(ctx, o.entity, where);
+        const defaults = (o.defaultSort ?? '-createdAt').split(',').filter(Boolean);
+        const visible = await visibleSearchColumns(ctx, o.entity, defaults.flatMap(key => o.sortable[key.replace(/^-/, '')] ?? []));
+        const visibleSort = defaults.filter(key => visible.some(col => col === o.sortable[key.replace(/^-/, '')]));
+        if (visibleSort.length < defaults.length) order.splice(0, order.length, ...parseSort(visibleSort.join(',')));
+      }
+      allowFieldQueries(ctx, [o.entity]);
+      const rows = (await ctx.db.select().from(table).where(where).orderBy(...order).limit(q.limit).offset(q.offset)) as Row<T>[];
       const [{ n }] = await ctx.db.select({ n: count() }).from(table).where(where);
       const page: Page<Row<T> & E> = { items: await decorate(ctx, rows), total: n, limit: q.limit, offset: q.offset };
       return c.json(page);
@@ -144,6 +157,7 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
     .get('/:id', zValidator('param', idParam, validationHook), async c => {
       const ctx = ctxOf(c);
       const { id } = c.req.valid('param');
+      allowFieldQueries(ctx, [o.entity]);
       const [row] = (await ctx.db.select().from(table).where(byId(ctx, id)).limit(1)) as Row<T>[];
       if (!row) throw notFound(o.entity);
       return c.json((await decorate(ctx, [row]))[0]!);
@@ -153,6 +167,9 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
       off('create');
       const ctx = ctxOf(c);
       const body = c.req.valid('json' as never) as z.output<CS>;
+      await assertFieldWrite(ctx, o.entity, await c.req.json());
+      allowFieldQueries(ctx, [o.entity]);
+      allowFieldQueries(ctx, [o.entity], 'write');
       const base = { ...(body as AnyRec) };
       const values: AnyRec = { ...base, ...(o.prepareCreate ? await o.prepareCreate(ctx, body) : {}), workspaceId: ctx.workspaceId };
       for (const k of Object.keys(values)) if (values[k] === undefined || !(k in cols)) delete values[k]; // не-колонки (members, contactIds…) обрабатывают хуки
@@ -167,10 +184,16 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
       const ctx = ctxOf(c);
       const { id } = c.req.valid('param');
       const body = c.req.valid('json' as never) as z.output<US>;
+      await assertFieldWrite(ctx, o.entity, await c.req.json());
+      allowFieldQueries(ctx, [o.entity]);
+      allowFieldQueries(ctx, [o.entity], 'write');
       const [existing] = (await ctx.db.select().from(table).where(byId(ctx, id)).limit(1).for('update')) as Row<T>[];
       if (!existing) throw notFound(o.entity);
       const patch: AnyRec = { ...(body as AnyRec), ...(o.prepareUpdate ? await o.prepareUpdate(ctx, existing, body) : {}) };
       for (const k of Object.keys(patch)) if (patch[k] === undefined || SERVER_FIELDS.includes(k) || !(k in cols)) delete patch[k];
+      const changed = Object.fromEntries(Object.entries(patch).filter(([key, value]) =>
+        key !== 'custom' && JSON.stringify(value) !== JSON.stringify((existing as AnyRec)[key])));
+      await assertFieldWrite(ctx, o.entity, changed);
       let after = existing;
       if (Object.keys(patch).length) {
         if (hasUpdated) patch.updatedAt = new Date();
@@ -190,6 +213,9 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
       const { id } = c.req.valid('param');
       const hard = ['true', '1'].includes(c.req.query('hard') ?? '') || !hasArchive;
       if (hard && hasArchive && !hasRole(c, 'admin')) throw new AppError(403, 'forbidden', 'Permanent deletion requires the admin role');
+      if (!hard) await assertFieldWrite(ctx, o.entity, { archivedAt: true });
+      allowFieldQueries(ctx, [o.entity]);
+      allowFieldQueries(ctx, [o.entity], 'write');
       const [existing] = (await ctx.db.select().from(table).where(byId(ctx, id)).limit(1).for('update')) as Row<T>[];
       if (!existing) throw notFound(o.entity);
       await o.beforeDelete?.(ctx, existing);
@@ -213,6 +239,9 @@ export function crud<T extends AnyTable, CS extends z.ZodType, US extends z.ZodT
       const ctx = ctxOf(c);
       const { id } = c.req.valid('param');
       if (!hasArchive) throw new AppError(405, 'method_not_allowed', `${o.entity} cannot be archived`);
+      await assertFieldWrite(ctx, o.entity, { archivedAt: null });
+      allowFieldQueries(ctx, [o.entity]);
+      allowFieldQueries(ctx, [o.entity], 'write');
       const [existing] = (await ctx.db.select().from(table).where(byId(ctx, id)).limit(1).for('update')) as Row<T>[];
       if (!existing) throw notFound(o.entity);
       let row = existing;

@@ -29,7 +29,7 @@ import { crud, ctxOf, validationHook } from '../crud';
 import { AppError, forbidden } from '../errors';
 import { hasRole, requireRole } from '../middleware';
 import { customForCreate, customForUpdate } from '../meta/service';
-import { hiddenFieldsOf, requireVisibleFields } from '../field-access';
+import { hiddenFieldsOf, readOnlyFieldsOf, requireVisibleFields } from '../field-access';
 import { assertOwnerAssignment, attributionPatch } from './helpers';
 import type { AppEnv } from '../types';
 
@@ -62,7 +62,6 @@ const base = crud({
     q.campaignId ? eq(leads.campaignId, q.campaignId) : undefined,
   ],
   prepareCreate: async (ctx, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('lead', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId);
     const status = body.statusId ? await statusById(ctx, body.statusId) : await statusOfCategory(ctx.db, 'new');
     if (status.category === 'converted') throw new AppError(422, 'lead_use_convert', 'Use conversion to move a lead to a converted status');
@@ -77,7 +76,6 @@ const base = crud({
     };
   },
   prepareUpdate: async (ctx, existing, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('lead', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId, existing.ownerId);
     const patch: Record<string, unknown> = { ...(await customForUpdate(ctx, 'lead', existing.custom, body.custom, existing.id)), ...(await attributionPatch(ctx, body, existing)) };
     if (body.phone !== undefined) patch.phoneNorm = normalizePhone(body.phone);
@@ -119,7 +117,7 @@ export const leadRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
     const hidden = await hiddenFieldsOf(ctx);
-    requireVisibleFields(assertNoHiddenFieldWrite('deal', body.deal, hidden));
+    requireVisibleFields(assertNoHiddenFieldWrite('deal', body.deal, await readOnlyFieldsOf(ctx)));
     const result = await convertLead(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, c.req.valid('param').id, { company: body.company, contact: body.contact, deal: body.deal ?? null }, hidden);
     return c.json({ ...result, lead: maskFields('lead', result.lead, hidden) });
   })

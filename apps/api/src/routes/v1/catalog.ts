@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import { canSeeCost, companies, priceListKinds, priceListRows, products, stockBalances, stockReservations, warehouses } from '@erp/db';
 import { idParam, maskFields, maskRows } from '@erp/shared';
 import { ctxOf, escapeLike, validationHook } from '../../crud';
-import { hiddenFieldsOf } from '../../field-access';
+import { allowFieldQueries, assertFieldFilters, hiddenFieldsOf, visibleSearchColumns } from '../../field-access';
 import { notFound } from '../../errors';
 import type { AppEnv } from '../../types';
 import { parseUpdatedSince, requireV1Scope, v1CompanyQuery, v1PriceQuery, v1ProductQuery, v1StockQuery, v1WarehouseQuery } from './auth';
@@ -18,6 +18,8 @@ export const v1CatalogRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
     const since = parseUpdatedSince(q.updatedSince);
+    const search = q.q ? await visibleSearchColumns(ctx, 'product', [products.name, products.sku, products.barcode]) : [];
+    const names = await visibleSearchColumns(ctx, 'product', [products.name]);
     const where = and(
       isNull(products.archivedAt),
       q.sku ? eq(products.sku, q.sku) : undefined,
@@ -25,14 +27,17 @@ export const v1CatalogRoutes = new Hono<AppEnv>()
       q.kind ? eq(products.kind, q.kind) : undefined,
       q.active !== undefined ? eq(products.isActive, q.active) : undefined,
       since ? gte(products.updatedAt, since) : undefined,
-      q.q ? or(ilike(products.name, `%${escapeLike(q.q)}%`), ilike(products.sku, `%${escapeLike(q.q)}%`), ilike(products.barcode, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`))) ?? sql`false` : undefined,
     );
+    await assertFieldFilters(ctx, 'product', where);
+    allowFieldQueries(ctx, ['product']);
     const [{ n }] = await ctx.db.select({ n: count() }).from(products).where(where);
-    const items = await ctx.db.select().from(products).where(where).orderBy(asc(products.name), asc(products.id)).limit(q.limit).offset(q.offset);
+    const items = await ctx.db.select().from(products).where(where).orderBy(...names.map(asc), asc(products.id)).limit(q.limit).offset(q.offset);
     return c.json({ items: maskRows('product', items, await hiddenFieldsOf(ctx)), total: n, limit: q.limit, offset: q.offset });
   })
   .get('/products/:id', requireV1Scope('/products', 'core'), zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
+    allowFieldQueries(ctx, ['product']);
     const [row] = await ctx.db.select().from(products).where(eq(products.id, c.req.valid('param').id)).limit(1);
     if (!row) throw notFound('product');
     return c.json(maskFields('product', row, await hiddenFieldsOf(ctx)));
@@ -89,19 +94,24 @@ export const v1CatalogRoutes = new Hono<AppEnv>()
     const since = parseUpdatedSince(q.updatedSince);
     const hidden = await hiddenFieldsOf(ctx);
     const seeRequisites = !hidden.includes('company.requisites');
+    const search = q.q ? await visibleSearchColumns(ctx, 'company', [companies.name, companies.inn, companies.city]) : [];
+    const names = await visibleSearchColumns(ctx, 'company', [companies.name]);
     const where = and(
       isNull(companies.archivedAt),
       q.role === 'customer' ? eq(companies.isCustomer, true) : q.role === 'supplier' ? eq(companies.isSupplier, true) : undefined,
       q.inn && seeRequisites ? eq(companies.inn, q.inn) : undefined,
       since ? gte(companies.updatedAt, since) : undefined,
-      q.q ? or(ilike(companies.name, `%${escapeLike(q.q)}%`), seeRequisites ? ilike(companies.inn, `%${escapeLike(q.q)}%`) : undefined, ilike(companies.city, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`))) ?? sql`false` : undefined,
     );
+    await assertFieldFilters(ctx, 'company', where);
+    allowFieldQueries(ctx, ['company']);
     const [{ n }] = await ctx.db.select({ n: count() }).from(companies).where(where);
-    const items = await ctx.db.select().from(companies).where(where).orderBy(asc(companies.name), asc(companies.id)).limit(q.limit).offset(q.offset);
+    const items = await ctx.db.select().from(companies).where(where).orderBy(...names.map(asc), asc(companies.id)).limit(q.limit).offset(q.offset);
     return c.json({ items: maskRows('company', items, hidden), total: n, limit: q.limit, offset: q.offset });
   })
   .get('/companies/:id', requireV1Scope('/companies', 'core'), zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
+    allowFieldQueries(ctx, ['company']);
     const [row] = await ctx.db.select().from(companies).where(eq(companies.id, c.req.valid('param').id)).limit(1);
     if (!row) throw notFound('company');
     return c.json(maskFields('company', row, await hiddenFieldsOf(ctx)));
@@ -111,12 +121,16 @@ export const v1CatalogRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
     const since = parseUpdatedSince(q.updatedSince);
+    const search = q.q ? await visibleSearchColumns(ctx, 'warehouse', [warehouses.name, warehouses.code]) : [];
+    const names = await visibleSearchColumns(ctx, 'warehouse', [warehouses.name]);
     const where = and(
       isNull(warehouses.archivedAt),
       since ? gte(warehouses.updatedAt, since) : undefined,
-      q.q ? or(ilike(warehouses.name, `%${escapeLike(q.q)}%`), ilike(warehouses.code, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`))) ?? sql`false` : undefined,
     );
+    await assertFieldFilters(ctx, 'warehouse', where);
+    allowFieldQueries(ctx, ['warehouse']);
     const [{ n }] = await ctx.db.select({ n: count() }).from(warehouses).where(where);
-    const items = await ctx.db.select().from(warehouses).where(where).orderBy(asc(warehouses.name), asc(warehouses.id)).limit(q.limit).offset(q.offset);
-    return c.json({ items, total: n, limit: q.limit, offset: q.offset });
+    const items = await ctx.db.select().from(warehouses).where(where).orderBy(...names.map(asc), asc(warehouses.id)).limit(q.limit).offset(q.offset);
+    return c.json({ items: maskRows('warehouse', items, await hiddenFieldsOf(ctx)), total: n, limit: q.limit, offset: q.offset });
   });

@@ -13,13 +13,13 @@ import { zValidator } from '@hono/zod-validator';
 import { and, asc, count, desc, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { entities, fieldExprSql, recordEvent, records } from '@erp/db';
-import { assertNoHiddenFieldWrite, maskFields, maskRows, dataSearchQuery, idParam, isMultiType, isNumericType, recordCreate, recordQuery, recordUpdate, SEARCHABLE_TYPES, type FieldType, type FilterOp, FILTER_OPS } from '@erp/shared';
+import { maskFields, maskRows, dataSearchQuery, idParam, isMultiType, isNumericType, recordCreate, recordQuery, recordUpdate, SEARCHABLE_TYPES, type FieldType, type FilterOp, FILTER_OPS } from '@erp/shared';
 import { z } from 'zod';
 import { ctxOf, validationHook } from '../crud';
 import { AppError, badRequest, notFound } from '../errors';
 import { hasRole, requireRole } from '../middleware';
-import { visibleFieldDefs, loadEntity, mergeData, validateData, type EntityRow, type FieldRow } from '../meta/service';
-import { hiddenFieldsOf, requireVisibleFields } from '../field-access';
+import { loadFields, visibleFieldDefs, writableFieldDefs, loadEntity, mergeData, validateData, type EntityRow, type FieldRow } from '../meta/service';
+import { allowFieldQueries, assertFieldWrite, hiddenFieldsOf } from '../field-access';
 import type { AppEnv } from '../types';
 
 const entityParam = z.object({ entity: z.string().min(1).max(64) });
@@ -139,6 +139,12 @@ function orderBy(sort: string | undefined, byKey: Map<string, FieldRow>): SQL[] 
 }
 
 const recordsRoutes = new Hono<AppEnv>()
+  .use('*', async (c, next) => {
+    const ctx = ctxOf(c);
+    allowFieldQueries(ctx, ['records']);
+    allowFieldQueries(ctx, ['records'], 'write');
+    await next();
+  })
   // ---- список ----
   .get('/:entity', zValidator('param', entityParam, validationHook), zValidator('query', recordQuery, validationHook), async c => {
     const ctx = ctxOf(c);
@@ -173,8 +179,8 @@ const recordsRoutes = new Hono<AppEnv>()
     const e = await dataEntity(ctx, c.req.valid('param').entity);
     const body = c.req.valid('json');
     const hidden = await hiddenFieldsOf(ctx);
-    requireVisibleFields(assertNoHiddenFieldWrite(e.key, body, hidden));
-    const data = await validateData(ctx, e, await visibleFieldDefs(ctx, e), body.data, 'create');
+    await assertFieldWrite(ctx, e.key, body);
+    const data = await validateData(ctx, e, await writableFieldDefs(ctx, e), body.data, 'create');
     const [row] = await ctx.db
       .insert(records)
       .values({ ...(body.id ? { id: body.id } : {}), workspaceId: ctx.workspaceId, entityId: e.id, data, createdBy: ctx.memberId })
@@ -191,8 +197,8 @@ const recordsRoutes = new Hono<AppEnv>()
     if (!existing) throw notFound('record');
     const body = c.req.valid('json');
     const hidden = await hiddenFieldsOf(ctx);
-    requireVisibleFields(assertNoHiddenFieldWrite(e.key, body, hidden));
-    const patch = await validateData(ctx, e, await visibleFieldDefs(ctx, e), body.data, 'patch', existing.id);
+    await assertFieldWrite(ctx, e.key, body);
+    const patch = await validateData(ctx, e, await loadFields(ctx, e.id), body.data, 'patch', existing.id);
     const data = mergeData(existing.data, patch);
     const [row] = await ctx.db.update(records).set({ data, updatedAt: new Date() }).where(eq(records.id, existing.id)).returning();
     await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: 'record.updated', entity: 'record', recordId: existing.id, actorId: ctx.memberId, payload: { entityKey: e.key, changes: patch } });
@@ -233,6 +239,7 @@ export { recordsRoutes };
 /* ---------------- поиск по записям (палитра команд) ---------------- */
 export const dataSearchRoutes = new Hono<AppEnv>().get('/', zValidator('query', dataSearchQuery, validationHook), async c => {
   const ctx = ctxOf(c);
+  allowFieldQueries(ctx, ['records']);
   const { q, limit } = c.req.valid('query');
   const list = await ctx.db.select().from(entities).where(and(eq(entities.kind, 'custom'), isNull(entities.archivedAt))).orderBy(asc(entities.sortOrder), asc(entities.createdAt));
   const items: { entityKey: string; entityName: string; icon: string; id: string; title: string }[] = [];
