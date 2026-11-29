@@ -1108,3 +1108,30 @@ export const wipBalanceQuery = z.object({
   date: isoDate.optional(),
   workCenterId: uuid.optional(),
 });
+
+/* ---------------- сигналы MRP (Action / Exception Messages, задача #1485) ---------------- */
+
+export const mrpSignalsQuery = z.object({
+  status: z.enum(['open', 'applied', 'dismissed', 'all']).default('open'),
+  kind: z.enum(['expedite', 'de_expedite', 'cancel', 'shortage', 'late_order']).optional(),
+  severity: z.enum(['info', 'warn', 'critical']).optional(),
+  productId: uuid.optional(),
+  warehouseId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export const mrpRunBody = z.object({
+  step: z.enum(['week', 'month']).default('week'),
+  periods: z.coerce.number().int().min(1).max(52).default(8),
+  warehouseId: uuid.optional(),
+  byWarehouse: z.boolean().default(true),
+  includeObjects: z.boolean().default(true),
+  deExpediteThresholdDays: z.coerce.number().int().min(1).max(365).default(7),
+});
+
+export const mrpSignalApplyBody = z
+  .object({
+    suggestedDate: isoDate.optional(),
+    qty: positive(1e12).optional(),
+  })
+  .optional();

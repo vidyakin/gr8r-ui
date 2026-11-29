@@ -1137,3 +1137,45 @@ export const materialAllocationRows = pgTable(
     index('material_allocation_rows_item_idx').on(t.releaseItemId),
   ],
 );
+
+/** Сигналы MRP (Action / Exception Messages): expedite / de_expedite / cancel / shortage / late_order */
+export const mrpSignals = pgTable(
+  'mrp_signals',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Идентификатор прогона MRP, породившего сигнал */
+    runId: uuid('run_id').notNull(),
+    /** Вид сигнала: ускорить, отложить, отменить, дефицит, просроченный запуск */
+    kind: text('kind', { enum: ['expedite', 'de_expedite', 'cancel', 'shortage', 'late_order'] }).notNull(),
+    /** Критичность */
+    severity: text('severity', { enum: ['info', 'warn', 'critical'] }).notNull(),
+    productId: uuid('product_id').notNull(),
+    warehouseId: uuid('warehouse_id'),
+    /** Связанный документ: заказ поставщику / заказ на производство / заказ покупателя */
+    documentId: uuid('document_id'),
+    /** Предлагаемая дата переноса или запуска */
+    suggestedDate: date('suggested_date', { mode: 'string' }),
+    /** Количество дефицита или заказа */
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    status: text('status', { enum: ['open', 'applied', 'dismissed'] }).notNull().default('open'),
+    /** Контекст сигнала: pegging, исходная дата, задержка в днях, результат применения */
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    resolvedAt: ts('resolved_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('mrp_signals_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'mrp_signals_product_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'mrp_signals_warehouse_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'mrp_signals_document_fk' }).onDelete('set null'),
+    check('mrp_signals_kind_chk', sql`${t.kind} in ('expedite','de_expedite','cancel','shortage','late_order')`),
+    check('mrp_signals_severity_chk', sql`${t.severity} in ('info','warn','critical')`),
+    check('mrp_signals_status_chk', sql`${t.status} in ('open','applied','dismissed')`),
+    check('mrp_signals_qty_chk', sql`${t.qty} >= 0`),
+    index('mrp_signals_ws_status_idx').on(t.workspaceId, t.status, t.severity, t.createdAt),
+    index('mrp_signals_ws_run_idx').on(t.workspaceId, t.runId),
+    index('mrp_signals_ws_product_idx').on(t.workspaceId, t.productId),
+  ],
+);

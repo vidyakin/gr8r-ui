@@ -4,7 +4,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { asc, and, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { pctFromSettings, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, resolveSpecForProduct, resolveSubstitutesForDeficits, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
+import { applyMrpSignal, dismissMrpSignal, listMrpSignals, pctFromSettings, runMrpSignals, bomLines, calculateNeeds, createNeedsDrafts, createNeedsSupplierOrders, listProductionKinds, loadAvgCosts, manufacturedItems, postNeedsDrafts, productCategories, productionKinds, productionNeeds, productionStages, products, recordEvent, resolveSpecForProduct, resolveSubstitutesForDeficits, stockBalances, stockReservations, warehouses, workCenters, workspaces, writeOffDefects } from '@erp/db';
 import {
   bomLineCreate,
   bomLineUpdate,
@@ -23,6 +23,9 @@ import {
   itemUpdate,
   MATERIAL_PRICE_SOURCES,
   WASTE_PRICE_SOURCES,
+  mrpRunBody,
+  mrpSignalApplyBody,
+  mrpSignalsQuery,
   needsSupplierOrdersCreate,
   needsCalculateQuery,
   needsOrdersCreate,
@@ -662,6 +665,32 @@ export const productionRoutes = new Hono<AppEnv>()
     const body = c.req.valid('json');
     const res = await createNeedsSupplierOrders(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role }, { date: body.date, comment: body.comment, lines: body.lines });
     return c.json(res, 201);
+  })
+  // сигналы MRP (Action / Exception Messages): список, ручной пересчёт, применить, скрыть
+  .get('/mrp/signals', zValidator('query', mrpSignalsQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const q = c.req.valid('query');
+    const items = await listMrpSignals(ctx.db, q);
+    return c.json({ items });
+  })
+  .post('/mrp/run', write, zValidator('json', mrpRunBody.optional(), validationHook), async c => {
+    const ctx = ctxOf(c);
+    const body = c.req.valid('json') ?? {};
+    const res = await runMrpSignals(ctx.db, { workspaceId: ctx.workspaceId, actorId: ctx.memberId, role: ctx.role }, body);
+    return c.json(res, 201);
+  })
+  .post('/mrp/signals/:id/apply', write, zValidator('param', idParam, validationHook), zValidator('json', mrpSignalApplyBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const res = await applyMrpSignal(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role }, id, body);
+    return c.json(res);
+  })
+  .post('/mrp/signals/:id/dismiss', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const res = await dismissMrpSignal(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, id);
+    return c.json(res);
   })
   .patch('/settings', admin, zValidator('json', productionSettingsUpdate, validationHook), async c => {
     const ctx = ctxOf(c);

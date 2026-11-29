@@ -36,6 +36,7 @@ export * from './needs';
 export * from './production-plans';
 export * from './stock-levels';
 export * from './replenishment';
+export * from './mrp-signals';
 export * from './production-stages';
 export * from './production-wip';
 export * from './shift-allocation';
