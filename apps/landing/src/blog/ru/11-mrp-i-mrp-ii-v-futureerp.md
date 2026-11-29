@@ -63,11 +63,7 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <rect x="26" y="218" width="160" height="44" rx="9" fill="#eef2ff" stroke="#c7d2fe"/>
     <text x="106" y="237" text-anchor="middle" font-size="12" font-weight="600" fill="#1e1b4b">Нормы запаса</text>
     <text x="106" y="253" text-anchor="middle" font-size="10.5" fill="#475569">min/max, MOQ, кратность</text>
-
-    <!-- Стрелка 1->2 -->
     <line x1="202" y1="155" x2="240" y2="155" stroke="#6366f1" stroke-width="2" marker-end="url(#arr1)"/>
-
-    <!-- Колонка 2: Low-Level Code Netting -->
     <rect x="246" y="16" width="308" height="278" rx="14" fill="#ffffff" stroke="#6366f1" stroke-width="1.8"/>
     <text x="400" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#4f46e5">2. СКВОЗНОЙ MRP-ПРОГОН (LOW-LEVEL CODE)</text>
     <rect x="264" y="56" width="272" height="58" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
@@ -81,11 +77,7 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <rect x="264" y="216" width="272" height="60" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
     <text x="278" y="236" font-size="12" font-weight="700" fill="#0f172a">Уровень L2 — Сырьё и комплектующие</text>
     <text x="278" y="254" font-size="10.5" fill="#475569">Проверка аналогов → lead_days + буфер ОТК по календарю</text>
-
-    <!-- Стрелка 2->3 -->
     <line x1="556" y1="155" x2="594" y2="155" stroke="#6366f1" stroke-width="2" marker-end="url(#arr1)"/>
-
-    <!-- Колонка 3: Результат -->
     <rect x="600" y="16" width="208" height="278" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
     <text x="704" y="40" text-anchor="middle" font-size="12" font-weight="700" fill="#059669">3. ЧЕРНОВИКИ ЗАКАЗОВ</text>
     <rect x="614" y="60" width="180" height="54" rx="9" fill="#ecfdf5" stroke="#a7f3d0"/>
@@ -127,10 +119,7 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="96" y="79" text-anchor="middle" font-size="10.5" fill="#475569">или ручной запуск</text>
     <text x="96" y="96" text-anchor="middle" font-size="10.5" fill="#475569">«Запустить пересчёт»</text>
     <text x="96" y="118" text-anchor="middle" font-size="10" fill="#4f46e5">/production/needs</text>
-
     <line x1="181" y1="87" x2="215" y2="87" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr2)"/>
-
-    <!-- Шаг 2 -->
     <rect x="221" y="20" width="212" height="134" rx="12" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
     <text x="327" y="42" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Движок сигналов MRP</text>
     <text x="236" y="64" font-size="11" fill="#dc2626" font-weight="600">● shortage / late_order</text>
@@ -139,27 +128,19 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="236" y="115" font-size="10" fill="#475569">заказ приходит позже даты дефицита</text>
     <text x="236" y="135" font-size="11" fill="#475569" font-weight="600">● de_expedite / cancel</text>
     <text x="236" y="148" font-size="10" fill="#64748b">приходит слишком рано / нет спроса</text>
-
     <line x1="435" y1="87" x2="469" y2="87" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr2)"/>
-
-    <!-- Шаг 3 -->
     <rect x="475" y="20" width="154" height="134" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
     <text x="552" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">Оповещения</text>
     <text x="552" y="68" text-anchor="middle" font-size="10.5" fill="#78350f">Уведомления в системе</text>
     <text x="552" y="88" text-anchor="middle" font-size="10.5" fill="#78350f">Триггер автоматизаций</text>
     <text x="552" y="104" text-anchor="middle" font-size="10" fill="#b45309">trigger.mrp_signal</text>
     <text x="552" y="128" text-anchor="middle" font-size="10.5" fill="#78350f">Realtime на экране</text>
-
     <line x1="631" y1="87" x2="665" y2="87" stroke="#4f46e5" stroke-width="2" marker-end="url(#arr2)"/>
-
-    <!-- Шаг 4 -->
     <rect x="671" y="34" width="135" height="106" rx="12" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
     <text x="738" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">Быстрые действия</text>
     <text x="738" y="80" text-anchor="middle" font-size="10.5" fill="#047857">Перенос срока заказа</text>
     <text x="738" y="97" text-anchor="middle" font-size="10.5" fill="#047857">Создание черновика</text>
     <text x="738" y="114" text-anchor="middle" font-size="10.5" fill="#047857">Отмена лишнего заказа</text>
-
-    <!-- Обратная дуга (замкнутый контур) -->
     <path d="M738,142 L738,194 L96,194 L96,144" fill="none" stroke="#6366f1" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr2)"/>
     <text x="417" y="186" text-anchor="middle" font-size="11" font-weight="600" fill="#4f46e5">Изменённые даты и заказы сразу попадают в следующий прогон MRP</text>
   </svg>
@@ -210,8 +191,6 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="80" y="118" text-anchor="middle" font-size="10.5" fill="#1e293b">Участки и графики</text>
     <text x="80" y="146" text-anchor="middle" font-size="9.5" fill="#64748b">/production · /catalog</text>
     <line x1="154" y1="94" x2="171" y2="94" stroke="#4f46e5" stroke-width="1.8" marker-end="url(#arr3)"/>
-
-    <!-- Этап 2 -->
     <rect x="175" y="18" width="144" height="152" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
     <text x="247" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4f46e5">2. ПЛАН И СПРОС</text>
     <text x="247" y="64" text-anchor="middle" font-size="10.5" fill="#1e293b">Заказы покупателей</text>
@@ -220,8 +199,6 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="247" y="118" text-anchor="middle" font-size="10.5" fill="#1e293b">Проверка CTP</text>
     <text x="247" y="146" text-anchor="middle" font-size="9.5" fill="#64748b">/production/plans</text>
     <line x1="321" y1="94" x2="338" y2="94" stroke="#4f46e5" stroke-width="1.8" marker-end="url(#arr3)"/>
-
-    <!-- Этап 3 -->
     <rect x="342" y="18" width="144" height="152" rx="12" fill="#eef2ff" stroke="#6366f1" stroke-width="1.8"/>
     <text x="414" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#4f46e5">3. MRP И APS</text>
     <text x="414" y="64" text-anchor="middle" font-size="10.5" fill="#1e293b">Поуровневый MRP</text>
@@ -230,8 +207,6 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="414" y="118" text-anchor="middle" font-size="10.5" fill="#1e293b">Finite Capacity APS</text>
     <text x="414" y="146" text-anchor="middle" font-size="9.5" fill="#64748b">/needs · /planner</text>
     <line x1="488" y1="94" x2="505" y2="94" stroke="#4f46e5" stroke-width="1.8" marker-end="url(#arr3)"/>
-
-    <!-- Этап 4 -->
     <rect x="509" y="18" width="144" height="152" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
     <text x="581" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#059669">4. ИСПОЛНЕНИЕ</text>
     <text x="581" y="64" text-anchor="middle" font-size="10.5" fill="#064e3b">Закупки сырья</text>
@@ -240,8 +215,6 @@ modules: ["Производство", "Склад и торговля", "Авт�
     <text x="581" y="118" text-anchor="middle" font-size="10.5" fill="#064e3b">Отходы, брак, ОТК</text>
     <text x="581" y="146" text-anchor="middle" font-size="9.5" fill="#047857">/orders · /workbench</text>
     <line x1="655" y1="94" x2="672" y2="94" stroke="#4f46e5" stroke-width="1.8" marker-end="url(#arr3)"/>
-
-    <!-- Этап 5 -->
     <rect x="676" y="18" width="136" height="152" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
     <text x="744" y="40" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">5. ФИНАНСЫ</text>
     <text x="744" y="64" text-anchor="middle" font-size="10.5" fill="#78350f">Сдельная оплата</text>
