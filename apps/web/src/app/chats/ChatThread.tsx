@@ -1,10 +1,11 @@
 /* Лента сообщений активного чата с автопереводом на текущий язык интерфейса, раскрытием оригинала и оценкой перевода */
 import * as React from 'react';
-import { ArrowLeft, Languages, Link2, Loader2, MessageSquare, Send, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Languages, Link2, ListTodo, Loader2, MessageSquare, Send, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react';
 import { Avatar, Badge, Button, EmptyState, IconButton, Textarea } from '@/components/ui';
 import { fmtDateTime, useLocale, useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useWorkspace } from '../data/store';
+import { useTaskForm } from '../overlays/task-form';
 import { useChatActions, useChatMessages, type ChatListItem, type ChatMessageDto } from './data';
 
 interface ChatThreadProps {
@@ -18,12 +19,14 @@ function MessageBubble({
   isMine,
   locale,
   onFeedback,
+  onCreateTask,
   onDelete,
 }: {
   msg: ChatMessageDto;
   isMine: boolean;
   locale: string;
   onFeedback: (next: 'like' | 'dislike' | 'none') => void;
+  onCreateTask: (displayText: string) => void;
   onDelete: () => void;
 }) {
   const t = useT();
@@ -94,6 +97,9 @@ function MessageBubble({
             </IconButton>
           </>
         )}
+        <IconButton size="xs" label={t('chats.thread.createTask')} onClick={() => onCreateTask(displayText)}>
+          <ListTodo size={12} />
+        </IconButton>
         {isMine && (
           <IconButton size="xs" label={t('chats.thread.deleteMessage')} onClick={onDelete}>
             <Trash2 size={12} />
@@ -108,6 +114,7 @@ export function ChatThread({ chat, onOpenGuestLink, onBack }: ChatThreadProps) {
   const t = useT();
   const locale = useLocale();
   const { data } = useWorkspace();
+  const taskForm = useTaskForm();
   const actions = useChatActions();
   const messagesQuery = useChatMessages(chat.id);
   const [draft, setDraft] = React.useState('');
@@ -199,6 +206,23 @@ export function ChatThread({ chat, onOpenGuestLink, onBack }: ChatThreadProps) {
               isMine={msg.senderMemberId === data.me}
               locale={locale}
               onFeedback={fb => void actions.setFeedback(chat.id, msg.id, fb)}
+              onCreateTask={displayText => {
+                const interlocutor =
+                  (msg.senderMemberId && msg.senderMemberId !== data.me ? msg.senderMemberId : null) ??
+                  chat.members.find(m => m.memberId !== data.me)?.memberId ??
+                  data.me;
+                const firstLine = displayText.split(/\r?\n/)[0]?.trim() ?? displayText.trim();
+                const title = firstLine.length > 120 ? `${firstLine.slice(0, 117)}...` : firstLine;
+                const chatName = chat.title || chat.members.find(m => m.memberId !== data.me)?.name || chat.guestName || t('chats.title');
+                const author = msg.senderGuestName || msg.senderName;
+                const ctxLine = t('chats.thread.taskContext', { chat: chatName, author });
+                const origPart = displayText !== msg.originalText ? `\n\n(${msg.originalLanguage.toUpperCase()}): ${msg.originalText}` : '';
+                taskForm.open({
+                  title,
+                  desc: `${displayText}${origPart}\n\n— ${ctxLine}`,
+                  assignee: interlocutor,
+                });
+              }}
               onDelete={() => void actions.deleteMessage(chat.id, msg.id)}
             />
           ))

@@ -17,6 +17,7 @@ import { useCrmUi } from '../crm/ui-context';
 import { company as crmCompany } from '../crm/selectors';
 import { useEntities } from '../meta/data';
 import { useT } from '@/i18n';
+import { AiAgentLauncher } from '../ai-agent/panel';
 
 
 export interface Crumb {
@@ -143,6 +144,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
         <span className="lbltxt">{t('nav.searchHint')}</span>
         <span className="kbd">{MOD}K</span>
       </button>
+      <AiAgentLauncher />
       <IconButton label={t('help.open')} shortcut="F1" onClick={() => help.toggle()}>
         <CircleHelp size={16} />
       </IconButton>

@@ -3,6 +3,12 @@ import type { Widen } from '../types';
 import type { errors as E } from '../en/errors';
 
 export const errors: Widen<typeof E> = {
+  ai_agent_not_configured: 'Conecta un proveedor de IA en Ajustes → Integraciones.',
+  ai_agent_key_required: 'Reemplaza o elimina la clave de API al cambiar la URL del proveedor.',
+  ai_agent_provider_error: 'El proveedor de IA no pudo responder. Revisa los ajustes o inténtalo de nuevo.',
+  ai_agent_incomplete: 'El agente no pudo completar la consulta. Prueba con una pregunta más específica.',
+  ai_agent_plan_unavailable: 'Este plan ya no está pendiente de confirmación.',
+  ai_agent_plan_failed: 'No se pudo aplicar uno de los cambios del plan.',
   ip_self_lockout: "Incluye tu dirección IP actual antes de guardar la lista.",
   ip_blocked: "Esta dirección IP no tiene acceso al espacio de trabajo.",
   totp_required: "Activa la autenticación de dos factores para acceder a este espacio de trabajo.",
@@ -27,7 +33,8 @@ export const errors: Widen<typeof E> = {
   conflict: 'Ya existe un registro con el mismo valor único',
   module_expired: 'El plazo del módulo ha finalizado: está en modo de solo lectura. Amplía el plan para editar datos',
   limit_exceeded: 'Esta acción superaría el límite del plan. Pide al administrador que amplíe el plan',
-  field_forbidden: 'No tienes permiso para editar un campo oculto',
+  field_forbidden: 'No tienes acceso a un campo necesario para esta operación',
+  invalid_field_permission: 'El permiso hace referencia a un campo desconocido o duplicado',
   section_forbidden: 'Esta sección está oculta según tus cargos. Pide acceso al administrador',
   module_disabled: 'Esta sección no está incluida en tu plan. Pide al administrador que conecte el módulo',
   plan_in_use: 'No se puede eliminar el plan: es el plan predeterminado o está asignado a espacios de trabajo',

@@ -58,7 +58,7 @@ import {
 } from '@erp/shared';
 import { z } from 'zod';
 import { crud, ctxOf, validationHook } from '../crud';
-import { hiddenFieldsOf } from '../field-access';
+import { hasFieldReadRestrictions, hiddenFieldsOf } from '../field-access';
 import { AppError, forbidden, notFound } from '../errors';
 import { hasRole, requireRole } from '../middleware';
 import { assertObjectRef, sanitizeRichText, withApiTokenNames } from '@erp/db';
@@ -419,11 +419,11 @@ export const activityRoutes = crud({
   query: activityQuery,
   sortable: { createdAt: activity.createdAt },
   defaultSort: '-createdAt',
-  search: [activity.verb, activity.extra],
+  search: async ctx => (await hasFieldReadRestrictions(ctx)) ? [activity.verb] : [activity.verb, activity.extra],
   disabled: ['create', 'update', 'delete'],
   filters: q => [q.projectId ? eq(activity.projectId, q.projectId) : undefined, q.taskId ? eq(activity.taskId, q.taskId) : undefined, q.actorId ? eq(activity.actorId, q.actorId) : undefined],
   // «через агента: <название токена>» (задача 1287)
-  decorate: (ctx, rows) => withApiTokenNames(ctx.db, rows),
+  decorate: async (ctx, rows) => withApiTokenNames(ctx.db, (await hasFieldReadRestrictions(ctx)) ? rows.map(row => ({ ...row, extra: '' })) : rows),
 });
 
 /** Журнал событий (только чтение): `?since=<event id>` — догнать пропущенное после обрыва WebSocket (uuid v7 сортируется по времени) */
@@ -440,6 +440,7 @@ export const eventRoutes = crud({
   // события закрытых проектов (со снимками записей в payload) участнику без доступа не отдаём
   filters: q => [dsql`not app_event_hidden(${events.entity}, ${events.recordId})`, dsql`${events.id} > ${q.since ?? '00000000-0000-0000-0000-000000000000'}::uuid`, q.entity ? eq(events.entity, q.entity) : undefined, q.type ? eq(events.type, q.type) : undefined, q.recordId ? eq(events.recordId, q.recordId) : undefined],
   decorate: async (ctx, rows) => {
+    if (await hasFieldReadRestrictions(ctx)) return withApiTokenNames(ctx.db, rows.map(row => ({ ...row, payload: {} })));
     const hidden = await hiddenFieldsOf(ctx);
     const visible = hidden.length ? rows.map(row => {
       const entity = row.entity === 'record' && typeof row.payload.entityKey === 'string' ? row.payload.entityKey

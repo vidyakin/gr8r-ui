@@ -35,10 +35,10 @@ export const MODULES: readonly ModuleDef[] = [
     paths: [
       '/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/attachments', '/activity', '/events',
       '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/organizations', '/bank-accounts', '/warehouses', '/cost-items',
-      '/companies', '/contacts', '/positions', '/departments', '/product-kinds', '/secrets', '/security', '/license', '/api-tokens', '/webhooks', '/project-templates', '/mailboxes', '/emails', '/whiteboards', '/chats', '/kb',
+      '/companies', '/contacts', '/positions', '/departments', '/product-kinds', '/secrets', '/ai-agent', '/security', '/license', '/api-tokens', '/webhooks', '/project-templates', '/mailboxes', '/emails', '/whiteboards', '/chats', '/kb',
     ],
     sections: ['home', 'inbox', 'email', 'mytasks', 'favorites', 'notifications', 'overview', 'projects', 'tasks', 'calendar', 'timeline', 'members', 'activity', 'archive', 'search', 'settings', 'upgrade', 'system', 'catalog', 'crmCompanies', 'crmContacts', 'whiteboards', 'chats', 'kb'],
-    settings: ['workspace', 'appearance', 'language', 'datetime', 'members', 'teams', 'projects', 'permissions', 'data-model', 'organizations', 'warehouses', 'cost-items', 'positions', 'departments', 'product-kinds', 'project-templates', 'mail'],
+    settings: ['workspace', 'appearance', 'language', 'datetime', 'members', 'teams', 'projects', 'permissions', 'data-model', 'organizations', 'warehouses', 'cost-items', 'positions', 'departments', 'product-kinds', 'project-templates', 'mail', 'integrations'],
     jobs: ['noop', 'index.create', 'index.drop', 'module_request.notify', 'email.send', 'email.sync'],
   }),
   def({
@@ -58,6 +58,7 @@ export const MODULES: readonly ModuleDef[] = [
     hooks: ['prices'],
     sections: ['sales', 'salesProfit', 'purchases', 'stockDocs', 'processingDocs', 'inventory', 'inUse', 'serials', 'batches', 'stockAging', 'landedCosts', 'priceList', 'priceSettings', 'priceKinds', 'discountRules', 'promoCodes', 'loyaltyCards', 'loyaltyProgram', 'crmQuoteTemplates', 'supplierRatings'],
     jobs: ['document.pdf', 'document.docx', 'settlement.act_pdf'],
+    nodes: ['action.send_stock_report'],
   }),
   def({
     id: 'production',
@@ -123,7 +124,6 @@ export const MODULES: readonly ModuleDef[] = [
     requires: ['money'],
     paths: ['/bank-connections', '/payment-links', '/integrations'],
     hooks: ['yookassa'],
-    settings: ['integrations'],
     jobs: ['bank.sync', 'yookassa.payment', '1c.sync'],
   }),
   // Транспорт (сессия 50, docs/architecture/fleet.md): автопарк, рейсы и экран диспетчера (1211); заявки на перевозку, тарифы

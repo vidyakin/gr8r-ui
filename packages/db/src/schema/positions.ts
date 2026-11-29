@@ -1,6 +1,6 @@
 /* Должности сотрудников и виды номенклатуры (задача 1172, docs/architecture/positions.md). Таблицы арендатора: workspace_id + RLS. */
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { RECORD_SCOPES } from '@erp/shared';
 import { createdAt, pk, updatedAt } from './columns';
 import { members } from './people';
@@ -61,6 +61,23 @@ export const memberPositions = pgTable(
     foreignKey({ columns: [t.workspaceId, t.memberId], foreignColumns: [members.workspaceId, members.id], name: 'member_positions_member_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.positionId], foreignColumns: [positions.workspaceId, positions.id], name: 'member_positions_position_fk' }).onDelete('cascade'),
     index('member_positions_position_idx').on(t.positionId),
+  ],
+);
+
+/** Явные ограничения по полям. Отсутствие строки открывает обе операции. */
+export const positionFieldPermissions = pgTable(
+  'position_field_permissions',
+  {
+    workspaceId: wsCol(),
+    positionId: uuid('position_id').notNull(),
+    fieldKey: text('field_key').notNull(),
+    canRead: boolean('can_read').notNull(),
+    canWrite: boolean('can_write').notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.positionId, t.fieldKey] }),
+    foreignKey({ columns: [t.workspaceId, t.positionId], foreignColumns: [positions.workspaceId, positions.id], name: 'position_field_permissions_position_fk' }).onDelete('cascade'),
+    check('position_field_permissions_restricted_chk', sql`not (${t.canRead} and ${t.canWrite})`),
   ],
 );
 

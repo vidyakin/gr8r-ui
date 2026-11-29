@@ -4,7 +4,6 @@ import { desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { aiChatSessions, companies, contacts, crmActivities, leads, loadCase, markFirstResponse, dealContacts, dealStageHistory, deals, loadStage, planStageChange, recalcSettlementMode, recordStageChange } from '@erp/db';
 import {
-  assertNoHiddenFieldWrite,
   maskFields,
   maskRows,
   companyCreate,
@@ -30,7 +29,7 @@ import { hasRole, requireRole } from '../middleware';
 import { analyzeWebsiteWithAi, draftOutreachWithAi } from '../crm/website-ai';
 import { scrapeWebsite } from '../crm/website-scraper';
 import { customForCreate, customForUpdate } from '../meta/service';
-import { hiddenFieldsOf, requireVisibleFields } from '../field-access';
+import { hiddenFieldsOf } from '../field-access';
 import { assertOwnerAssignment, attributionPatch } from './helpers';
 import { assertRequisites } from './documents';
 
@@ -55,13 +54,11 @@ export const companyRoutes = crud({
     q.role === 'supplier' ? eq(companies.isSupplier, true) : q.role === 'customer' ? eq(companies.isCustomer, true) : undefined,
   ],
   prepareCreate: async (ctx, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('company', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId);
     assertRequisites(body);
     return { ownerId: body.ownerId ?? ctx.memberId, ...pickAttr(await attributionPatch(ctx, body)), ...(await customForCreate(ctx, 'company', body.custom)) };
   },
   prepareUpdate: async (ctx, existing, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('company', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId, existing.ownerId);
     // реквизиты проверяются по итоговому состоянию: тип, ИНН, КПП и ОГРН зависят друг от друга
     assertRequisites({ ...existing, ...body });
@@ -88,12 +85,10 @@ export const contactRoutes = crud({
   decorate: async (ctx, rows) => maskRows('contact', rows, await hiddenFieldsOf(ctx)),
   filters: q => [q.companyId ? eq(contacts.companyId, q.companyId) : undefined, q.ownerId ? eq(contacts.ownerId, q.ownerId) : undefined],
   prepareCreate: async (ctx, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('contact', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId);
     return { ownerId: body.ownerId ?? ctx.memberId, ...(await customForCreate(ctx, 'contact', body.custom)) };
   },
   prepareUpdate: async (ctx, existing, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('contact', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId, existing.ownerId);
     return customForUpdate(ctx, 'contact', existing.custom, body.custom, existing.id);
   },
@@ -146,7 +141,6 @@ const dealBase = crud({
     q.campaignId ? eq(deals.campaignId, q.campaignId) : undefined,
   ],
   prepareCreate: async (ctx, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('deal', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId);
     const attr = await dealAttribution(ctx, body);
     const custom = await customForCreate(ctx, 'deal', body.custom);
@@ -165,7 +159,6 @@ const dealBase = crud({
     await recordStageChange(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId }, row, { to: await loadStage(ctx.db, row.stageId), from: null });
   },
   prepareUpdate: async (ctx, existing, body) => {
-    requireVisibleFields(assertNoHiddenFieldWrite('deal', await ctx.c.req.json(), await hiddenFieldsOf(ctx)));
     await assertOwnerAssignment(ctx, body.ownerId, existing.ownerId);
     const custom = await customForUpdate(ctx, 'deal', existing.custom, body.custom, existing.id);
     const attr = pickAttr(await attributionPatch(ctx, body, existing));

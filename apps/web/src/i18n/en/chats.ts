@@ -33,6 +33,8 @@ export const chats = {
     like: 'Good translation',
     dislike: 'Poor translation',
     deleteMessage: 'Delete message',
+    createTask: 'Create task',
+    taskContext: 'From chat "{chat}" ({author})',
     noMessages: 'No messages yet',
     noMessagesHint: 'Send the first message — it will be translated automatically for each participant.',
     guestLink: 'Guest link',

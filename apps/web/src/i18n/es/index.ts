@@ -1,3 +1,4 @@
+import { aiAgent } from './ai-agent';
 /* Испанский словарь: форма обязана совпадать с ../en (Widen), иначе ошибка типов */
 import { automations } from './automations';
 import { catalog, enums } from './catalog';
@@ -57,4 +58,4 @@ import { icExport } from './ic-export';
 import { icExchange } from './ic-exchange';
 import { icSync } from './ic-sync';
 
-export const es = { icLinks, icExport, icExchange, icSync, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };
+export const es = { icLinks, icExport, icExchange, icSync, aiAgent, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };

@@ -49,3 +49,4 @@ export * from './mining';
 export * from './webhooks';
 export * from './supplier-portal';
 export * from './kb';
+export * from './ai-agent';

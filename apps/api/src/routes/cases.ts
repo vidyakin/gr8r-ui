@@ -23,7 +23,7 @@ import { caseCreate, caseFormCreate, caseFormQuery, caseFormUpdate, caseQuery, c
 import { crud, ctxOf, validationHook, escapeLike } from '../crud';
 import { AppError, notFound } from '../errors';
 import { hasRole, requireRole } from '../middleware';
-import { hiddenFieldsOf } from '../field-access';
+import { allowFieldQueries, assertFieldFilters, assertFieldWrite, hiddenFieldsOf, visibleSearchColumns } from '../field-access';
 import { customForCreate, customForUpdate } from '../meta/service';
 import { assertOwnerAssignment } from './helpers';
 import type { AppEnv } from '../types';
@@ -41,6 +41,7 @@ export const caseRoutes = new Hono<AppEnv>()
   .get('/', zValidator('query', caseQuery, validationHook), async c => {
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
+    const search = q.q ? await visibleSearchColumns(ctx, 'case', [cases.subject, cases.number, cases.description]) : [];
     const conds: (SQL | undefined)[] = [
       q.status ? eq(cases.status, q.status) : undefined,
       q.open === 'true' ? inArray(cases.status, ['new', 'in_progress', 'waiting']) : q.open === 'false' ? inArray(cases.status, ['resolved', 'closed']) : undefined,
@@ -50,7 +51,7 @@ export const caseRoutes = new Hono<AppEnv>()
       q.companyId ? eq(cases.companyId, q.companyId) : undefined,
       q.contactId ? eq(cases.contactId, q.contactId) : undefined,
       q.overdue === true ? overdueSql(new Date()) : undefined,
-      q.q ? or(ilike(cases.subject, `%${escapeLike(q.q)}%`), ilike(cases.number, `%${escapeLike(q.q)}%`), ilike(cases.description, `%${escapeLike(q.q)}%`)) : undefined,
+      q.q ? or(...search.map(column => ilike(column, `%${escapeLike(q.q!)}%`))) ?? sql`false` : undefined,
     ];
     const where = and(...conds);
     const sortParts = (q.sort ?? '-createdAt').split(',').filter(Boolean);
@@ -62,6 +63,8 @@ export const caseRoutes = new Hono<AppEnv>()
       order.push(desc_ ? desc(col) : asc(col));
     }
     order.push(desc(cases.id));
+    await assertFieldFilters(ctx, 'case', where, ...order);
+    allowFieldQueries(ctx, ['case']);
     const items = await ctx.db.select().from(cases).where(where).orderBy(...order).limit(q.limit).offset(q.offset);
     const [{ n }] = await ctx.db.select({ n: count() }).from(cases).where(where);
     return c.json({ items: maskRows('case', items, await hiddenFieldsOf(ctx)), total: n, limit: q.limit, offset: q.offset });
@@ -71,6 +74,9 @@ export const caseRoutes = new Hono<AppEnv>()
   .post('/', write, zValidator('json', caseCreate, validationHook), async c => {
     const ctx = ctxOf(c);
     const b = c.req.valid('json');
+    await assertFieldWrite(ctx, 'case', await c.req.json());
+    allowFieldQueries(ctx, ['case']);
+    allowFieldQueries(ctx, ['case'], 'write');
     await assertOwnerAssignment(ctx, b.ownerId);
     const custom = (await customForCreate(ctx, 'case', b.custom)).custom;
     const row = await insertCase(ctx.db, caseCtx(ctx), { ...b, ...(custom ? { custom } : {}) });
@@ -80,6 +86,7 @@ export const caseRoutes = new Hono<AppEnv>()
   .get('/:id', zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
     const { id } = c.req.valid('param');
+    allowFieldQueries(ctx, ['case']);
     const row = await loadCase(ctx.db, id);
     const emails = await listEmails(ctx.db, mailCtx(ctx), { caseId: id }, 200, 0);
     const activities = await ctx.db.select().from(crmActivities).where(eq(crmActivities.caseId, id)).orderBy(desc(crmActivities.createdAt), desc(crmActivities.id)).limit(200);
@@ -89,6 +96,9 @@ export const caseRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const { id } = c.req.valid('param');
     const { custom: customIn, ...rest } = c.req.valid('json');
+    await assertFieldWrite(ctx, 'case', await c.req.json());
+    allowFieldQueries(ctx, ['case']);
+    allowFieldQueries(ctx, ['case'], 'write');
     const existing = await loadCase(ctx.db, id);
     await assertOwnerAssignment(ctx, rest.ownerId, existing.ownerId);
     const custom = customIn !== undefined ? (await customForUpdate(ctx, 'case', existing.custom, customIn, id)).custom : undefined;

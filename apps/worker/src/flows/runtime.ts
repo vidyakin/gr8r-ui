@@ -3,6 +3,7 @@ import { queueAutomationEmail, readSecret, type Db } from '@erp/db';
 import { TELEGRAM_TOKEN_SECRET, telegramSendMessage, type EventVia, FlowContext, HttpRequest, HttpResult, NodeRuntime } from '@erp/shared';
 import { guardedFetch, type HttpOptions } from './http';
 import { addComment, assignLead, createLead, createTask, moveDealAction, notifyMember, submitApproval, updateField } from './records';
+import { queueStockReport } from './stock-report';
 
 export interface RuntimeDeps {
   db: Db;
@@ -37,6 +38,7 @@ export function makeRuntime(d: RuntimeDeps): NodeRuntime {
       return telegramSendMessage(token, a, { fetch: d.telegramFetch, timeoutMs: d.http.timeoutMs });
     },
     sendEmail: a => queueAutomationEmail(d.db, d.workspaceId, d.via, a),
+    sendStockReport: a => queueStockReport(d.db, d.workspaceId, d.via, a),
     http: req => (d.httpImpl ? d.httpImpl(req) : guardedFetch(req, d.http)),
   };
 }

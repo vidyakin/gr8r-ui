@@ -35,7 +35,7 @@ import { calendarContext } from './planning';
 import { planOrderedQty } from './production-plans';
 import { loadObjectDemandFlows } from './replenishment-objects';
 import { lastSupplierPrice, supplierHistory } from './stock-levels';
-import { companies, documentLines, documents, manufacturedItems, productManufacturing, productionComponents, productionHeaders, productionItems, productionPlanLines, productionPlans, products, stockBalances, stockLevels, stockReservations, warehouses, workCenters } from './schema';
+import { companies, documentLines, documents, manufacturedItems, productManufacturing, productionComponents, productionHeaders, productionItems, productionPlanLines, productionPlans, products, stockBalances, stockLevels, stockMoves, stockReservations, warehouses, workCenters } from './schema';
 
 /* ---------------- параметры расчёта ---------------- */
 
@@ -471,6 +471,47 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
 /** Дата потребности: начало первого периода с заказом, иначе ближайшее ожидаемое поступление */
 const dueDateOf = (forecast: ForecastPeriod[], incoming: StockFlow[]): string | null =>
   forecast.find(f => dec(f.order) > 0n)?.period ?? [...incoming].sort((a, b) => a.date.localeCompare(b.date))[0]?.date ?? null;
+
+/** Дни до исчерпания текущего остатка по фактическим расходам последних завершённых дней.
+    Расчёт ведётся по складам: перемещения, возвраты и будущие поставки не считаются расходом. */
+export async function stockDepletionForecast(db: Db, query: {
+  days: number; historyDays: number; warehouseId?: string; productId?: string; limit: number; offset: number;
+}) {
+  const asOf = today();
+  const since = shiftDays(asOf, -query.historyDays);
+  const consumption = db.select({
+    productId: stockMoves.productId,
+    warehouseId: stockMoves.warehouseId,
+    qty: sql<string>`-sum(${stockMoves.qty})`.as('consumed'),
+  }).from(stockMoves)
+    .innerJoin(documents, and(eq(documents.workspaceId, stockMoves.workspaceId), eq(documents.id, stockMoves.documentId)))
+    .where(and(
+      eq(documents.status, 'posted'),
+      inArray(documents.type, ['realization', 'write_off', 'production', 'material_allocation', 'work_order', 'tolling_report']),
+      sql`${stockMoves.qty} < 0 and ${stockMoves.movedAt} >= ${since} and ${stockMoves.movedAt} < ${asOf}`,
+      query.warehouseId ? eq(stockMoves.warehouseId, query.warehouseId) : undefined,
+      query.productId ? eq(stockMoves.productId, query.productId) : undefined,
+    ))
+    .groupBy(stockMoves.productId, stockMoves.warehouseId).as('consumption');
+  const balance = sql<string>`coalesce(${stockBalances.qty}, 0)`;
+  const days = sql<number>`ceil(greatest(${balance}, 0) * ${query.historyDays} / ${consumption.qty})`;
+  const rows = await db.select({
+    productId: products.id, productName: products.name, unitCode: products.unitCode,
+    warehouseId: warehouses.id, warehouseName: warehouses.name, balance,
+    consumed: consumption.qty,
+    avgPerDay: sql<string>`round(${consumption.qty} / ${query.historyDays}, 6)`,
+    daysUntilDepletion: days.mapWith(Number),
+  }).from(consumption)
+    .innerJoin(products, eq(products.id, consumption.productId))
+    .innerJoin(warehouses, eq(warehouses.id, consumption.warehouseId))
+    .leftJoin(stockBalances, and(eq(stockBalances.productId, consumption.productId), eq(stockBalances.warehouseId, consumption.warehouseId)))
+    .where(sql`${days} <= ${query.days}`)
+    .orderBy(days, products.id, warehouses.id).limit(query.limit + 1).offset(query.offset);
+  return {
+    asOf, since, days: query.days, historyDays: query.historyDays, nextOffset: rows.length > query.limit ? query.offset + query.limit : null,
+    items: rows.slice(0, query.limit).map(row => ({ ...row, depletionDate: shiftDays(asOf, row.daysUntilDepletion) })),
+  };
+}
 
 /** Средние продажи в день за N прошлых периодов (проведённые реализации) */
 async function salesPerDay(db: Db, productIds: string[], from: string, step: 'day' | 'week' | 'month', periods: number, defaultWh: string | null): Promise<Map<string, string>> {

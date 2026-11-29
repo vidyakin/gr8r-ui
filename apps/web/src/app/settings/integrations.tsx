@@ -19,6 +19,8 @@ import { BankConnections } from './bank-connections';
 import { SettingsHead, SRow } from './parts';
 import { TelegramSettings } from './telegram-settings';
 import { WebhooksSettings } from './webhooks-settings';
+import { useLicense } from '../licensing/data';
+import { AiAgentSettings } from './ai-agent-settings';
 
 interface SecretItem {
   key: string;
@@ -30,8 +32,9 @@ export function IntegrationsSection({ title }: { title: string }) {
   const ws = useWsId();
   const qc = useQueryClient();
   const isAdmin = useIsAdmin();
+  const hasIntegrations = useLicense().data?.modules.includes('integrations');
   const queryKey = ['ws', ws, 'secrets'] as const;
-  const list = useQuery({ queryKey, enabled: isAdmin, staleTime: Infinity, queryFn: () => call<{ available: boolean; items: SecretItem[] }>(ws, 'GET', '/secrets') });
+  const list = useQuery({ queryKey, enabled: isAdmin && !!hasIntegrations, staleTime: Infinity, queryFn: () => call<{ available: boolean; items: SecretItem[] }>(ws, 'GET', '/secrets') });
   const [editing, setEditing] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [name, setName] = React.useState('');
@@ -86,7 +89,8 @@ export function IntegrationsSection({ title }: { title: string }) {
       <SettingsHead title={title} lead={t('secrets.lead')} />
       {!isAdmin ? (
         <Alert tone="info" className="mb-3">{t('secrets.onlyAdmins')}</Alert>
-      ) : (
+      ) : <AiAgentSettings key={ws} ws={ws} />}
+      {isAdmin && hasIntegrations && (
         <>
         <BankConnections secretsAvailable={available} />
         <TelegramSettings isSet={items.some(s => s.key === TELEGRAM_TOKEN_SECRET)} available={available} />

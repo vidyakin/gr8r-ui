@@ -9,3 +9,5 @@ const tr = (key: string, fallback: string) => (hasKey(key) ? t(key) : fallback);
 export const nodeLabel = (def: Pick<AnyNodeDef, 'type' | 'label'>) => tr(`${base(def.type)}.label`, def.label);
 export const nodeDescription = (def: Pick<AnyNodeDef, 'type' | 'description'>) => tr(`${base(def.type)}.description`, def.description ?? '');
 export const paramTitle = (type: string, key: string, fallback: string) => tr(`${base(type)}.params.${key}`, fallback);
+export const paramHint = (type: string, key: string, fallback = '') => tr(`${base(type)}.hints.${key}`, fallback);
+export const paramOption = (type: string, key: string, value: string, fallback: string) => tr(`${base(type)}.options.${key}.${value}`, fallback);

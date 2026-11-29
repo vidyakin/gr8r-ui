@@ -17,11 +17,13 @@ sources:
   - apps/web/src/i18n/ru/secrets.ts
   - apps/web/src/i18n/ru/ic-sync.ts
   - apps/api/src/routes/secrets.ts
-verified: 183d7401ab
+verified: b242addb52
 screenshots: []
 ---
 
 # Секреты, вебхуки и интеграции
+
+Настройка встроенного [ИИ-агента](../howto/ai-agent.md) доступна владельцу и администратору в разделе «Интеграции» любого воркспейса.
 
 ## Для чего раздел
 

@@ -15,6 +15,11 @@ const kindIds = z.array(uuid).max(200);
 const recordScope = z.enum(RECORD_SCOPES);
 /** Скрытые чувствительные поля (системные ключи и custom:<entity>.<key>) */
 const hiddenFields = z.array(z.string().trim().min(1).max(120)).max(200);
+const fieldPermissions = z.array(z.object({
+  fieldKey: z.string().max(160).regex(/^(field|custom):[a-zA-Z0-9_]+\.[a-zA-Z0-9_]+$/),
+  canRead: z.boolean(),
+  canWrite: z.boolean(),
+})).refine(rules => new Set(rules.map(rule => rule.fieldKey)).size === rules.length, 'Duplicate field permission');
 
 export const productKindSave = z.object({ name, type: z.enum(PRODUCT_KIND_TYPES).default('goods'), sortOrder: sortOrder.optional() });
 // у обновления значений по умолчанию нет: непришедшее поле не меняется
@@ -27,6 +32,7 @@ export const positionSave = z.object({
   productKindIds: kindIds.default([]),
   recordScope: recordScope.default('all'),
   hiddenFields: hiddenFields.default([]),
+  fieldPermissions: fieldPermissions.optional(),
   sortOrder: sortOrder.optional(),
 });
 export const positionUpdate = z.object({
@@ -36,6 +42,7 @@ export const positionUpdate = z.object({
   productKindIds: kindIds.optional(),
   recordScope: recordScope.optional(),
   hiddenFields: hiddenFields.optional(),
+  fieldPermissions: fieldPermissions.optional(),
   sortOrder: sortOrder.optional(),
 });
 

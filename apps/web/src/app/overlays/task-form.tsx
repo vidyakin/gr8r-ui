@@ -15,7 +15,7 @@ import { TaskEditorCtx, useTaskDrawer } from './task-drawer';
 import { useObjectFieldVisible } from '../objects/fields';
 import { useObjectOptions } from '../objects/data';
 
-export type TaskDefaults = Partial<Pick<Task, 'project' | 'status' | 'assignee' | 'priority' | 'due' | 'labels'>>;
+export type TaskDefaults = Partial<Pick<Task, 'project' | 'status' | 'assignee' | 'priority' | 'due' | 'labels' | 'title' | 'desc' | 'object'>>;
 
 export interface TaskFormApi {
   /** Открыть форму новой задачи с предзаполненными полями */
@@ -60,8 +60,8 @@ export function TaskFormProvider({ children }: { children: React.ReactNode }) {
     const want = defaults.project ?? cur ?? visible.find(p => p.status !== 'complete')?.id;
     const pid = canSee(d, project(d, want)) ? want! : visible[0]!.id;
     setForm({
-      title: '',
-      desc: '',
+      title: defaults.title ?? '',
+      desc: defaults.desc ?? '',
       project: pid,
       status: defaults.status ?? 'todo',
       assignee: defaults.assignee !== undefined ? defaults.assignee : d.me,
@@ -69,7 +69,7 @@ export function TaskFormProvider({ children }: { children: React.ReactNode }) {
       due: defaults.due ?? null,
       start: null,
       labels: defaults.labels ?? [],
-      object: null,
+      object: defaults.object ?? null,
       weight: '',
       recur: null,
       subtasks: [],

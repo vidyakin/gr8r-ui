@@ -4,6 +4,7 @@
    Запись идёт методами POST/PATCH с JSON-телом (docs/architecture/mcp.md, «Запись»). */
 import type { Hono } from 'hono';
 import { INTERNAL_HEADER, INTERNAL_IP_HEADER, INTERNAL_SECRET } from '../token-rate';
+import { internalTenantRequests, type InternalTenant } from '../internal-tenant-request';
 import type { AppEnv } from '../types';
 
 export type CallResult = { ok: true; data: unknown } | { ok: false; code: string; message: string; status: number };
@@ -18,7 +19,8 @@ export interface CallOptions {
   query?: Query;
   /** JSON-тело запроса (только для POST/PATCH) */
   body?: unknown;
-  authorization: string;
+  authorization?: string;
+  tenant?: InternalTenant;
   workspaceId: string;
   ip: string;
   userAgent?: string;
@@ -32,16 +34,19 @@ const withQuery = (path: string, query: Query = {}): string => {
 /** Вызов в собственное приложение под исходными заголовками токена. Относительный путь может включать query. */
 export async function callApi(app: Hono<AppEnv>, path: string, options: CallOptions): Promise<CallResult> {
   const { method = 'GET', query, body, authorization, workspaceId, ip, userAgent } = options;
-  const headers: Record<string, string> = { authorization, 'x-workspace-id': workspaceId, [INTERNAL_HEADER]: INTERNAL_SECRET, [INTERNAL_IP_HEADER]: ip };
+  const headers: Record<string, string> = { 'x-workspace-id': workspaceId, [INTERNAL_HEADER]: INTERNAL_SECRET, [INTERNAL_IP_HEADER]: ip };
+  if (authorization) headers.authorization = authorization;
   if (userAgent) headers['user-agent'] = userAgent;
   if (method !== 'GET') headers['content-type'] = 'application/json';
   let res: Response;
   try {
-    res = await app.request(withQuery(path, query), {
+    const request = new Request('http://localhost' + withQuery(path, query), {
       method,
       headers,
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
+    if (options.tenant) internalTenantRequests.set(request, options.tenant);
+    res = await app.request(request);
   } catch (e) {
     return { ok: false, code: 'internal_error', message: e instanceof Error ? e.message : 'Internal request failed', status: 500 };
   }

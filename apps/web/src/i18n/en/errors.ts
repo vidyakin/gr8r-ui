@@ -1,6 +1,12 @@
 /* Ошибки API по коду (error.code). Параметры берутся из error.details. На английском приоритет у текста сервера —
    он точнее; ключ здесь нужен, чтобы перевести код на другие языки (см. errorMessage в data/api.ts) */
 export const errors = {
+  ai_agent_not_configured: 'Connect an AI provider in Settings → Integrations.',
+  ai_agent_key_required: 'Replace or remove the API key when changing the provider URL.',
+  ai_agent_provider_error: 'The AI provider could not answer. Check the settings or try again.',
+  ai_agent_incomplete: 'The agent could not finish this request. Try a more specific question.',
+  ai_agent_plan_unavailable: 'This plan is no longer pending.',
+  ai_agent_plan_failed: 'A change in the plan could not be applied.',
   ip_self_lockout: "Include your current IP address before saving the allowlist.",
   ip_blocked: "This IP address is not allowed in this workspace.",
   totp_required: "Set up two-factor authentication to access this workspace.",
@@ -25,7 +31,8 @@ export const errors = {
   conflict: 'A record with the same unique value already exists',
   module_expired: 'The module’s term has ended: it is read-only. Extend the plan to edit data',
   limit_exceeded: 'This action would exceed the plan limit. Ask the administrator to extend the plan',
-  field_forbidden: 'You do not have permission to edit a hidden field',
+  field_forbidden: 'You do not have access to a field required by this operation',
+  invalid_field_permission: 'The field permission refers to an unknown or duplicate field',
   section_forbidden: 'This section is hidden by your positions. Ask the administrator for access',
   module_disabled: 'This section is not included in your plan. Ask the administrator to connect the module',
   plan_in_use: 'The plan cannot be deleted: it is the default plan or is assigned to workspaces',

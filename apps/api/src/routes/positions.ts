@@ -9,6 +9,7 @@ import {
   deletePosition,
   deleteProductKind,
   listPositions,
+  listFieldCatalog,
   listProductKinds,
   myPositions,
   setMemberPositions,
@@ -42,6 +43,7 @@ export const productKindRoutes = new Hono<AppEnv>()
 
 export const positionRoutes = new Hono<AppEnv>()
   .get('/', async c => c.json({ items: await listPositions(ctxOf(c).db) }))
+  .get('/field-catalog', admin, async c => c.json({ items: await listFieldCatalog(ctxOf(c).db) }))
   .get('/me', async c => {
     const ctx = ctxOf(c);
     return c.json(await myPositions(ctx.db, ctx.memberId, ctx.role));

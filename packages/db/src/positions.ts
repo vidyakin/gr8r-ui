@@ -4,12 +4,15 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   effectiveHiddenFields,
+  effectiveFieldPermissions,
   effectiveRecordScope,
   membersWithFunction,
   positionsOfMember,
   specialistProductKindIds,
   visibleSections,
   type MemberPositionLink,
+  type FieldAccess,
+  type FieldPermission,
   type PositionDef,
   type PositionFunction,
   type PositionSection,
@@ -19,8 +22,9 @@ import {
 import type { Db } from './client';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
+import { replaceFieldPermissions } from './field-level-security';
 import type { DocCtx } from './documents';
-import { entities, fields, memberPositions, members, positionProductKinds, positions, productKinds, products } from './schema';
+import { entities, fields, memberPositions, members, positionFieldPermissions, positionProductKinds, positions, productKinds, products } from './schema';
 
 export type ProductKindRow = typeof productKinds.$inferSelect;
 export type PositionRow = typeof positions.$inferSelect;
@@ -96,19 +100,28 @@ export interface PositionInput {
   productKindIds?: string[] | undefined;
   recordScope?: RecordScope | undefined;
   hiddenFields?: string[] | undefined;
+  fieldPermissions?: FieldPermission[] | undefined;
   sortOrder?: number | undefined;
 }
 
 export interface PositionView extends PositionRow {
   productKindIds: string[];
   memberIds: string[];
+  fieldPermissions: FieldPermission[];
 }
 
 export async function listPositions(db: Db): Promise<PositionView[]> {
   const rows = await db.select().from(positions).orderBy(asc(positions.sortOrder), asc(positions.name));
   const kinds = await db.select().from(positionProductKinds);
   const links = await db.select().from(memberPositions);
-  return rows.map(p => ({ ...p, productKindIds: kinds.filter(k => k.positionId === p.id).map(k => k.productKindId), memberIds: links.filter(l => l.positionId === p.id).map(l => l.memberId) }));
+  const rules = await db.select({ positionId: positionFieldPermissions.positionId, fieldKey: positionFieldPermissions.fieldKey,
+    canRead: positionFieldPermissions.canRead, canWrite: positionFieldPermissions.canWrite }).from(positionFieldPermissions);
+  return rows.map(p => ({
+    ...p,
+    productKindIds: kinds.filter(k => k.positionId === p.id).map(k => k.productKindId),
+    memberIds: links.filter(l => l.positionId === p.id).map(l => l.memberId),
+    fieldPermissions: rules.filter(rule => rule.positionId === p.id).map(({ positionId: _, ...rule }) => rule),
+  }));
 }
 
 async function assertKindsExist(db: Db, ids: string[]): Promise<void> {
@@ -144,6 +157,7 @@ export async function createPosition(db: Db, ctx: DocCtx, input: PositionInput):
     })
     .returning();
   await replaceKinds(db, ctx.workspaceId, row!.id, input.productKindIds ?? []);
+  if (input.fieldPermissions?.length) await replaceFieldPermissions(db, ctx.workspaceId, row!.id, input.fieldPermissions);
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'position.created', entity: 'position', recordId: row!.id, actorId: ctx.memberId, payload: { name: input.name } });
   return viewOf(db, row!.id);
 }
@@ -161,6 +175,7 @@ export async function updatePosition(db: Db, ctx: DocCtx, id: string, input: Par
   if (input.sortOrder !== undefined) set.sortOrder = input.sortOrder;
   await db.update(positions).set(set).where(eq(positions.id, id));
   if (input.productKindIds !== undefined) await replaceKinds(db, ctx.workspaceId, id, input.productKindIds);
+  if (input.fieldPermissions !== undefined) await replaceFieldPermissions(db, ctx.workspaceId, id, input.fieldPermissions);
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'position.updated', entity: 'position', recordId: id, actorId: ctx.memberId, payload: { changes: Object.keys(input) } });
   return viewOf(db, id);
 }
@@ -236,18 +251,39 @@ async function withHiddenDefinitions(db: Db, role: Role, hidden: string[], works
   return [...new Set([...hidden, ...defs.map(f => `custom:${f.entity}.${f.key}`)])];
 }
 
-export async function loadHiddenFields(db: Db, memberId: string, role: Role, workspaceId?: string): Promise<string[]> {
-  if (role === 'owner' || role === 'admin') return [];
-  const mine = await db.select({ hiddenFields: positions.hiddenFields }).from(memberPositions)
+export async function loadFieldAccess(db: Db, memberId: string, role: Role, workspaceId?: string): Promise<FieldAccess & { permissions: FieldAccess }> {
+  if (role === 'owner' || role === 'admin') return { hiddenFields: [], readOnlyFields: [], permissions: { hiddenFields: [], readOnlyFields: [] } };
+  const rows = await db.select({
+    id: positions.id, hiddenFields: positions.hiddenFields, rule: positionFieldPermissions,
+  }).from(memberPositions)
     .innerJoin(positions, eq(positions.id, memberPositions.positionId))
+    .leftJoin(positionFieldPermissions, eq(positionFieldPermissions.positionId, positions.id))
     .where(and(eq(memberPositions.memberId, memberId), workspaceId ? eq(memberPositions.workspaceId, workspaceId) : undefined));
-  return withHiddenDefinitions(db, role, effectiveHiddenFields(role, mine), workspaceId);
+  const byPosition = new Map<string, { hiddenFields: string[]; rules: FieldPermission[] }>();
+  for (const row of rows) {
+    const entry = byPosition.get(row.id) ?? { hiddenFields: row.hiddenFields, rules: [] };
+    if (row.rule) entry.rules.push(row.rule);
+    byPosition.set(row.id, entry);
+  }
+  const mine = [...byPosition.values()];
+  const permissions = effectiveFieldPermissions(role, mine.map(p => p.rules));
+  const legacy = await withHiddenDefinitions(db, role, effectiveHiddenFields(role, mine), workspaceId);
+  return {
+    hiddenFields: [...new Set([...legacy, ...permissions.hiddenFields])],
+    readOnlyFields: [...new Set([...legacy, ...permissions.readOnlyFields])],
+    permissions,
+  };
+}
+
+export async function loadHiddenFields(db: Db, memberId: string, role: Role, workspaceId?: string): Promise<string[]> {
+  return (await loadFieldAccess(db, memberId, role, workspaceId)).hiddenFields;
 }
 
 /** Должности, видимые разделы, область видимости записей и скрытые поля текущего участника (для интерфейса) */
 export async function myPositions(db: Db, memberId: string, role: Role) {
   const cx = await loadPositionContext(db);
   const mine = positionsOfMember(memberId, cx.positions, cx.links);
+  const { hiddenFields, readOnlyFields } = await loadFieldAccess(db, memberId, role);
   return {
     memberId,
     role,
@@ -255,7 +291,8 @@ export async function myPositions(db: Db, memberId: string, role: Role) {
     functions: [...new Set(mine.flatMap(p => [...p.functions]))],
     sections: visibleSections(role, mine),
     recordScope: effectiveRecordScope(role, mine),
-    hiddenFields: await withHiddenDefinitions(db, role, effectiveHiddenFields(role, mine)),
+    hiddenFields,
+    readOnlyFields,
   };
 }
 
