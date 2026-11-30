@@ -29,10 +29,11 @@
     {
       "id": "plm-exchange",
       "title": "Импорт PLM Exchange с предварительным сравнением",
-      "summary": "API принимает JSON, XML и XLSX. Пакет остаётся в буфере до применения. Сравнение показывает сопоставления, новые ревизии и конфликты перед атомарным обновлением.",
-      "aiSummary": "The PLM Exchange API stages JSON, XML, and XLSX import packages, previews item matches, revisions and conflicts, and applies the reviewed changes atomically.",
+      "summary": "Экран «Производство → PLM»: шаблоны JSON и XLSX, загрузка пакета перетаскиванием, демо-пакет одним нажатием, сводка сравнения, ручные сопоставления с товарами каталога и спецификациями (включая коэффициент пересчёта единиц), визуальный diff изделий, строк спецификаций и маршрутов, применение и отклонение пакета и реестр связей PLM с записями учёта.",
+      "aiSummary": "The PLM Exchange workspace uploads JSON, XML, and XLSX packages (with downloadable templates and a one-click demo package), previews item matches, new revisions, BOM and routing changes and conflicts, lets users link positions to catalog products or specifications manually with unit conversion factors, applies the reviewed changes atomically, and keeps a register of PLM links.",
       "status": "live",
-      "task": "#1491"
+      "task": "#1491",
+      "uiRoute": "/plm"
     },
     {
       "id": "marking-foundation",
@@ -200,5 +201,5 @@
     "packages/shared/src/upd-xml.ts",
     "apps/web/src/app/docs/marking-shipment.tsx"
   ],
-  "verified": "25c395bf45"
+  "verified": "3b4c6b453a"
 }
