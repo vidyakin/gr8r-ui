@@ -143,6 +143,7 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/ai-employees', '/ai-adapters', '/ai-model-profiles'],
     sections: ['ai_employees'],
     settings: ['ai-providers'],
+    nodes: ['action.ai_employee_run', 'trigger.kb_item_created'],
   }),
   // Документооборот (сессия 48): согласование по маршрутам (задача 1199, docs/architecture/approvals.md); разделы меню, узлы и задачи добавят следующие инкременты
   def({

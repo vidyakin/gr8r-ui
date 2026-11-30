@@ -13,6 +13,7 @@ export interface RuntimeDeps {
   via: EventVia;
   /** members.id автора flow: от его имени создаются задачи и комментарии */
   author: string | null;
+  runAiEmployee?: NodeRuntime['runAiEmployee'];
   http: HttpOptions;
   httpImpl?: (req: HttpRequest) => Promise<HttpResult>;
   /** Подмена fetch для Telegram (тесты) */
@@ -24,6 +25,10 @@ export function makeRuntime(d: RuntimeDeps): NodeRuntime {
     workspaceId: d.workspaceId,
     nodeId: d.nodeId,
     ctx: d.ctx,
+    runAiEmployee: args => {
+      if (!d.runAiEmployee) throw new Error('AI employee runtime is unavailable');
+      return d.runAiEmployee(args);
+    },
     updateField: a => updateField(d.db, d.workspaceId, d.via, a),
     createTask: a => createTask(d.db, d.workspaceId, d.via, d.author, a),
     addComment: a => addComment(d.db, d.workspaceId, d.via, d.author, a),

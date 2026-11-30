@@ -115,7 +115,11 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.type.startsWith('whiteboard.')) batch.add(['ws', ws, 'whiteboards']);
       // Документы (база знаний и файлы): дерево и статус индексации
       if (e.type.startsWith('ai_employee_artifact.') || e.type.startsWith('ai_employee.') || e.type.startsWith('ai_adapter.') || e.type.startsWith('ai_model_profile.')) batch.add(['ws', ws, 'ai-employees']);
-      if (e.type.startsWith('kb.') || e.entity === 'kb_folder' || e.entity === 'kb_item') batch.add(['ws', ws, 'kb']);
+      if (e.type.startsWith('kb.') || e.entity === 'kb_folder' || e.entity === 'kb_item') {
+        batch.add(['ws', ws, 'kb']);
+        batch.add(['ws', ws, 'ai-employees', 'client-knowledge']);
+      }
+      if (e.entity === 'department' || e.entity === 'member') batch.add(['ws', ws, 'ai-employees']);
       // Весовая (модуль «Добыча»): журнал взвешиваний
       if (e.type.startsWith('weighing.')) batch.add(['ws', ws, 'weighings']);
       // Встроенные чаты с автопереводом: список чатов и ленты сообщений

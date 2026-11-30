@@ -37,7 +37,7 @@ export async function chatWithAiEmployee(db: Db, ctx: DocCtx, employeeId: string
   const previous = input.artifactId ? await previousAiEmployeeArtifact(db, ctx, employee, input.artifactId) : undefined;
   const kind = version.outputSchemaKind;
   if (previous && previous.kind !== kind) throw new DomainError(409, 'ai_artifact_outdated', 'The instruction output kind has changed');
-  const result = await runAiEmployee(db, employee, version, input.question, { sessionId: session.id, history, fetchImpl, previousDraft: previous?.contentMd });
+  const result = await runAiEmployee(db, employee, version, input.question, { sessionId: session.id, memberId: ctx.memberId, history, fetchImpl, previousDraft: previous?.contentMd });
   const employeeSourceItemIds = [...new Set([
     ...result.sources.map(source => source.itemId), ...messages.flatMap(sourceIds), ...(previous?.sourceItemIds ?? []),
   ])];

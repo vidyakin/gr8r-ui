@@ -3,6 +3,8 @@ export const automations = {
   /** Тексты узлов сценария по типу (точка в типе заменена на _): название, описание, подписи параметров */
   stockReport: { search: 'Find and add', remove: 'Remove {name}' },
   nodes: {
+    action_ai_employee_run: {"label": "Run AI employee", "description": "Generates a draft for human approval.", "params": {"employeeId": "AI employee", "question": "Question"}},
+    trigger_kb_item_created: {"label": "Knowledge document created", "description": "Starts when a new document is added to a knowledge base folder.", "params": {"folderId": "Folder (optional)"}},
     trigger_record_created: {
       label: 'Record created',
       description: 'Starts when a record of the chosen entity is created.',

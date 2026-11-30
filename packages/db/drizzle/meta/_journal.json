@@ -1100,6 +1100,13 @@
       "when": 1797562800000,
       "tag": "0167_ai_employee_client_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1797649200000,
+      "tag": "0168_ai_employee_automation_usage",
+      "breakpoints": true
     }
   ]
 }

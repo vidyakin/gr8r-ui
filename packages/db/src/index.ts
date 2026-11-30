@@ -146,3 +146,4 @@ export * from './ai-employee-samples';
 export * from './ai-employee-artifacts';
 export * from './ai-employee-chat';
 export * from './ai-employee-client-teams';
+export * from './ai-employee-usage';

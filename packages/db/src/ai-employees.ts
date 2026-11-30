@@ -6,12 +6,30 @@ import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
 import { kbFolderScope, retrieveKbChunksForRag, type KbClientScope } from './kb-search';
-import { aiAdapters, aiEmployees, aiEmployeeRuns, aiEmployeeVersions, aiModelProfiles, companies, departments, kbFolders, kbItems, projects } from './schema';
+import { aiAdapters, aiEmployees, aiEmployeeRuns, aiEmployeeVersions, aiModelProfiles, companies, departmentMembers, departments, kbFolders, kbItems, projects } from './schema';
 
 type Employee = typeof aiEmployees.$inferSelect;
 type Version = typeof aiEmployeeVersions.$inferSelect;
 
 const wsEmployee = (workspaceId: string) => and(eq(aiEmployees.workspaceId, workspaceId), isNull(aiEmployees.archivedAt));
+
+function departmentAccess(ctx: DocCtx) {
+  return sql<boolean>`
+    cardinality(${aiEmployees.departmentIds}) = 0 or exists (
+      with recursive allowed_depts as (
+        select d.id, d.head_member_id from departments d
+        where d.workspace_id = ${ctx.workspaceId} and d.archived_at is null and d.id = any(${aiEmployees.departmentIds})
+        union
+        select d.id, d.head_member_id from departments d join allowed_depts p on p.id = d.parent_id
+        where d.workspace_id = ${ctx.workspaceId} and d.archived_at is null
+      )
+      select 1 from allowed_depts d where d.head_member_id = ${ctx.memberId} or exists (
+        select 1 from department_members m where m.workspace_id = ${ctx.workspaceId}
+          and m.department_id = d.id and m.member_id = ${ctx.memberId}
+      )
+    )
+  `;
+}
 
 function employeeVisibility(db: Db, ctx: DocCtx, manage: boolean) {
   const project = db.select({ id: projects.id }).from(projects).where(and(
@@ -21,7 +39,7 @@ function employeeVisibility(db: Db, ctx: DocCtx, manage: boolean) {
   return and(
     or(isNull(aiEmployees.projectId), sql`exists (${project})`),
     isManager ? undefined : eq(aiEmployees.isActive, true),
-    isManager ? undefined : sql`app_can_read_kb_scope(${aiEmployees.workspaceId}, case when cardinality(${aiEmployees.departmentIds}) = 0 then 'workspace' else 'departments' end, ${aiEmployees.departmentIds}, null)`,
+    isManager ? undefined : departmentAccess(ctx),
   );
 }
 
@@ -32,12 +50,13 @@ export async function getAiEmployee(db: Db, ctx: DocCtx, id: string, opts: { man
   return row;
 }
 
-export function listAiEmployees(db: Db, ctx: DocCtx, filter: { companyId?: string; projectId?: string } = {}) {
-  return db.select().from(aiEmployees).where(and(
+export async function listAiEmployees(db: Db, ctx: DocCtx, filter: { companyId?: string; projectId?: string } = {}) {
+  const rows = await db.select({ employee: aiEmployees, inDepartment: departmentAccess(ctx) }).from(aiEmployees).where(and(
     wsEmployee(ctx.workspaceId), employeeVisibility(db, ctx, true),
     filter.companyId ? eq(aiEmployees.companyId, filter.companyId) : undefined,
     filter.projectId ? eq(aiEmployees.projectId, filter.projectId) : undefined,
   )).orderBy(aiEmployees.name);
+  return rows.map(({ employee, inDepartment }) => ({ ...employee, canChat: employee.isActive && ctx.role !== 'guest' && inDepartment }));
 }
 
 async function validateAiEmployeeDetails(db: Db, workspaceId: string, details: AiEmployeeDetails, clientTeamId: string | null) {
@@ -168,7 +187,7 @@ export function citedSources(answer: string, sources: AiEmployeeCitation[]) {
 
 export async function runAiEmployee(
   db: Db, employee: Employee, version: Version, question: string,
-  options: { sessionId?: string; history?: AiProviderMessage[]; previousDraft?: string; fetchImpl?: typeof fetch } = {},
+  options: { sessionId?: string; memberId?: string; history?: AiProviderMessage[]; previousDraft?: string; fetchImpl?: typeof fetch } = {},
 ) {
   const chunks = await retrieveEmployeeChunks(db, employee, question);
   const sources = chunks.map((chunk, index) => ({ index: index + 1, itemId: chunk.itemId, title: chunk.itemTitle, folderId: chunk.folderId }));
@@ -183,7 +202,12 @@ export async function runAiEmployee(
     output,
   ].filter(Boolean).join('\n\n');
   const evidence = chunks.map((chunk, index) => ({ source: index + 1, title: chunk.itemTitle, excerpt: chunk.content.slice(0, 2500) }));
+  const [department] = options.memberId ? await db.select({ id: departments.id }).from(departmentMembers).innerJoin(departments, and(
+    eq(departments.workspaceId, departmentMembers.workspaceId), eq(departments.id, departmentMembers.departmentId), isNull(departments.archivedAt),
+  )).where(and(eq(departmentMembers.workspaceId, employee.workspaceId), eq(departmentMembers.memberId, options.memberId))) : [];
   const result = await runAiCompletion(db, {
+    ...(employee.companyId ? { companyId: employee.companyId } : {}),
+    ...(department ? { departmentId: department.id } : {}),
     workspaceId: employee.workspaceId, employeeId: employee.id, versionId: version.id,
     modelProfileId: employee.modelProfileId, ...(options.sessionId ? { sessionId: options.sessionId } : {}),
   }, [

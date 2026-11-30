@@ -6,6 +6,8 @@ export const automations: Widen<typeof E> = {
   /** Textos de nodos del flujo por tipo (el punto en el tipo se reemplaza por _): nombre, descripción, etiquetas de parámetros */
   stockReport: { search: 'Buscar y añadir', remove: 'Quitar {name}' },
   nodes: {
+    action_ai_employee_run: {"label": "Ejecutar empleado de IA", "description": "Prepara un borrador para aprobación humana.", "params": {"employeeId": "Empleado de IA", "question": "Pregunta"}},
+    trigger_kb_item_created: {"label": "Documento de conocimiento creado", "description": "Se inicia al añadir un documento a una carpeta de conocimiento.", "params": {"folderId": "Carpeta (opcional)"}},
     trigger_record_created: {
       label: 'Registro creado',
       description: 'Se inicia cuando se crea un registro de la entidad seleccionada.',

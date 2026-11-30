@@ -12,6 +12,7 @@ import { call, useWsId } from '../meta/data';
 import { aiKey, useAiClientKnowledge, useAiEmployees, type AiEmployee, type AiEmployeeConfig, type EmployeeChatMessage, type EmployeeChatReply } from './data';
 import { EmployeeArtifacts, employeeArtifactsKey, type EmployeeArtifact } from './EmployeeArtifacts';
 import { ClientTeamWizard } from './ClientTeamWizard';
+import { EmployeeUsage } from './EmployeeUsage';
 import { EmployeeEditor } from './EmployeeEditor';
 
 function MessageText({ message }: { message: EmployeeChatMessage }) {
@@ -30,6 +31,7 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
   const ws = useWsId();
   const ready = useModuleReady('ai_employees');
   const qc = useQueryClient();
+  const admin = useIsAdmin();
   const [question, setQuestion] = useState('');
   const [revision, setRevision] = useState<EmployeeArtifact>();
   const [sessionId, setSessionId] = useState<string>();
@@ -56,6 +58,7 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
           onClick={() => { setSessionId(undefined); setQuestion(''); setRevision(undefined); }}>{t('aiEmployees.newChat')}</Button>
       )}>
         <div className="grid gap-3">
+          {!employee.canChat && <p>{t('aiEmployees.employeeUnavailable')}</p>}
           {send.isPending && <Skeleton w="100%" h={48} />}
           {messages.isError && <Alert tone="warn">{errorMessage(messages.error)}</Alert>}
           {messages.data?.map(message => (
@@ -64,7 +67,7 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
               <MessageText message={message} />
             </div>
           ))}
-          {employee.isActive && writable && (
+          {employee.canChat && writable && (
             <form className="grid gap-2" onSubmit={event => { event.preventDefault(); if (question.trim()) send.mutate(question.trim()); }}>
               {revision && <div className="flex items-center gap-2">
                 <span>{t('aiEmployees.revising', { title: revision.title })}</span>
@@ -78,13 +81,24 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
           )}
         </div>
       </Panel>
-      <EmployeeArtifacts id={employee.id} writable={writable && employee.isActive} revise={setRevision} />
+      <EmployeeArtifacts id={employee.id} writable={writable && (employee.canChat || admin)} revise={setRevision} />
     </div>
   );
 }
 
 export function AiEmployeesPage() {
-  return <AiEmployeeTeam />;
+  const t = useT();
+  const admin = useIsAdmin();
+  const [usage, setUsage] = useState(false);
+  return (
+    <>
+      {admin && <div className="flex gap-2 px-4 pt-4">
+        <Button variant={usage ? 'ghost' : 'primary'} onClick={() => setUsage(false)}>{t('sections.ai_employees')}</Button>
+        <Button variant={usage ? 'primary' : 'ghost'} onClick={() => setUsage(true)}>{t('aiEmployees.expenses')}</Button>
+      </div>}
+      {usage && admin ? <EmployeeUsage /> : <AiEmployeeTeam />}
+    </>
+  );
 }
 
 export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; projectId?: string } }) {

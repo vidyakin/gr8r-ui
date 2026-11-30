@@ -318,7 +318,7 @@ export const kbRoutes = new Hono<AppEnv>()
       entity: 'kb_item',
       recordId: row.id,
       actorId: c.var.memberId,
-      payload: { title: row.title, kind: row.kind },
+      payload: { title: row.title, kind: row.kind, folderId: row.folderId },
     });
     return c.json(row, 201);
   })
@@ -401,7 +401,7 @@ export const kbRoutes = new Hono<AppEnv>()
       entity: 'kb_item',
       recordId: row.id,
       actorId: c.var.memberId,
-      payload: { title: row.title, kind: row.kind },
+      payload: { title: row.title, kind: row.kind, folderId: row.folderId },
     });
     return c.json(row, 201);
   })

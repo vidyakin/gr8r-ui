@@ -126,6 +126,11 @@ export async function decideAiEmployeeArtifact(
   }
   if (artifact.status === 'rejected') throw new DomainError(409, 'ai_artifact_outdated', 'A rejected artifact cannot be approved');
   const decision = { status: 'approved' as const, decidedBy: ctx.memberId, decidedAt: new Date() };
+  if (input.action === 'approve') {
+    if (artifact.status === 'approved') return artifact;
+    await assertLatestArtifact(db, employee, artifact);
+    return update(decision);
+  }
   if (input.action === 'create_tasks') {
     if (artifact.createdTaskIds.length) return artifact;
     await assertLatestArtifact(db, employee, artifact);

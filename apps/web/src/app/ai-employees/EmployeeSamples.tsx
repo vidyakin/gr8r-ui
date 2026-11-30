@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AI_EMPLOYEE_SAMPLE_KINDS, aiEmployeeSampleInput, type AiEmployeeSampleKind, type AiEmployeeStyleProfile, type AiEmployeeVersionInput } from '@erp/shared';
-import { Alert, Button, Field, Input, Select, Skeleton, Textarea, toast } from '@/components/ui';
+import { Alert, Button, Checkbox, Field, Input, Select, Skeleton, Textarea, toast } from '@/components/ui';
 import { useT } from '@/i18n';
 import { fmtNumber } from '@/i18n/format';
 import { errorMessage } from '../data/api';
@@ -82,7 +82,7 @@ export function EmployeeSamples({ id, write }: { id: string; write: boolean }) {
         <legend>{t('aiEmployees.sampleSelection')}</legend>
         {results.data?.samples.map(sample => (
           <label key={sample.id} className="flex gap-2 items-center">
-            <input type="checkbox" disabled={!write || (!selected.includes(sample.id) && selected.length === 5)} checked={selected.includes(sample.id)}
+            <Checkbox disabled={!write || (!selected.includes(sample.id) && selected.length === 5)} checked={selected.includes(sample.id)}
               onChange={event => {
                 setSelected(ids => event.target.checked ? [...ids, sample.id] : ids.filter(id => id !== sample.id));
                 setDraft(null);

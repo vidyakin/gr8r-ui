@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { archiveAiAdapter, archiveAiProfile, checkAiAdapter, listAiAdapters, listAiProfiles, saveAiAdapter, saveAiProfile } from '@erp/db';
+import { archiveAiAdapter, archiveAiProfile, checkAiAdapter, getAiAdapter, getAiProfile, listAiAdapters, listAiProfiles, saveAiAdapter, saveAiProfile } from '@erp/db';
 import { aiAdapterInput, aiModelProfileInput } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
@@ -14,6 +14,10 @@ export const aiAdapterRoutes = new Hono<AppEnv>()
   .get('/', admin, async c => {
     const ctx = ctxOf(c);
     return c.json(await listAiAdapters(ctx.db, ctx.workspaceId));
+  })
+  .get('/:id', admin, id, async c => {
+    const ctx = ctxOf(c);
+    return c.json(await getAiAdapter(ctx.db, ctx.workspaceId, c.req.valid('param').id));
   })
   .post('/', admin, zValidator('json', aiAdapterInput, validationHook), async c => {
     const ctx = ctxOf(c);
@@ -37,6 +41,10 @@ export const aiModelProfileRoutes = new Hono<AppEnv>()
   .get('/', admin, async c => {
     const ctx = ctxOf(c);
     return c.json(await listAiProfiles(ctx.db, ctx.workspaceId));
+  })
+  .get('/:id', admin, id, async c => {
+    const ctx = ctxOf(c);
+    return c.json(await getAiProfile(ctx.db, ctx.workspaceId, c.req.valid('param').id));
   })
   .post('/', admin, zValidator('json', aiModelProfileInput, validationHook), async c => {
     const ctx = ctxOf(c);

@@ -49,6 +49,8 @@ export const errors = {
   ai_artifact_target: "The destination folder, project or task list is unavailable.",
   ai_artifact_document_changed: "The knowledge base document changed after publication. Review it before replacing this version.",
   ai_artifact_output: "The model returned an invalid artifact. Try again with a different prompt or model.",
+  ai_usage_period: "The start date must be on or before the end date.",
+  ai_provider_key_required: 'Replace or remove the API key when changing the provider address.',
   ai_provider_origin: "This provider address is not allowed.",
   ai_provider_inactive: "This provider is disabled.",
   ai_provider_secret_missing: "Enter an API key for this provider.",

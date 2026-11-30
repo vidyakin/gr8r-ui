@@ -30,7 +30,7 @@ type EventRow = typeof events.$inferSelect;
 export async function startRunsForEvent(db: Db, ev: EventRow): Promise<number> {
   // Служебные события (flow.*, notification.*, member.* …) триггерами не бывают
   // approval — сущность только для триггеров согласования (1199), в списках сущностей для полей её нет
-  if (ev.entity !== 'record' && ev.entity !== 'approval' && ev.entity !== 'email' && !SYSTEM_ENTITY_KEYS.has(ev.entity)) return 0;
+  if (ev.entity !== 'record' && ev.entity !== 'approval' && ev.entity !== 'email' && ev.entity !== 'kb_item' && !SYSTEM_ENTITY_KEYS.has(ev.entity)) return 0;
   const fev: FlowEvent = { id: ev.id, workspaceId: ev.workspaceId, type: ev.type, entity: ev.entity, recordId: ev.recordId, actorId: ev.actorId, payload: ev.payload };
   const entity = eventEntity(fev);
   const action = eventAction(fev);
@@ -72,7 +72,9 @@ export async function startRunsForEvent(db: Db, ev: EventRow): Promise<number> {
     else skipped = moduleSkip(c.graph.nodes.map(n => n.type), modules);
 
     if (!skipped && record === undefined) {
-      record = ev.recordId ? await loadRecord(db, ev.workspaceId, entity, ev.recordId) : null;
+      // Триггер хранит метаданные. Содержимое ИИ-узел сам читает в области доступа автора.
+      record = entity === 'kb_item' ? { id: ev.recordId, title: ev.payload.title, folderId: ev.payload.folderId }
+        : ev.recordId ? await loadRecord(db, ev.workspaceId, entity, ev.recordId) : null;
       if (entity === 'email' && ev.type === 'email.received') {
         email = record;
         // Привязка письма становится записью триггера; само письмо доступно отдельно через trigger.email.

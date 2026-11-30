@@ -22,6 +22,10 @@ test('ключ хранится зашифрованным, исходящие �
     expect(created.body.hasApiKey).toBe(true);
     expect(JSON.stringify(created.body)).not.toContain(value);
     expect(created.body.secretName).toBeUndefined();
+    const adapterPath = '/ai-adapters/' + created.body.id;
+    expect((await owner.get(adapterPath)).body).toEqual(created.body);
+    const moved = await owner.put(adapterPath, { ...config, apiKey: undefined, baseUrl: 'https://api.openai.com/alternate' });
+    expect(moved.body.error.code).toBe('ai_provider_key_required');
     const key = 'ai-provider.' + created.body.id;
     const [stored] = await admin`select ciphertext from workspace_secrets where workspace_id = ${owner.workspaceId} and key = ${key}`;
     expect(stored?.ciphertext).toStartWith('v1:');
@@ -39,6 +43,7 @@ test('ключ хранится зашифрованным, исходящие �
     expect((await peer.post('/ai-model-profiles', profile)).status).toBe(404);
     const saved = await owner.post('/ai-model-profiles', profile);
     expect(saved.status).toBe(201);
+    expect((await owner.get('/ai-model-profiles/' + saved.body.id)).body).toEqual(saved.body);
     const scope = { workspaceId: owner.workspaceId!, modelProfileId: saved.body.id as string };
     let calls = 0;
     const provider = (async (url, init) => {

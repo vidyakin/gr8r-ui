@@ -1,7 +1,8 @@
-import { check, foreignKey, index, integer, numeric, pgTable, text, unique, uuid, uniqueIndex, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, numeric, pgTable, primaryKey, text, unique, uuid, uniqueIndex, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS, AI_EMPLOYEE_ARTIFACT_KINDS, type AiEmployeeArtifactResult, AI_EMPLOYEE_TEMPLATE_KEYS } from '@erp/shared';
+import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS, AI_EMPLOYEE_ARTIFACT_KINDS, type AiEmployeeArtifactResult, type AiEmployeeFlowResult, AI_EMPLOYEE_TEMPLATE_KEYS } from '@erp/shared';
 import { archivedAt, createdAt, pk, ts, updatedAt } from './columns';
+import { flowRuns } from './automations';
 import { companies } from './crm';
 import { projects } from './work';
 import { aiAgentSessions } from './ai-agent';
@@ -57,6 +58,8 @@ export const aiEmployeeRuns = pgTable('ai_employee_runs', {
   versionId: uuid('version_id'),
   sessionId: uuid('session_id'),
   modelProfileId: uuid('model_profile_id').notNull(),
+  companyId: uuid('company_id'),
+  departmentId: uuid('department_id'),
   status: text('status', { enum: ['succeeded', 'failed'] }).notNull(),
   promptTokens: integer('prompt_tokens').notNull().default(0),
   completionTokens: integer('completion_tokens').notNull().default(0),
@@ -69,6 +72,7 @@ export const aiEmployeeRuns = pgTable('ai_employee_runs', {
   foreignKey({ columns: [t.workspaceId, t.modelProfileId], foreignColumns: [aiModelProfiles.workspaceId, aiModelProfiles.id], name: 'ai_employee_runs_workspace_id_model_profile_id_fkey' }),
   foreignKey({ columns: [t.workspaceId, t.employeeId, t.versionId], foreignColumns: [aiEmployeeVersions.workspaceId, aiEmployeeVersions.employeeId, aiEmployeeVersions.id], name: 'ai_employee_runs_employee_version_fk' }),
   foreignKey({ columns: [t.workspaceId, t.sessionId], foreignColumns: [aiAgentSessions.workspaceId, aiAgentSessions.id], name: 'ai_employee_runs_session_fk' }).onDelete('set null'),
+  index('ai_employee_runs_period_idx').on(t.workspaceId, t.createdAt),
   index('ai_employee_runs_profile_month_idx').on(t.workspaceId, t.modelProfileId, t.createdAt),
   check('ai_employee_runs_status_check', sql`${t.status} in ('succeeded','failed')`),
   check('ai_employee_runs_prompt_tokens_check', sql`${t.promptTokens} >= 0`),
@@ -192,4 +196,15 @@ export const aiEmployeeClientTeams = pgTable('ai_employee_client_teams', {
   foreignKey({ columns: [t.workspaceId, t.companyId], foreignColumns: [companies.workspaceId, companies.id], name: 'ai_employee_client_teams_workspace_id_company_id_fkey' }),
   foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [projects.workspaceId, projects.id], name: 'ai_employee_client_teams_workspace_id_project_id_fkey' }),
   foreignKey({ columns: [t.workspaceId, t.folderId], foreignColumns: [kbFolders.workspaceId, kbFolders.id], name: 'ai_employee_client_teams_workspace_id_folder_id_fkey' }),
+]);
+
+export const aiEmployeeFlowInvocations = pgTable('ai_employee_flow_invocations', {
+  workspaceId: wsCol(),
+  flowRunId: uuid('flow_run_id').notNull(),
+  nodeId: text('node_id').notNull(),
+  output: jsonb('output').$type<AiEmployeeFlowResult>(),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.workspaceId, t.flowRunId, t.nodeId] }),
+  foreignKey({ columns: [t.workspaceId, t.flowRunId], foreignColumns: [flowRuns.workspaceId, flowRuns.id], name: 'ai_employee_flow_invocations_workspace_id_flow_run_id_fkey' }).onDelete('cascade'),
 ]);

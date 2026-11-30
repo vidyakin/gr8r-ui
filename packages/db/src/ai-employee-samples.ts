@@ -59,7 +59,7 @@ export async function draftAiEmployeeInstruction(db: Db, ctx: DocCtx, employeeId
 export async function testAiEmployee(db: Db, ctx: DocCtx, employeeId: string, question: string) {
   const employee = await getAiEmployee(db, ctx, employeeId, { manage: true });
   const version = await getAiEmployeeVersion(db, employee);
-  const result = await runAiEmployee(db, employee, version, question);
+  const result = await runAiEmployee(db, employee, version, question, { memberId: ctx.memberId });
   const { id, promptTokens, completionTokens, costUsd, latencyMs, errorCode, status } = result.run;
   return {
     run: { id, promptTokens, completionTokens, costUsd, latencyMs, errorCode, status },

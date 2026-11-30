@@ -6,6 +6,8 @@ import { Braces } from 'lucide-react';
 import { AUTOMATION_SYSTEM_ENTITIES, BUILTIN_FIELDS, nodeParamsJsonSchema, type AnyNodeDef, type FieldOptions, type FieldType } from '@erp/shared';
 import { IconButton, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger, Select, Switch, Textarea } from '@/components/ui';
 import { tEnum, useT } from '@/i18n';
+import { useAiEmployees } from '../ai-employees/data';
+import { getFolderPath, useKbTree } from '../kb/data';
 import { useWorkspace } from '../data/store';
 import { useLeadStatuses } from '../leads/data';
 import { usePipelines } from '../crm/pipelines';
@@ -182,6 +184,21 @@ interface FormProps {
   readOnly?: boolean;
 }
 
+function AiEmployeeField({ id, value, label, change }: { id: string; value: string; label: string; change: (value: string) => void }) {
+  const t = useT();
+  const { data } = useAiEmployees();
+  const options = (data ?? []).filter(employee => employee.canChat).map(employee => ({ value: employee.id, label: employee.name }));
+  return <Select id={id} aria-label={label} value={value} placeholder={t('aiEmployees.chooseEmployee')} options={options} onValueChange={change} />;
+}
+
+function KnowledgeFolderField({ id, value, label, change }: { id: string; value: string; label: string; change: (value: string) => void }) {
+  const t = useT();
+  const folders = useKbTree().data?.folders ?? [];
+  const options = folders.map(folder => ({ value: folder.id, label: getFolderPath(folders, folder.id).map(entry => entry.name).join(' / ') }));
+  return <Select id={id} aria-label={label} value={value || 'none'}
+    options={[{ value: 'none', label: t('aiEmployees.anyFolder') }, ...options]} onValueChange={next => change(next === 'none' ? '' : next)} />;
+}
+
 export function ParamsForm({ def, params, env, onChange, errors = {}, readOnly }: FormProps) {
   const t = useT();
   const schema = nodeParamsJsonSchema(def) as { properties?: Record<string, Prop>; required?: string[] };
@@ -285,6 +302,10 @@ export function ParamsForm({ def, params, env, onChange, errors = {}, readOnly }
               </div>
             </div>
           );
+        } else if (p.ui === 'ai_employee') {
+          control = <AiEmployeeField id={id} value={str} label={label} change={v => set(key, v)} />;
+        } else if (p.ui === 'kb_folder') {
+          control = <KnowledgeFolderField id={id} value={str} label={label} change={v => set(key, v)} />;
         } else if (p.ui === 'warehouses' || p.ui === 'product_categories' || p.ui === 'companies') {
           const ids = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
           control = <StockReportPicker id={id} label={label} source={p.ui} ids={ids} onChange={v => set(key, v)} disabled={readOnly} invalid={!!err} />;

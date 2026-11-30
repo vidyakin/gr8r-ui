@@ -51,6 +51,8 @@ export const errors: Widen<typeof E> = {
   ai_artifact_target: "La carpeta, el proyecto o la lista de tareas no está disponible.",
   ai_artifact_document_changed: "El documento cambió después de publicarse. Revíselo antes de sustituir esta versión.",
   ai_artifact_output: "El modelo devolvió un artefacto con un formato inválido. Pruebe con otra consulta u otro modelo.",
+  ai_usage_period: "La fecha de inicio debe ser anterior o igual a la fecha de fin.",
+  ai_provider_key_required: 'Sustituya o quite la clave de API al cambiar la dirección del proveedor.',
   ai_provider_origin: "La dirección del proveedor no está autorizada.",
   ai_provider_inactive: "El proveedor está desactivado.",
   ai_provider_secret_missing: "Introduzca una clave de API para este proveedor.",

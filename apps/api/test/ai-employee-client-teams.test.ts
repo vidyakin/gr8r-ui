@@ -54,6 +54,7 @@ test('мастер переиспользует папку и роли, удер
   const aDoc = await owner.post('/kb/items', { folderId: a.body.folderId, title: 'Внутреннее ТЗ А' });
   expect(aDoc.status).toBe(201);
   expect((await member.get('/kb/items/' + aDoc.body.id)).status).toBe(404);
+  expect((await member.get('/events?recordId=' + aDoc.body.id)).body.items).toEqual([]);
   const kb = '/ai-employees/client-knowledge?companyId=';
   expect((await owner.get(kb + factoryA.body.id)).body.docs.map((row: { id: string }) => row.id)).toEqual([aDoc.body.id]);
   expect((await member.get(kb + factoryA.body.id)).body.docs).toEqual([]);

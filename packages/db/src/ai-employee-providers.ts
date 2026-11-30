@@ -41,10 +41,17 @@ async function aiAdapter(db: Db, workspaceId: string, id: string, lock = false) 
   return row;
 }
 
+export async function getAiAdapter(db: Db, workspaceId: string, id: string) {
+  return publicAiAdapter(await aiAdapter(db, workspaceId, id));
+}
+
 export async function saveAiAdapter(db: Db, ctx: DocCtx, input: AiAdapterInput, id?: string) {
   const { apiKey, ...fields } = input;
   aiProviderUrl(fields, 'models');
   const existing = id ? await aiAdapter(db, ctx.workspaceId, id, true) : undefined;
+  if (existing?.secretName && apiKey === undefined && (existing.baseUrl !== fields.baseUrl || existing.provider !== fields.provider)) {
+    throw new DomainError(422, 'ai_provider_key_required', 'Replace or remove the key when changing the provider address');
+  }
   const adapterId = existing?.id ?? uuidv7();
   const key = AI_ADAPTER_SECRET_PREFIX + adapterId;
   let secretName = existing?.secretName ?? null;
@@ -76,6 +83,13 @@ export function listAiProfiles(db: Db, workspaceId: string) {
     .where(and(eq(aiModelProfiles.workspaceId, workspaceId), isNull(aiModelProfiles.archivedAt))).orderBy(aiModelProfiles.name);
 }
 
+export async function getAiProfile(db: Db, workspaceId: string, id: string) {
+  const [profile] = await db.select().from(aiModelProfiles)
+    .where(and(eq(aiModelProfiles.workspaceId, workspaceId), eq(aiModelProfiles.id, id), isNull(aiModelProfiles.archivedAt)));
+  if (!profile) throw new DomainError(404, 'not_found', 'AI model profile not found');
+  return profile;
+}
+
 export async function saveAiProfile(db: Db, ctx: DocCtx, input: AiModelProfileInput, id?: string) {
   await aiAdapter(db, ctx.workspaceId, input.adapterId);
   const [row] = id
@@ -94,6 +108,30 @@ export async function archiveAiProfile(db: Db, ctx: DocCtx, id: string) {
 }
 
 export type AiProviderMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+
+async function readProviderJson(response: Response): Promise<unknown> {
+  if (!response.body) throw new Error('Empty AI provider response');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let json = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 4 * 1024 * 1024) throw new Error('AI provider response exceeds the size limit');
+      json += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(json + decoder.decode());
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 
 async function providerOperation<T>(
   db: Db, adapter: Adapter, endpoint: 'chat/completions' | 'models', body: unknown,
@@ -149,7 +187,7 @@ async function assertBudget(db: Db, profile: Profile, messages: AiProviderMessag
 
 export async function runAiCompletion(
   db: Db,
-  scope: { workspaceId: string; modelProfileId: string; employeeId?: string; versionId?: string; sessionId?: string },
+  scope: { workspaceId: string; modelProfileId: string; employeeId?: string; versionId?: string; sessionId?: string; companyId?: string; departmentId?: string },
   messages: AiProviderMessage[],
   options: { json?: boolean; fetchImpl?: typeof fetch } = {},
 ) {
@@ -169,7 +207,7 @@ export async function runAiCompletion(
       model: profile.modelId, messages, max_tokens: profile.maxTokens, temperature: Number(profile.temperature),
       ...(options.json ? { response_format: { type: 'json_object' } } : {}),
     }, async (response, token) => {
-      const payload = aiCompletionResponse.parse(await response.json());
+      const payload = aiCompletionResponse.parse(await readProviderJson(response));
       const answer = payload.choices[0]!.message.content.replaceAll('\0', '');
       return { content: token ? answer.replaceAll(token, '[redacted]') : answer, usage: payload.usage };
     }, options.fetchImpl ?? fetch);

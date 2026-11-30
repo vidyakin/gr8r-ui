@@ -92,6 +92,7 @@ services:
       CORS_ORIGINS: https://${DOMAIN:?задайте DOMAIN — тот же домен, что у сервиса web}
       SECRETS_KEY: ${SECRETS_KEY:?задайте SECRETS_KEY (openssl rand -hex 32)}
       AI_EMPLOYEE_PROVIDER_ORIGINS: ${AI_EMPLOYEE_PROVIDER_ORIGINS:-}
+      AI_EMPLOYEE_USD_RUB_RATE: ${AI_EMPLOYEE_USD_RUB_RATE:-}
     volumes:
       - ./archives:/archives # загрузка арендатора: bun run tenant import /archives/x.jsonl.gz
     depends_on:

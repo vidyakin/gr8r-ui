@@ -74,7 +74,7 @@ export function renderAiKnowledgeBase(passports: ModulePassport[]): string {
     lines.push('');
   }
 
-  lines.push('ALL 9 LANDING MODULES + SUBMODULES (URLs use the localized prefix shown below):');
+  lines.push('PRODUCT MODULES AND CAPABILITIES:');
   modules.forEach((m, idx) => {
     const live = m.features.filter(f => f.status !== 'planned');
     lines.push(`${idx + 1}. ${m.id} — ${m.nameEn}: ${m.aiIntro}`);

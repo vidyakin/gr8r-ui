@@ -2,11 +2,11 @@ import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import {
-  bootstrapAiClientTeam, listAiClientKnowledge, activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
+  aiEmployeeUsage, bootstrapAiClientTeam, listAiClientKnowledge, activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
   getAiEmployee, getAiEmployeeChat, listAiEmployees, listAiEmployeeVersions, updateAiEmployee,
-  decideAiEmployeeArtifact, listAiEmployeeArtifacts, addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
+  DomainError, decideAiEmployeeArtifact, listAiEmployeeArtifacts, addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
 } from '@erp/db';
-import { aiEmployeeBootstrap, aiEmployeeArtifactDecision, aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
+import { aiEmployeeUsageQuery, aiEmployeeBootstrap, aiEmployeeArtifactDecision, aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
 import { AppError } from '../errors';
 import { callApi, type WriteMethod } from '../mcp/call';
 import { ctxOf, validationHook } from '../crud';
@@ -20,9 +20,9 @@ const filter = z.object({ companyId: z.string().uuid().optional(), projectId: z.
 const versionPath = idParam.extend({ versionId: z.string().uuid() });
 const sessionPath = idParam.extend({ sessionId: z.string().uuid() });
 
-const publicEmployee = <T extends { id: string; name: string; roleTitle: string; avatar: string; isActive: boolean }>(employee: T, role: string) =>
+const publicEmployee = <T extends { id: string; name: string; roleTitle: string; avatar: string; isActive: boolean; canChat?: boolean }>(employee: T, role: string) =>
   role === 'owner' || role === 'admin' ? employee : {
-    id: employee.id, name: employee.name, roleTitle: employee.roleTitle, avatar: employee.avatar, isActive: employee.isActive,
+    id: employee.id, name: employee.name, roleTitle: employee.roleTitle, avatar: employee.avatar, isActive: employee.isActive, canChat: employee.canChat,
   };
 
 const artifactPath = idParam.extend({ artifactId: z.string().uuid() });
@@ -47,6 +47,10 @@ export const aiEmployeeRoutes = (getApp: () => Hono<AppEnv>) => new Hono<AppEnv>
     const rows = await listAiEmployees(ctx.db, ctx, c.req.valid('query'));
     return c.json(rows.map(row => publicEmployee(row, ctx.role)));
   })
+  .get('/usage', admin, zValidator('query', aiEmployeeUsageQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await aiEmployeeUsage(ctx.db, ctx.workspaceId, c.req.valid('query')));
+  })
   .get('/client-knowledge', zValidator('query', filter.refine(value => !!(value.companyId || value.projectId)), validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await listAiClientKnowledge(ctx.db, ctx, c.req.valid('query')));
@@ -57,7 +61,12 @@ export const aiEmployeeRoutes = (getApp: () => Hono<AppEnv>) => new Hono<AppEnv>
   })
   .get('/:id', byId, async c => {
     const ctx = ctxOf(c);
-    return c.json(publicEmployee(await getAiEmployee(ctx.db, ctx, c.req.valid('param').id, { manage: true }), ctx.role));
+    const employee = await getAiEmployee(ctx.db, ctx, c.req.valid('param').id, { manage: true });
+    const canChat = employee.isActive && ctx.role !== 'guest' && await getAiEmployee(ctx.db, ctx, employee.id).then(() => true, error => {
+      if (error instanceof DomainError && error.status === 404) return false;
+      throw error;
+    });
+    return c.json(publicEmployee({ ...employee, canChat }, ctx.role));
   })
   .post('/', admin, zValidator('json', aiEmployeeCreate, validationHook), async c => {
     const ctx = ctxOf(c);

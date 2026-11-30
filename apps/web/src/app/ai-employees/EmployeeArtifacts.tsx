@@ -85,6 +85,7 @@ function ArtifactBody({ artifact, versions, folders, writable, revise, decide }:
       {canDecide && artifact.status === 'draft' && <Button size="sm" onClick={() => decide({ action: 'submit' })}>{t('aiEmployees.submitArtifact')}</Button>}
       {canDecide && admin && (
         <>
+          {artifact.status !== 'approved' && <Button size="sm" onClick={() => setConfirmation({ action: 'approve' })}>{t('aiEmployees.approveArtifact')}</Button>}
           {artifact.kbItemVersion === null && folders.length > 0 && (
             <div className="grid gap-2">
               <Field label={t('aiEmployees.targetFolder')}>{props => (

@@ -18,7 +18,7 @@ export function useAiProviders(admin: boolean) {
   return { ws, ready, adapters, models };
 }
 
-export type AiEmployeeSummary = Pick<AiEmployeeDetails, 'name' | 'roleTitle' | 'avatar' | 'isActive'> & { id: string };
+export type AiEmployeeSummary = Pick<AiEmployeeDetails, 'name' | 'roleTitle' | 'avatar' | 'isActive'> & { id: string; canChat: boolean };
 export type AiEmployeeConfig = AiEmployeeSummary & AiEmployeeDetails & { currentVersionId: string; clientTeamId: string | null };
 export type AiEmployee = AiEmployeeSummary | AiEmployeeConfig;
 export type AiEmployeeVersion = AiEmployeeVersionInput & {

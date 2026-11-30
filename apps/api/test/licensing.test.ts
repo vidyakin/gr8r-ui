@@ -76,6 +76,11 @@ describe('каталог модулей', () => {
     const l = { planId: null, planKey: null, planName: null, planModules: ['crm'], planAllModules: false, planExpiresAt: '2000-01-01T00:00:00Z', grants: [{ module: 'money', expiresAt: '2000-01-01T00:00:00Z' }, { module: 'services', expiresAt: null }], limits: {} };
     expect([...enabledModules(l)].sort()).toEqual(['core', 'services', 'trade']);
   });
+  test('узлы ИИ-сотрудников требуют свой модуль', () => {
+    expect(MODULE_OF_NODE.get('action.ai_employee_run')).toBe('ai_employees');
+    expect(MODULE_OF_NODE.get('trigger.kb_item_created')).toBe('ai_employees');
+    expect(disabledModulesOfNodes(['trigger.manual', 'action.ai_employee_run'], resolveModules(['automations']))).toEqual(['ai_employees']);
+  });
   test('узлы выключенного модуля находятся по типам', () => {
     expect(disabledModulesOfNodes(['trigger.manual', 'action.create_lead', 'trigger.payment_posted'], resolveModules(['automations']))).toEqual(['crm', 'money']);
   });

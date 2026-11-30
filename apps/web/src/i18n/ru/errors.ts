@@ -50,6 +50,8 @@ export const errors: Widen<typeof E> = {
   ai_artifact_target: "Папка назначения, проект или список задач недоступны.",
   ai_artifact_document_changed: "Документ базы знаний изменился после публикации. Проверьте его перед заменой версии.",
   ai_artifact_output: "Модель вернула артефакт в неверном формате. Попробуйте изменить запрос или модель.",
+  ai_usage_period: "Дата начала должна быть не позднее даты окончания.",
+  ai_provider_key_required: 'При смене адреса провайдера замените или удалите ключ API.',
   ai_provider_origin: "Адрес провайдера не разрешён.",
   ai_provider_inactive: "Провайдер отключён.",
   ai_provider_secret_missing: "Укажите ключ API провайдера.",

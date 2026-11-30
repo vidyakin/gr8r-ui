@@ -1,5 +1,7 @@
 /* Реестр узлов. Новый узел = новый файл в этой папке (описание + схема параметров + исполнитель) и одна строка ниже. */
 import type { AnyNodeDef } from '../types';
+import aiEmployeeRun from './action-ai-employee-run';
+import kbItemCreated from './trigger-kb-item-created';
 import submitApproval from './action-submit-approval';
 import approvalCompleted from './trigger-approval-completed';
 import approvalStepOverdue from './trigger-approval-step-overdue';
@@ -62,6 +64,7 @@ export const NODE_LIST: AnyNodeDef[] = [
   approvalStepOverdue,
   emailReceived,
   mrpSignal,
+  kbItemCreated,
   // Условия и управление потоком
   condition,
   delay,
@@ -79,6 +82,7 @@ export const NODE_LIST: AnyNodeDef[] = [
   assignLead,
   moveDeal,
   submitApproval,
+  aiEmployeeRun,
 ];
 
 export const NODE_DEFS: Record<string, AnyNodeDef> = Object.fromEntries(NODE_LIST.map(n => [n.type, n]));

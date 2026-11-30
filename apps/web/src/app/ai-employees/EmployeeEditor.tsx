@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AI_EMPLOYEE_OUTPUTS, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeVersionInput } from '@erp/shared';
-import { Alert, Button, ConfirmDialog, Dialog, DialogContent, Field, Input, Select, Switch, Textarea, toast } from '@/components/ui';
+import { Alert, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, Field, Input, Select, Switch, Textarea, toast } from '@/components/ui';
 import { useT } from '@/i18n';
 import { fmtDateTime } from '@/i18n/format';
 import { useCompanies } from '../catalog/data';
@@ -49,7 +49,7 @@ function Fields({ employee, busy, submit }: {
     return (
       <li key={folder.id}>
         <label className="flex gap-2 items-center">
-          <input type="checkbox" checked={form.kbFolderIds.includes(folder.id)} onChange={event => toggle('kbFolderIds', folder.id, event.target.checked)} />
+          <Checkbox checked={form.kbFolderIds.includes(folder.id)} onChange={event => toggle('kbFolderIds', folder.id, event.target.checked)} />
           {folder.name}
         </label>
         {children.length > 0 && <ul className="ml-4">{children.map(child => renderFolder(child, next))}</ul>}
@@ -83,7 +83,7 @@ function Fields({ employee, busy, submit }: {
         <ul>{childrenOf(null).map(folder => renderFolder(folder, new Set()))}</ul>
         {form.kbFolderIds.filter(id => !folderIds.has(id)).map(id => (
           <label key={id} className="flex gap-2 items-center">
-            <input type="checkbox" checked onChange={() => toggle('kbFolderIds', id, false)} />
+            <Checkbox checked onChange={() => toggle('kbFolderIds', id, false)} />
             {getFolderPath(folders, id).at(-1)?.name ?? id}
           </label>
         ))}
@@ -93,7 +93,7 @@ function Fields({ employee, busy, submit }: {
         <p>{t('aiEmployees.departmentsHint')}</p>
         {(departments.data ?? []).map(department => (
           <label key={department.id} className="flex gap-2 items-center">
-            <input type="checkbox" checked={form.departmentIds.includes(department.id)} onChange={event => toggle('departmentIds', department.id, event.target.checked)} />
+            <Checkbox checked={form.departmentIds.includes(department.id)} onChange={event => toggle('departmentIds', department.id, event.target.checked)} />
             {department.name}
           </label>
         ))}

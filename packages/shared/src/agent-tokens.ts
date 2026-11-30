@@ -44,6 +44,9 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/ad-report', ['crm']],
   ['/sales-plan', ['crm']],
   ['/ai-chats', ['crm']],
+  ['/cases', ['crm']],
+  ['/case-forms', ['crm']],
+  ['/case-sla-rules', ['crm']],
   ['/crm', ['crm']],
   // Торговля и склад
   ['/documents', ['trade', 'stock', 'finance', 'services', 'production', 'deliveries']],
@@ -53,6 +56,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/approval-tasks', ['trade', 'finance']],
   ['/stock', ['trade', 'stock', 'production']],
   ['/stock-levels', ['trade', 'stock', 'production', 'catalog']],
+  ['/landed-costs', ['trade', 'stock', 'finance']],
   ['/pricing', ['trade']],
   ['/loyalty', ['trade']],
   ['/processing', ['trade']],
@@ -115,6 +119,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   // Автоматизации
   ['/flows', ['automations']],
   ['/flow-runs', ['automations']],
+  ['/integrations', ['automations']],
   // Журнал событий несёт данные записей всех разделов, секреты — интеграции автоматизаций
   ['/events', ['automations']],
   ['/secrets', ['automations']],

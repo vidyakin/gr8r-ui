@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDate } from './common';
 import { localeSchema } from '../i18n';
 import { AI_EMPLOYEE_TEMPLATE_KEYS } from '../ai-employee-templates';
 import { dec } from '../decimal';
@@ -136,6 +137,7 @@ export const aiEmployeeArtifactResult = z.object({
 export const aiEmployeeArtifactDecision = z.discriminatedUnion('action', [
   z.object({ action: z.literal('submit') }),
   z.object({ action: z.literal('reject') }),
+  z.object({ action: z.literal('approve') }),
   z.object({ action: z.literal('save_document'), folderId: z.string().uuid() }),
   z.object({ action: z.literal('create_tasks') }),
 ]);
@@ -153,3 +155,38 @@ export const aiEmployeeBootstrap = z.object({
 });
 
 export type AiEmployeeBootstrap = z.infer<typeof aiEmployeeBootstrap>;
+
+const aiUsdRubRate = z.string().regex(/^\d{1,5}(?:\.\d{1,6})?$/).refine(value => dec(value) > 0n);
+export const aiEmployeeUsageQuery = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  usdRubRate: aiUsdRubRate.optional(),
+}).refine(period => !period.from || !period.to || period.from <= period.to, { path: ['to'] });
+export type AiEmployeeUsageQuery = z.infer<typeof aiEmployeeUsageQuery>;
+
+export interface AiEmployeeFlowResult {
+  status: 'pending_approval' | 'failed';
+  runId: string | null;
+  artifactId: string | null;
+  errorCode: string | null;
+  result: { title: string; kind: typeof AI_EMPLOYEE_ARTIFACT_KINDS[number]; proposedTasks: number } | null;
+}
+
+export type AiExpenseLine = {
+  dimension: 'total' | 'employee' | 'company' | 'department';
+  id: string | null;
+  name: string | null;
+  runs: number;
+  promptTokens: string;
+  completionTokens: string;
+  costUsd: string;
+  costRub: string | null;
+};
+
+export type AiBudgetLine = {
+  id: string;
+  name: string;
+  spentUsd: string;
+  limitUsd: string;
+  state: 'ok' | 'near' | 'reached';
+};
