@@ -71,12 +71,12 @@ export const telephonyRoutes = new Hono<AppEnv>()
       if (!chunk) throw notFound('Recording');
       headers.set('content-range', `bytes ${parsed.start}-${parsed.end}/${chunk.totalSize}`);
       headers.set('content-length', String(chunk.data.byteLength));
-      return new Response(chunk.data, { status: 206, headers });
+      return new Response(new Uint8Array(chunk.data), { status: 206, headers });
     }
     const data = await store.get(call.recordingS3Key);
     if (!data) throw notFound('Recording');
     headers.set('content-length', String(data.byteLength));
-    return new Response(data, { headers });
+    return new Response(new Uint8Array(data), { headers });
   })
   .post('/calls/:id/transcribe', requireRole('member'), idParams, async c =>
     c.json(await enqueueTranscribe(ctxOf(c).db, c.req.valid('param').id), 202))
