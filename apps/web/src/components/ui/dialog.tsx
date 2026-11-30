@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Dialog as D } from 'radix-ui';
 import { X } from 'lucide-react';
+import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 
@@ -17,6 +18,7 @@ export interface DialogContentProps extends Omit<React.ComponentProps<typeof D.C
 }
 
 export function DialogContent({ title, description, size = 'md', footer, className, children, ...props }: DialogContentProps) {
+  const t = useT();
   return (
     <D.Portal>
       <D.Overlay className="scrim" />
@@ -30,7 +32,7 @@ export function DialogContent({ title, description, size = 'md', footer, classNa
               </D.Title>
               {description && <D.Description className="modal-desc">{description}</D.Description>}
             </div>
-            <D.Close className="ibtn ibtn-sm" aria-label="Закрыть">
+            <D.Close className="ibtn ibtn-sm" aria-label={t('common.close')}>
               <X size={16} />
             </D.Close>
           </div>

@@ -100,6 +100,17 @@ export const esPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
         screen: 'CRM «Chats IA»: widget embebible, chats multilingües con traducción automática y pase a gestor',
       },
       {
+        title: 'Telefonía CRM, grabaciones en S3 y transcripción IA local',
+        text: 'Conecta Mango Office, MegaFon VPBX o cualquier centralita mediante webhook universal. Tarjeta emergente de llamada entrante, Click-to-Call, archivo privado de grabaciones en tu S3 y transcripción local en CPU sin enviar audio a APIs externas.',
+        list: [
+          'Adaptadores nativos para Mango Office y MegaFon VPBX (con enrutamiento inteligente al gestor responsable) más webhook JSON universal',
+          'Tarjeta emergente en tiempo real por WebSocket, Click-to-Call desde leads y contactos, y registro de llamadas con reproductor integrado',
+          'Creación automática de lead para números nuevos, tarea de devolución en llamadas perdidas y respaldo de MP3 en tu propio S3',
+          'Transcripción local en CPU (Parakeet v3 ONNX vía speaches) manteniendo el audio en tu servidor más resumen IA de acuerdos',
+        ],
+        screen: 'Registro de llamadas CRM: reproductor, transcripción local y resumen IA de la llamada',
+      },
+      {
         title: 'Control de acceso por puesto y Field Level Security',
         text: 'Limita la visibilidad de registros según el puesto en la base de datos (PostgreSQL RLS) y define permisos independientes de lectura y escritura para cada campo del sistema o personalizado.',
         list: [
@@ -135,6 +146,7 @@ export const esPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
       ['¿Cómo funciona el widget de IA embebible con los gestores?', 'Se instala en cualquier web con una etiqueta <script> y lista blanca de dominios para responder desde la base de conocimiento de tu empresa. Con «Llamar a un gestor» la conversación pasa a los Chats multilingües con traducción contextual automática, y cualquier chat se convierte en lead en un clic.'],
       ['¿Se pueden ocultar montos de negocios y contactos a ciertos roles?', 'Sí. Cada puesto define el alcance de registros («Todos», «Departamento y subdepartamentos» o «Solo propios» mediante PostgreSQL RLS) y los campos ocultos: montos y probabilidades, teléfonos/correos, datos bancarios, totales de documentos y campos personalizados.'],
       ['¿FutureERP admite 2FA y restricción de acceso por IP?', 'Sí. Incluye autenticación 2FA TOTP (QR y 10 códigos de recuperación), opción de 2FA obligatoria en todo el espacio, lista blanca IPv4/IPv6/CIDR con protección contra autobloqueo del administrador y registro de auditoría de inicios de sesión — aplicado en sesiones, tokens Bearer, WebSockets y MCP.'],
+      ['¿Cómo funciona la telefonía y dónde se guardan las grabaciones?', 'FutureERP incluye adaptadores para Mango Office y MegaFon VPBX más un webhook JSON universal para cualquier centralita. Las grabaciones se guardan en tu propio S3 y la transcripción de voz puede ejecutarse localmente en tu servidor (Parakeet v3 ONNX vía speaches) sin enviar audio a terceros.'],
     ],
   },
   docs: {

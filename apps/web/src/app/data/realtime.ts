@@ -4,6 +4,7 @@
 import * as React from 'react';
 import { createInvalidationBatcher } from './invalidate-batch';
 import { useQueryClient } from '@tanstack/react-query';
+import { readTelephonyEvent, TELEPHONY_EVENT, type TelephonyEvent, type WorkspaceTelephonyEvent } from '../crm/telephony-events';
 import { apiFor, ok } from './api';
 import { collectionsFor, type Engine } from './engine';
 
@@ -31,11 +32,23 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
     // Сбросы кэша копятся пакетом: массовая операция шлёт тысячи событий подряд (invalidate-batch.ts)
     const batch = createInvalidationBatcher(qc);
 
-    const onEvent = (e: EventEnvelope) => {
+    const onTelephony = (event: TelephonyEvent) => {
+      batch.add(['ws', ws, 'telephony']);
+      if (event.type === 'telephony.updated') {
+        engine.refresh(['crmActivities']);
+        batch.add(['ws', ws, 'leads']);
+        batch.add(['ws', ws, 'cases']);
+      }
+      window.dispatchEvent(new CustomEvent<WorkspaceTelephonyEvent>(TELEPHONY_EVENT, { detail: { ...event, workspaceId: ws } }));
+    };
+
+    const onEvent = (e: EventEnvelope, telephony: TelephonyEvent | null) => {
       if (seen.has(e.id)) return; // дедупликация: событие может прийти и в реальном времени, и в досылке
       seen.add(e.id);
       if (seen.size > 2000) seen.delete(seen.values().next().value!);
       if (e.id > since) since = e.id;
+      if (telephony) onTelephony(telephony);
+      if (e.entity === 'telephony_connection' || e.entity === 'telephony_extension') batch.add(['ws', ws, 'telephony']);
       engine.refresh(collectionsFor(e.entity));
       if (e.entity === 'workspace_security') {
         engine.refresh(['members']);
@@ -184,7 +197,9 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       sock.onmessage = m => {
         try {
           const msg = JSON.parse(String(m.data)) as { type: string; event?: EventEnvelope };
-          if (msg.type === 'event' && msg.event) onEvent(msg.event);
+          const telephony = readTelephonyEvent(msg);
+          if (msg.type === 'event' && msg.event) onEvent(msg.event, telephony);
+          else if (telephony) onTelephony(telephony);
         } catch {
           /* не наше сообщение */
         }
@@ -194,6 +209,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
         if (closed) return;
         // После обрыва могли пропасть события и ответы — на всякий случай перечитываем всё
         engine.refresh(collectionsFor('*'));
+        for (const key of ['telephony', 'leads', 'cases']) batch.add(['ws', ws, key]);
         retryTimer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 15_000));
       };
     };

@@ -2,7 +2,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { aiChatSessions, companies, contacts, crmActivities, leads, loadCase, markFirstResponse, dealContacts, dealStageHistory, deals, loadStage, planStageChange, recalcSettlementMode, recordStageChange } from '@erp/db';
+import { aiChatSessions, companies, contacts, crmActivities, decorateActivitiesWithCalls, leads, loadCase, markFirstResponse, dealContacts, dealStageHistory, deals, loadStage, planStageChange, recalcSettlementMode, recordStageChange } from '@erp/db';
 import {
   maskFields,
   maskRows,
@@ -215,6 +215,7 @@ export const crmActivityRoutes = crud({
   sortable: { createdAt: crmActivities.createdAt, dueDate: crmActivities.dueDate },
   defaultSort: '-createdAt',
   search: [crmActivities.subject, crmActivities.body],
+  decorate: (ctx, rows) => decorateActivitiesWithCalls(ctx.db, rows),
   filters: q => [
     q.type ? eq(crmActivities.type, q.type) : undefined,
     q.dealId ? eq(crmActivities.dealId, q.dealId) : undefined,

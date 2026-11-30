@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { getConnInfo, upgradeWebSocket, websocket } from 'hono/bun';
 import { cors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
-import { createSql, databaseUrl, events, isUuid, memberships, members, withContext, type Sql } from '@erp/db';
+import { createSql, databaseUrl, events, isUuid, memberships, members, memberSections, readMyReadableModules, withContext, type Sql } from '@erp/db';
 import { adminRoutes } from './admin';
 import { authRoutes } from './auth';
 import { loadConfig, numberingSqlOptions } from './env';
@@ -82,6 +82,7 @@ import { docTemplateRoutes } from './routes/doc-templates';
 import { bankImportRoutes } from './routes/bank-import';
 import { flowRoutes, flowRunRoutes } from './routes/flows';
 import { hookRoutes } from './routes/hooks';
+import { telephonyHookRoutes, telephonyRoutes } from './routes/telephony';
 import { completeAiAgent, type AiAgentComplete } from './ai-agent/provider';
 import { aiAgentRoutes, limitAiAgentTurns } from './routes/ai-agent';
 import { aiChatRoutes } from './routes/ai-chats';
@@ -133,7 +134,7 @@ export interface AppDeps {
 }
 
 /** Ресурсы арендатора: каждый путь защищён цепочкой «сессия → членство → транзакция с RLS» */
-export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
+export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/telephony', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
 
 function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   const guarded = new Hono<AppEnv>();
@@ -177,6 +178,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/deal-funnel', dealFunnelRoutes)
     .route('/crm-activities', crmActivityRoutes)
     .route('/crm', crmAiRoutes)
+    .route('/telephony', telephonyRoutes)
     .route('/leads', leadRoutes)
     .route('/lead-statuses', leadStatusRoutes)
     .route('/lead-sources', leadSourceRoutes)
@@ -371,6 +373,7 @@ export function createApp(deps: AppDeps) {
     .route('/invites', inviteRoutes)
     .route('/admin', adminRoutes)
     .route('/hooks', hookRoutes)
+    .route('/hooks', telephonyHookRoutes)
     .route('/public/chats', publicChatRoutes)
     .route('/public/delivery', publicDeliveryRoutes)
     .route('/public/supplier', publicSupplierRoutes)
@@ -386,15 +389,21 @@ export function createApp(deps: AppDeps) {
         const origin = c.req.header('origin');
         if (origin && config.corsOrigins.length && !config.corsOrigins.includes(origin) && new URL(origin).host !== c.req.header('host')) throw forbidden('Origin is not allowed');
         const user = c.get('user');
-        const blocked = await withContext(c.get('sql'), { userId: user.id }, async (db, tx) => {
-          const [ms] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.workspaceId, wsId), eq(memberships.userId, user.id))).limit(1);
+        const access = await withContext(c.get('sql'), { userId: user.id }, async (db, tx) => {
+          const [ms] = await db.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.workspaceId, wsId), eq(memberships.userId, user.id))).limit(1);
           if (!ms) throw forbidden('You are not a member of this workspace');
           await tx`select set_config('app.workspace_id', ${wsId}, true)`;
-          const [me] = await db.select({ status: members.status }).from(members).where(and(eq(members.workspaceId, wsId), eq(members.userId, user.id))).limit(1);
+          const [me] = await db.select({ id: members.id, status: members.status }).from(members).where(and(eq(members.workspaceId, wsId), eq(members.userId, user.id))).limit(1);
           if (!me || me.status === 'deactivated') throw forbidden('You are not an active member of this workspace');
-          return workspaceAccessError(c, db, wsId);
+          const blocked = await workspaceAccessError(c, db, wsId);
+          if (blocked) throw blocked;
+          const crm = (await readMyReadableModules(db)).has('crm')
+            && (ms.role === 'owner' || ms.role === 'admin' || (await memberSections(db, me.id, ms.role)).includes('crm'));
+          if (!crm) return null;
+          const [scope] = await tx<{ owners: string[] | null }[]>`select app_visible_owner_ids() as owners`;
+          return { visibleOwners: scope?.owners ?? null };
         });
-        if (blocked) throw blocked;
+        c.set('wsCrmAccess', access);
         c.set('workspaceId', wsId);
         await next();
       }),
@@ -405,13 +414,13 @@ export function createApp(deps: AppDeps) {
         const sql = c.get('sql');
         return {
           onOpen: async (_evt, ws) => {
-            hub.join(wsId, ws.raw as never, { userId, sessionId: c.get('sessionId') });
+            hub.join(wsId, ws.raw as never, { userId, sessionId: c.get('sessionId'), crm: c.get('wsCrmAccess') !== null, visibleOwners: c.get('wsCrmAccess')?.visibleOwners ?? null });
             ws.send(JSON.stringify({ type: 'ready', workspaceId: wsId }));
             // Догоняем пропущенное: события после since (id — uuid v7). Клиент дедуплицирует по event.id
             if (since && isUuid(since)) {
               const missed = await withContext(sql, { userId, workspaceId: wsId }, db => db.select().from(events).where(gt(events.id, since)).orderBy(events.id).limit(500));
               // свёрнуто по паре «сущность + тип», как и живой поток (realtime.ts)
-              const envelopes = missed.map(e => ({ id: e.id, workspaceId: e.workspaceId, type: e.type, entity: e.entity, recordId: e.recordId, actorId: e.actorId, createdAt: e.createdAt.toISOString() }));
+              const envelopes = missed.filter(e => !e.type.startsWith('telephony.') || (c.get('wsCrmAccess') && e.type !== 'telephony.ringing')).map(e => ({ id: e.id, workspaceId: e.workspaceId, type: e.type, entity: e.entity, recordId: e.recordId, actorId: e.actorId, createdAt: e.createdAt.toISOString() }));
               for (const c of coalesceEvents(envelopes)) ws.send(eventMessage(c, { replay: true }));
             }
           },

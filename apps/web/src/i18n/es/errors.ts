@@ -3,6 +3,14 @@ import type { Widen } from '../types';
 import type { errors as E } from '../en/errors';
 
 export const errors: Widen<typeof E> = {
+  invalid_phone: 'Introduce un número de teléfono o una extensión interna.',
+  invalid_telephony_url: 'Usa una URL HTTP o HTTPS sin credenciales ni fragmento.',
+  invalid_telephony_date: 'Introduce un intervalo de fechas válido.',
+  telephony_provider_immutable: 'Crea una conexión para usar otro proveedor.',
+  telephony_secret_missing: 'Abre la conexión de telefonía y guarda el secreto requerido.',
+  telephony_recording_unavailable: 'No hay una grabación disponible para transcribir.',
+  telephony_extension_required: 'Asigna tu extensión a una conexión de centralita habilitada en Ajustes.',
+  telephony_provider_error: 'La centralita rechazó la solicitud.',
   ai_agent_not_configured: 'Conecta un proveedor de IA en Ajustes → Integraciones.',
   ai_agent_key_required: 'Reemplaza o elimina la clave de API al cambiar la URL del proveedor.',
   ai_agent_provider_error: 'El proveedor de IA no pudo responder. Revisa los ajustes o inténtalo de nuevo.',

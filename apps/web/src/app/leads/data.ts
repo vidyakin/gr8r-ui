@@ -2,7 +2,7 @@
    Ключи кэша ['ws', id, 'leads', …]: события lead / lead_status / lead_form / crm_activity / company / contact / deal обновляют их (data/realtime.ts). */
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { LeadStatusCategory } from '@erp/shared';
+import type { LeadStatusCategory, TelephonyCallDetails } from '@erp/shared';
 import { toast } from '@/components/ui';
 import { API_BASE, errorMessage } from '../data/api';
 import { call, useWsId } from '../meta/data';
@@ -65,6 +65,7 @@ export interface LeadActivity {
   authorId: string | null;
   /** Письмо, из которого создано касание (задача 1092) */
   emailMessageId?: string | null;
+  call?: TelephonyCallDetails | null;
   createdAt: string;
 }
 

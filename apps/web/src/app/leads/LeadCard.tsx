@@ -2,6 +2,7 @@ import { useHiddenFields } from '../positions/data';
 /* Карточка лида (задача 1175): поля, поиск дублей (при вводе и по сохранённому лиду) с кнопкой «Объединить», лента касаний,
    переход к конвертации. Новый лид создаётся здесь же. Пользовательские поля — из конструктора (сущность lead). */
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
+import { CallDetails, ClickToCallButton } from '../crm/CallDetails';
 import * as React from 'react';
 import { Link } from 'react-router';
 import { Archive, ArrowRightLeft, Building2, Handshake, Mail, MessageSquare, User } from 'lucide-react';
@@ -112,6 +113,7 @@ function Feed({ leadId }: { leadId: string }) {
               <span className="faint">{fmtDateTime(a.createdAt)} · {a.system ? t('leads.feed.system') : ws.members.find(m => m.id === a.authorId)?.name ?? ''} · {t(`leads.feed.type.${a.type}`)}</span>
               <div>{a.subject}</div>
               {a.emailMessageId && <EmailStatus email={emails.data?.get(a.emailMessageId)} />}
+              {a.type === 'call' && a.call && <CallDetails call={a.call} activity />}
               {a.body && a.body !== a.subject && <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>{a.body}</div>}
             </li>
           ))}
@@ -300,7 +302,12 @@ export function LeadCard({ leadId, onClose, onConvert }: { leadId: string | null
           <div className="grid2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
             <Field label={t('leads.card.name')} error={err}>{p => <Input {...p} maxLength={200} value={draft.name} onChange={e => set({ name: e.target.value })} />}</Field>
             <Field label={t('leads.card.companyName')}>{p => <Input {...p} maxLength={200} value={draft.companyName} onChange={e => set({ companyName: e.target.value })} />}</Field>
-            {showPhone && <Field label={t('leads.card.phone')}>{p => <Input {...p} maxLength={50} value={draft.phone} onChange={e => set({ phone: e.target.value })} />}</Field>}
+            {showPhone && <Field label={t('leads.card.phone')}>{p => (
+              <div className="flex items-center gap-2">
+                <Input {...p} className="min-w-0 flex-1" maxLength={50} value={draft.phone} onChange={e => set({ phone: e.target.value })} />
+                {leadId && <ClickToCallButton phone={draft.phone} leadId={leadId} />}
+              </div>
+            )}</Field>}
             {showEmail && <Field label={t('leads.card.email')}>{p => <Input {...p} maxLength={254} value={draft.email} onChange={e => set({ email: e.target.value })} />}</Field>}
             <AttributionFields value={{ sourceId: draft.sourceId, campaignId: draft.campaignId, referrerCompanyId: draft.referrerCompanyId, referrerContactId: draft.referrerContactId }} onChange={set} />
             <Field label={t('leads.card.owner')}>

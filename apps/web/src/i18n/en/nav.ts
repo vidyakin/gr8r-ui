@@ -31,6 +31,7 @@ export const sections = {
   crmFunnel: 'Sales funnel',
   crmCompanies: 'Companies',
   crmContacts: 'Contacts',
+  crmCalls: 'Calls',
   crmActivities: 'Activities',
   crmSalesPlan: 'Sales plan',
   crmAppointments: 'Appointments',

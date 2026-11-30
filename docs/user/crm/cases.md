@@ -5,13 +5,14 @@ module: crm
 sources:
   - apps/web/src/app/cases/*.tsx
   - apps/web/src/app/cases/data.ts
+  - apps/web/src/app/cases/CaseCard.tsx
   - apps/web/src/app/settings/cases.tsx
   - apps/api/src/routes/cases.ts
   - apps/api/src/routes/hooks.ts
   - packages/db/src/cases.ts
   - packages/db/src/email-sync.ts
 screenshots: []
-verified: c4b253eeb1
+verified: df2cf66a8b
 ---
 
 # Обращения
@@ -52,6 +53,8 @@ verified: c4b253eeb1
 - **Вручную** — кнопка «Новое обращение».
 
 Если ответственный не указан, он берётся из ящика или формы, а иначе назначается по кругу среди сотрудников с должностью, у которой есть функция «Сотрудник поддержки» (если такой должности нет, подходят все сотрудники).
+
+Если звонок из АТС связан с касанием обращения, в его ленте можно просмотреть длительность, прослушать запись и запустить расшифровку. См. [Звонки](calls.md).
 
 ## Типовые действия
 

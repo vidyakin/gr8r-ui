@@ -100,6 +100,17 @@ export const enPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
         screen: 'CRM AI Chats: embeddable widget, multilingual auto-translated chats, and manager handoff',
       },
       {
+        title: 'CRM Telephony, S3 call recordings & local AI transcription',
+        text: 'Connect Mango Office, MegaFon VPBX, or any PBX via a universal webhook. Get real-time incoming call popups, one-click outbound calls, private S3 recording archives, and self-hosted CPU speech-to-text without sending audio to external APIs.',
+        list: [
+          'Native Mango Office and MegaFon VPBX adapters (with smart routing to the assigned manager) plus a universal JSON webhook',
+          'Real-time WebSocket incoming call banner, Click-to-Call from leads and contacts, and a call log with an inline audio player',
+          'Automatic lead creation for unknown callers, follow-up tasks on missed calls, and background MP3 archiving to your S3 bucket',
+          'Self-hosted CPU transcription (Parakeet v3 ONNX via speaches) keeping audio on your server plus AI call summaries',
+        ],
+        screen: 'CRM Call Log: audio player, local speech-to-text transcript, and AI call summary',
+      },
+      {
         title: 'Position-based access control & Field Level Security',
         text: 'Restrict record visibility by position at the database layer (PostgreSQL RLS) and configure independent read and write permissions for every system or custom field of any entity.',
         list: [
@@ -135,6 +146,7 @@ export const enPages1: Pick<Dict['modulePages'], 'ui' | 'tasks' | 'crm' | 'docs'
       ['How does the embeddable AI widget work with managers?', 'Embed it on any website with a <script> tag and domain allowlist so it answers from your company knowledge base. Clicking “Call manager” hands the chat over to built-in multilingual Chats with automatic contextual translation, and any chat converts into a lead in one click.'],
       ['Can we hide deal amounts and client contacts from certain roles?', 'Yes. Each position has a record visibility scope (“All”, “Department + sub-departments”, or “Own only”, enforced by PostgreSQL RLS) and a list of hidden fields: deal amounts/probabilities, phones/emails, bank details, document totals, and custom fields.'],
       ['Does FutureERP support 2FA and IP restrictions?', 'Yes. You can enable TOTP two-factor authentication (QR setup + 10 one-time recovery codes), enforce workspace-wide mandatory 2FA, configure an IPv4/IPv6/CIDR allowlist with admin self-lockout protection, and review the login audit log — all enforced across sessions, Bearer tokens, WebSockets, and MCP.'],
+      ['How does CRM telephony work and where are recordings stored?', 'FutureERP includes native Mango Office and MegaFon VPBX adapters plus a universal JSON webhook for any PBX. Call recordings are archived to your own S3 storage, and speech-to-text runs locally on your server (Parakeet v3 ONNX via speaches) so audio never leaves your infrastructure.'],
     ],
   },
   docs: {

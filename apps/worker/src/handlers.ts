@@ -16,6 +16,7 @@ import { renderPdf } from './pdf/render';
 import { archiveStoreFromEnv, pdfStoreFromEnv, type PdfStore } from './pdf/storage';
 import { createZip, type ZipEntry } from './pdf/zip';
 import { handleKbIndexItem, KB_INDEX_JOB } from './kb-index';
+import { telephonyJobHandlers } from './telephony';
 
 export type EventRow = typeof events.$inferSelect;
 export type JobRow = typeof jobs.$inferSelect;
@@ -85,6 +86,7 @@ export const requestHookRuntime: { fetch: (input: string, init: RequestInit) => 
 /** Реестр обработчиков фоновых задач по jobs.type. Задачи работают по состоянию метаданных на момент выполнения
     (а не на момент постановки), поэтому порядок задач и повторы безопасны */
 export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise<void>> = {
+  ...telephonyJobHandlers,
   /** Служебная задача для проверки очереди */
   noop: async () => {},
   [IC_SYNC_JOB]: async (job, h) => {

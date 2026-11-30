@@ -2,7 +2,7 @@
    Ключи кэша ['ws', id, 'cases', …]: события case / case_form / crm_activity / email / company / contact / deal / document обновляют их (data/realtime.ts). */
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CaseChannel, CasePriority, CaseSlaRules, CaseStatus } from '@erp/shared';
+import type { CaseChannel, CasePriority, CaseSlaRules, CaseStatus, TelephonyCallDetails } from '@erp/shared';
 import { toast } from '@/components/ui';
 import { API_BASE, errorMessage } from '../data/api';
 import { call, useWsId } from '../meta/data';
@@ -41,6 +41,7 @@ export interface CaseActivity {
   system: boolean;
   authorId: string | null;
   emailMessageId?: string | null;
+  call?: TelephonyCallDetails | null;
   createdAt: string;
 }
 

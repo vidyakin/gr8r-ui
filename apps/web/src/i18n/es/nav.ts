@@ -33,6 +33,7 @@ export const sections: Widen<typeof S> = {
   crmFunnel: 'Embudo de ventas',
   crmCompanies: 'Empresas',
   crmContacts: 'Contactos',
+  crmCalls: 'Llamadas',
   crmActivities: 'Actividades',
   crmSalesPlan: 'Plan de ventas',
   crmAppointments: 'Citas',

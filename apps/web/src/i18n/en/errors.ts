@@ -1,6 +1,14 @@
 /* Ошибки API по коду (error.code). Параметры берутся из error.details. На английском приоритет у текста сервера —
    он точнее; ключ здесь нужен, чтобы перевести код на другие языки (см. errorMessage в data/api.ts) */
 export const errors = {
+  invalid_phone: 'Enter a phone number or an internal extension.',
+  invalid_telephony_url: 'Use an HTTP or HTTPS URL with no embedded credentials or fragment.',
+  invalid_telephony_date: 'Enter a valid call date range.',
+  telephony_provider_immutable: 'Create a connection to use a different provider.',
+  telephony_secret_missing: 'Open the telephony connection and save the required secret.',
+  telephony_recording_unavailable: 'There is no recording available to transcribe.',
+  telephony_extension_required: 'Assign your extension on an enabled PBX connection in Settings.',
+  telephony_provider_error: 'The PBX rejected the request.',
   ai_agent_not_configured: 'Connect an AI provider in Settings → Integrations.',
   ai_agent_key_required: 'Replace or remove the API key when changing the provider URL.',
   ai_agent_provider_error: 'The AI provider could not answer. Check the settings or try again.',
