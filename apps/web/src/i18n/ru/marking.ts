@@ -255,6 +255,7 @@ export const marking = {
     docCodes: 'Кодов: {count}',
     poll: 'Опросить',
     polled: 'Статус документа обновлён',
+  },
   writeoff: {
     tab: 'Маркировка',
     title: 'Вывод из оборота',
@@ -295,6 +296,7 @@ export const marking = {
     groupLabel: 'Товарная группа',
     orphans: 'Коды вне маркируемых строк: {count}',
     statusDraft: 'Подготовлен',
+  },
   shipment: {
     buttonTitle: 'Коды маркировки: {attached} из {needed}',
     title: 'Коды маркировки: {name}',

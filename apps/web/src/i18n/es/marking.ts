@@ -255,6 +255,7 @@ export const marking = {
     docCodes: 'Códigos: {count}',
     poll: 'Consultar',
     polled: 'El estado del documento se actualizó',
+  },
   writeoff: {
     tab: 'Marcado',
     title: 'Retirada de circulación',
@@ -295,6 +296,7 @@ export const marking = {
     groupLabel: 'Grupo de productos',
     orphans: 'Códigos fuera de las líneas marcadas: {count}',
     statusDraft: 'Preparado',
+  },
   shipment: {
     buttonTitle: 'Códigos de marcado: {attached} de {needed}',
     title: 'Códigos de marcado: {name}',
