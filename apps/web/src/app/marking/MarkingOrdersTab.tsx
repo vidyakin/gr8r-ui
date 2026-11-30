@@ -276,7 +276,7 @@ function NewOrderDialog({ ws, onClose, onCreated }: { ws: string; onClose: () =>
         <Button disabled={create.isPending} onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>{t('marking.createOrder')}</Button>
       </>}>
-        {orgs.length === 0 ? <Alert tone="info">{t('marking.noGroups')}</Alert> : <>
+        {orgs.length === 0 ? <Alert tone="info">{t('marking.noGroupsHint')}</Alert> : <>
           <Field label={t('marking.organization')}>
             {({ id }) => <Select id={id} value={org!.organizationId} onValueChange={setOrganizationId} disabled={create.isPending}
               options={orgs.map(row => ({ value: row.organizationId, label: `${row.organizationName} · ${row.inn}` }))} />}

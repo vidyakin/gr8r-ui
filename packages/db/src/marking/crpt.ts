@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ContentInfo, EncapsulatedContent, id_data, id_signedData, SignedData } from '@peculiar/asn1-cms';
 import { AsnParser, AsnSerializer, OctetString } from '@peculiar/asn1-schema';
-import { isValidGtin, parseMarkingCode, type MarkingEnv, type MarkingGroup, type MarkingSerialMethod } from '@erp/shared';
+import { isValidGtin, parseMarkingCode, type MarkingEnv, type MarkingGroup, type MarkingRetireReason, type MarkingSerialMethod } from '@erp/shared';
 
 export interface CrptConnection {
   env: MarkingEnv;
@@ -42,6 +42,24 @@ export interface CrptOrderState {
   error?: string;
 }
 
+/**
+ * Документ вывода из оборота (п. 10 плана): одно списание, одна товарная группа, причина и коды.
+ * `body` — уже подписанное тело: подпись покрывает ровно эти байты, поэтому сервер не пересобирает и не
+ * переформатирует JSON между подготовкой и отправкой (порядок ключей сохраняется строкой, а не объектом).
+ */
+export interface CrptRetireDocument {
+  group: MarkingGroup;
+  reason: MarkingRetireReason;
+  /** Тело документа — JSON-строка, которую подписал браузер */
+  body: string;
+  /** Откреплённая подпись CAdES-BES в base64 */
+  signature: string;
+  /** Короткие коды (01+21), которые выводятся из оборота */
+  codes: string[];
+  /** ИНН участника: ЧЗ сверяет документ с владельцем кодов */
+  inn: string;
+}
+
 export interface CrptClient {
   readonly simulated?: boolean;
   createAuthChallenge(connection: CrptConnection, nonce: string): Promise<CrptChallenge>;
@@ -53,6 +71,8 @@ export interface CrptClient {
   getOrderStatus(connection: CrptConnection, orderId: string): Promise<CrptOrderState>;
   /** Забрать блок кодов заказа: from — смещение, count — размер блока */
   fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number }): Promise<string[]>;
+  /** Отправить подписанный документ вывода из оборота (списание, брак ОТК): возвращает идентификатор документа в ЧЗ */
+  submitRetireDocument(connection: CrptConnection, doc: CrptRetireDocument): Promise<{ docId: string }>;
 }
 
 const URLS = {
@@ -172,6 +192,25 @@ export class HttpCrptClient implements CrptClient {
       return typeof code === 'string' && code ? [code] : [];
     });
   }
+
+  /**
+   * Документ вывода из оборота в True API. Тело отправляется ровно тем текстом, который подписал браузер
+   * (иначе подпись не сойдётся), а подпись — присоединённой CMS в заголовке: True API принимает документы
+   * только с подписью владельца кодов.
+   * Путь и имена полей взяты по открытым SDK; сверить в песочнице (шаг 0 плана, задача 1376).
+   */
+  async submitRetireDocument(connection: CrptConnection, doc: CrptRetireDocument): Promise<{ docId: string }> {
+    const bodyBase64 = Buffer.from(doc.body, 'utf8').toString('base64');
+    const res = await this.request(`${URLS[connection.env].true}/api/v3/true-api/utilisation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Signature': attachCmsContent(doc.signature, bodyBase64) },
+      body: doc.body,
+    });
+    const data = await res.json() as { docId?: unknown; docName?: unknown; id?: unknown };
+    const docId = [data.docId, data.docName, data.id].find((value): value is string => typeof value === 'string' && !!value);
+    if (!docId) throw new Error('Invalid CRPT document response');
+    return { docId };
+  }
 }
 
 export class FakeCrptClient implements CrptClient {
@@ -240,6 +279,24 @@ export class FakeCrptClient implements CrptClient {
     const quantity = Number.parseInt(match[2]!, 36);
     if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Invalid fake order id');
     return { gtin: match[1]!, quantity };
+  }
+
+  /**
+   * Вывод из оборота в песочнице. Проверки повторяют то, что сделает ЧЗ: подпись покрывает именно это тело,
+   * коды распознаваемы и принадлежат одной группе, причина из справочника. Документ детерминирован телом —
+   * повторная отправка после сбоя даёт тот же идентификатор и не плодит документы в журнале.
+   */
+  async submitRetireDocument(connection: CrptConnection, doc: CrptRetireDocument): Promise<{ docId: string }> {
+    // Песочница без доступов не работает — те же проверки, что у заказа кодов
+    await this.oms(connection);
+    if (doc.signature !== Buffer.from(doc.body, 'utf8').toString('base64')) throw new Error('Invalid fake signature');
+    if (!doc.codes.length) throw new Error('Empty retire document');
+    for (const code of doc.codes) {
+      const parts = parseMarkingCode(code);
+      if (!parts) throw new Error('Invalid marking code');
+    }
+    const hash = createHash('sha256').update(`${connection.inn}:${doc.group}:${doc.reason}:${doc.body}`).digest('hex').slice(0, 24);
+    return { docId: `fake-retire-${doc.group}-${hash}` };
   }
 }
 

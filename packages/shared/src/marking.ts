@@ -17,6 +17,25 @@ export const MARKING_DOCUMENT_TYPES = ['utilisation', 'introduce', 'retire'] as 
 export type MarkingDocumentType = (typeof MARKING_DOCUMENT_TYPES)[number];
 export const MARKING_DOCUMENT_STATUSES = ['draft', 'sent', 'processing', 'accepted', 'rejected'] as const;
 export type MarkingDocumentStatus = (typeof MARKING_DOCUMENT_STATUSES)[number];
+
+/** Причины вывода из оборота при списании (п. 10 плана): брак, порча, образцы, собственные нужды, утрата.
+    Справочник, а не таблица: причина — часть тела документа ЧЗ, новая причина добавляется строкой здесь.
+    `crptCode` — код причины в документе True API; названия и коды сверить в песочнице (шаг 0 плана, задача 1376). */
+export const MARKING_RETIRE_REASONS = {
+  defect: { name: 'Брак', crptCode: 'DEFECT' },
+  spoilage: { name: 'Порча, истёк срок годности', crptCode: 'EXPIRED' },
+  samples: { name: 'Образцы, испытания', crptCode: 'SAMPLE' },
+  own_needs: { name: 'Собственные нужды', crptCode: 'OWN_USE' },
+  loss: { name: 'Утрата', crptCode: 'LOSS' },
+} as const;
+export type MarkingRetireReason = keyof typeof MARKING_RETIRE_REASONS;
+export const MARKING_RETIRE_REASON_IDS = Object.keys(MARKING_RETIRE_REASONS) as [MarkingRetireReason, ...MarkingRetireReason[]];
+
+/** Статусы кодов, которые можно привязать к списанию: код получен, принадлежит организации и ещё не выведен.
+    `retired` и `rejected` — конечные: повторно списать выбывший код нельзя (ЧЗ отклонит документ). */
+export const MARKING_WRITEOFF_ATTACHABLE_STATUSES = ['printed', 'applied', 'introduced'] as const;
+/** Сколько кодов принимает одно списание: больше — ручной ввод превращается в загрузку файлом (следующий шаг) */
+export const MARKING_WRITEOFF_MAX_CODES = 1_000;
 /** Коды, которые ночная синхронизация спрашивает у ГИС МТ: остальные статусы конечны или ещё не в ЧЗ. */
 export const MARKING_SYNCABLE_STATUSES = ['introduced', 'transferred'] as const;
 /** Сколько кодов уходит в один запрос сведений о кодах (`cises/info`): ЧЗ ограничивает размер пакета. */

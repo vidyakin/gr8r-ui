@@ -151,6 +151,7 @@ export * from './ai-employee-usage';
 
 export * from './marking';
 export * from './marking-sync';
+export * from './marking-writeoff';
 export * from './marking/crpt';
 export * from './marking/labels';
 export * from './marking-orders';

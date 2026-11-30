@@ -1,15 +1,16 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
-  bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes, importMarkingGtin,
+  attachWriteoffCodes, bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes, importMarkingGtin,
   listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns,
-  markingOrderBasis, markingOverview, pollMarkingOrder, printMarkingCodes, submitMarkingOrder, syncOrganizationMarkingCodes,
-  updateMarkingSettings, verifyAuthSignature,
+  markingOrderBasis, markingOverview, pollMarkingOrder, prepareWriteoffRetire, printMarkingCodes, sendWriteoffRetire, submitMarkingOrder,
+  syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature, writeoffRetireState,
 } from '@erp/db';
 import {
   idParam, markingAuthVerify, markingCodeEventsParams, markingCodeExport, markingCodePrint, markingCodesQuery,
   markingDocumentsQuery, markingImportGtin, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery,
   markingOrganization, markingOverviewQuery, markingProductsBulk, markingSettingsUpdate, markingSyncRunsQuery,
+  markingWriteoffAttach, markingWriteoffParams, markingWriteoffSend,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
@@ -82,4 +83,19 @@ export const markingRoutes = new Hono<AppEnv>()
     c.header('Content-Disposition', `attachment; filename="${file.filename}"`);
     c.header('X-Content-Type-Options', 'nosniff');
     return c.body(file.body);
-  });
+  })
+  /* ---------- вывод из оборота при списании и браке ОТК (п. 10 плана, задача 1381) ---------- */
+  // Вкладка маркировки в документе списания: причина, привязанные коды, что можно подобрать, документы ЧЗ
+  .get('/writeoff/:docId', zValidator('param', markingWriteoffParams, validationHook), async c =>
+    c.json(await writeoffRetireState(c.var.db, c.var.workspaceId, c.req.valid('param').docId)))
+  // Привязка кодов к списанию: сканирование или подбор по количеству маркируемых строк + причина вывода
+  .post('/writeoff/:docId/attach', write, zValidator('param', markingWriteoffParams, validationHook),
+    zValidator('json', markingWriteoffAttach, validationHook), async c =>
+      c.json(await attachWriteoffCodes(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))))
+  // Подготовка тела документа вывода из оборота: base64 для подписи УКЭП в браузере
+  .post('/writeoff/:docId/prepare', write, zValidator('param', markingWriteoffParams, validationHook), async c =>
+    c.json(await prepareWriteoffRetire(c.var.db, ctxOf(c), c.req.valid('param').docId)))
+  // Отправка подписанного документа в ЧЗ: коды переходят в «выведен из оборота»
+  .post('/writeoff/:docId/send', write, zValidator('param', markingWriteoffParams, validationHook),
+    zValidator('json', markingWriteoffSend, validationHook), async c =>
+      c.json(await sendWriteoffRetire(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))));
