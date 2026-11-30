@@ -134,12 +134,13 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
 
   return (
     <>
+      <MarkingGuide defaultOpen={!settings.configured} />
       <form className="sblock boxed grid gap-4" onSubmit={e => { e.preventDefault(); if (!busy && !readOnly && (dirty || !settings.configured)) save.mutate(edit); }}>
         <div className="grid gap-4 sm:grid-cols-2 items-start">
-          <Field label={t('marking.inn')}>
+          <Field label={t('marking.inn')} hint={t('marking.hints.inn')}>
             {p => <Input {...p} readOnly disabled value={settings.inn || t('marking.noInn')} />}
           </Field>
-          <Field label={t('marking.environment')}>
+          <Field label={t('marking.environment')} hint={t('marking.hints.environment')}>
             {({ id }) => <Select id={id} disabled={busy || readOnly} value={env} onValueChange={v => { setPending(null); setEdit({ ...edit, env: v as MarkingEnv }); }}
               options={MARKING_ENVS.map(value => ({ value, label: t(`marking.env.${value}`) }))} />}
           </Field>
@@ -147,6 +148,7 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
         {env !== settings.env && <Alert tone="warn">{t('marking.environmentChanged')}</Alert>}
         <fieldset className="grid gap-2" disabled={busy || readOnly}>
           <legend className="label">{t('marking.groupsTitle')}</legend>
+          <p className="muted text-xs">{t('marking.hints.groups')}</p>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {MARKING_GROUP_IDS.map(group => (
               <label key={group} className="flex items-center gap-2">
@@ -158,12 +160,12 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
           </div>
           {!hasFood && <p className="muted">{t('marking.foodRequired')}</p>}
         </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('marking.reserve')}>
+        <div className="grid gap-4 sm:grid-cols-2 items-start">
+          <Field label={t('marking.reserve')} hint={t('marking.hints.reserve')}>
             {({ id }) => <NumberField id={id} min={0} max={100} disabled={busy || readOnly} value={edit.orderReservePct ?? settings.orderReservePct}
               onChange={v => setEdit({ ...edit, orderReservePct: v })} />}
           </Field>
-          <Field label={t('marking.syncHour')}>
+          <Field label={t('marking.syncHour')} hint={t('marking.hints.syncHour')}>
             {({ id }) => <NumberField id={id} min={0} max={23} disabled={busy || readOnly} value={edit.syncHour ?? settings.syncHour}
               onChange={v => setEdit({ ...edit, syncHour: v })} />}
           </Field>
@@ -173,7 +175,7 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
             const saved = env === settings.env && settings[SECRET_FLAGS[field]];
             return (
               <div key={field} className="grid gap-1.5">
-                <Field label={<>{t(`marking.secrets.${field}`)} {saved && edit[field] === undefined && <Badge>{t('marking.secretSaved')}</Badge>}</>}>
+                <Field label={<>{t(`marking.secrets.${field}`)} {saved && edit[field] === undefined && <Badge>{t('marking.secretSaved')}</Badge>}</>} hint={t(`marking.hints.${field}`)}>
                   {p => <Input {...p} type="password" autoComplete="new-password" maxLength={8192}
                     placeholder={edit[field] === null ? t('marking.secretWillClear') : undefined}
                     disabled={busy || readOnly} value={edit[field] ?? ''}
@@ -271,5 +273,41 @@ function GtinImport({ ws, readOnly }: { ws: string; readOnly: boolean }) {
         </details>}
       </Alert>}
     </div>
+  );
+}
+
+const GUIDE_LINKS = [
+  { key: 'linkCabinet', href: 'https://markirovka.crpt.ru/' },
+  { key: 'linkSandbox', href: 'https://markirovka.sandbox.crptech.ru/' },
+  { key: 'linkDocs', href: 'https://xn--80ajghhoc2aj1c8b.xn--p1ai/business/instructions/' },
+  { key: 'linkPlugin', href: 'https://www.cryptopro.ru/products/cades/plugin' },
+] as const;
+
+const GUIDE_STEPS = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6'] as const;
+
+function MarkingGuide({ defaultOpen }: { defaultOpen: boolean }) {
+  const t = useT();
+  return (
+    <details className="sblock boxed" open={defaultOpen}>
+      <summary className="cursor-pointer font-medium">{t('marking.guide.title')}</summary>
+      <div className="grid gap-4 mt-3 text-sm">
+        <div className="grid gap-1.5">
+          <div className="font-medium">{t('marking.guide.stepsTitle')}</div>
+          <ol className="list-decimal pl-5 grid gap-1.5 muted">
+            {GUIDE_STEPS.map(step => <li key={step}>{t(`marking.guide.${step}`)}</li>)}
+          </ol>
+        </div>
+        <div className="grid gap-1.5">
+          <div className="font-medium">{t('marking.guide.linksTitle')}</div>
+          <ul className="list-disc pl-5 grid gap-1">
+            {GUIDE_LINKS.map(link => (
+              <li key={link.key}>
+                <a className="crm-link" href={link.href} target="_blank" rel="noopener noreferrer">{t(`marking.guide.${link.key}`)}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </details>
   );
 }
