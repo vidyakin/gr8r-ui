@@ -69,6 +69,8 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (['work_center', 'defect_reason', 'manufactured_item', 'bom_line', 'product', 'workspace'].includes(e.entity)) batch.add(['ws', ws, 'production']);
       // Документы, организации, склады, счета, остатки: запросы ['ws', id, 'docs', …]; проведение меняет и среднюю себестоимость в производстве
       if (['document', 'organization', 'warehouse', 'warehouse_bin', 'bank_account', 'product', 'company', 'unit', 'cost_item', 'deal', 'sales_plan_scenario', 'appointment', 'specialist_schedule', 'contact', 'delivery', 'delivery_method', 'position', 'product_kind', 'cash_register', 'cash_flow_item', 'price_kind', 'price_list_link', 'discount_rule', 'promo_code', 'loyalty_card', 'loyalty_program', 'counterparty_code', 'product_partner_article'].includes(e.entity)) batch.add(['ws', ws, 'docs']);
+      // Адресное хранение WMS (задача 1218): зоны, стеллажи, ячейки, правила размещения, классы ABC/XYZ и остатки
+      if (['wms_zone', 'wms_rack', 'wms_putaway_rule', 'wms_product_class', 'warehouse_bin', 'warehouse', 'document', 'product'].includes(e.entity)) batch.add(['ws', ws, 'wms']);
       if (e.entity === 'document') batch.add(['ws', ws, 'production']);
       // План производства: карточка, потребности, журнал и «Заказы по плану» — ['ws', id, 'production-plans', …]
       if (e.entity === 'production_plan' || e.entity === 'document') batch.add(['ws', ws, 'production-plans']);

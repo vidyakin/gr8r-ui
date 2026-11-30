@@ -2,7 +2,7 @@
    Связи — составные внешние ключи (workspace_id, id): запись одного арендатора не сошлётся на запись другого. */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, type CountryRequisites, type FileRef } from '@erp/shared';
+import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, WMS_BIN_TYPES, type CountryRequisites, type FileRef } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products, units } from './catalog';
 import { attachments } from './attachments';
@@ -170,6 +170,12 @@ export const warehouseBins = pgTable(
     shelf: text('shelf').notNull().default(''),
     cell: text('cell').notNull().default(''),
     parentId: uuid('parent_id'),
+    zoneId: uuid('zone_id'),
+    rackId: uuid('rack_id'),
+    binType: text('bin_type', { enum: WMS_BIN_TYPES }).notNull().default('shelf'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    maxWeightKg: numeric('max_weight_kg', { precision: 12, scale: 3 }),
+    maxVolumeM3: numeric('max_volume_m3', { precision: 12, scale: 3 }),
     active: boolean('active').notNull().default(true),
   },
   t => [
@@ -180,6 +186,10 @@ export const warehouseBins = pgTable(
     foreignKey({ columns: [t.workspaceId, t.warehouseId, t.parentId], foreignColumns: [t.workspaceId, t.warehouseId, t.id], name: 'warehouse_bins_parent_fk' }),
     check('warehouse_bins_code_chk', sql`length(btrim(${t.code})) between 1 and 64`),
     check('warehouse_bins_parent_chk', sql`${t.parentId} <> ${t.id}`),
+    check('warehouse_bins_type_chk', sql`${t.binType} in ('shelf','pallet','floor','cell','dock')`),
+    check('warehouse_bins_weight_chk', sql`${t.maxWeightKg} is null or ${t.maxWeightKg} >= 0`),
+    check('warehouse_bins_volume_chk', sql`${t.maxVolumeM3} is null or ${t.maxVolumeM3} >= 0`),
+    index('warehouse_bins_zone_rack_idx').on(t.workspaceId, t.warehouseId, t.zoneId, t.rackId, t.sortOrder),
   ],
 );
 
@@ -365,7 +375,7 @@ export const documents = pgTable(
     check('documents_operation_chk', sql`${t.operation} is null or ${t.operation} in ('transfer','in_transit','to_operation','from_operation','assembly','disassembly','processing','from_customer','supplier_refund','from_accountable','other_income','to_supplier','customer_refund','to_accountable','other_expense','money_transfer','salary_payment')`),
     // перемещение с получателем: склад-получатель задан и отличается от склада-источника
     // (у передачи в эксплуатацию и возврата из неё склада-получателя нет)
-    check('documents_transfer_chk', sql`${t.operation} not in ('transfer','in_transit') or (${t.targetWarehouseId} is not null and ${t.targetWarehouseId} <> ${t.warehouseId})`),
+    check('documents_transfer_chk', sql`${t.operation} not in ('transfer','in_transit') or (${t.targetWarehouseId} is not null and (${t.operation} = 'transfer' or ${t.targetWarehouseId} <> ${t.warehouseId}))`),
     // передача в эксплуатацию и возврат из неё: получатель ровно один — сотрудник или участок
     check('documents_in_use_chk', sql`${t.operation} not in ('to_operation','from_operation') or ((${t.inUseMemberId} is not null) <> (${t.inUseWorkCenterId} is not null))`),
     check('documents_number_chk', sql`(${t.number} is null) = (${t.numberSeq} is null) and (${t.numberSeq} is null) = (${t.numberYear} is null)`),

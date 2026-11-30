@@ -4,7 +4,7 @@ import { dec, fmt, type Dec, type WarehouseBinInput, type WarehouseBinPatch } fr
 import type { Db } from './client';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
-import { products, stockBinBalances, stockMoves, warehouseBins, warehouses } from './schema';
+import { products, stockBinBalances, stockMoves, warehouseBins, warehouses, wmsRacks, wmsZones } from './schema';
 
 type BinScope = { workspaceId: string; warehouseId: string };
 type BinKey = { warehouseId: string; binId: string; productId: string };
@@ -63,9 +63,21 @@ async function assertParent(db: Db, scope: BinScope, parentId: string, childId?:
   }
 }
 
+async function assertZoneAndRack(db: Db, scope: BinScope, zoneId?: string | null, rackId?: string | null) {
+  if (zoneId) {
+    const [z] = await db.select({ id: wmsZones.id }).from(wmsZones).where(and(eq(wmsZones.workspaceId, scope.workspaceId), eq(wmsZones.warehouseId, scope.warehouseId), eq(wmsZones.id, zoneId))).limit(1);
+    if (!z) throw new DomainError(422, 'invalid_reference', 'Zone does not belong to this warehouse');
+  }
+  if (rackId) {
+    const [r] = await db.select({ id: wmsRacks.id }).from(wmsRacks).where(and(eq(wmsRacks.workspaceId, scope.workspaceId), eq(wmsRacks.warehouseId, scope.warehouseId), eq(wmsRacks.id, rackId))).limit(1);
+    if (!r) throw new DomainError(422, 'invalid_reference', 'Rack does not belong to this warehouse');
+  }
+}
+
 export async function createWarehouseBin(db: Db, scope: BinScope, input: WarehouseBinInput, actorId: string) {
   await loadWarehouse(db, scope, true);
   if (input.parentId) await assertParent(db, scope, input.parentId);
+  await assertZoneAndRack(db, scope, input.zoneId, input.rackId);
   const [row] = await db.insert(warehouseBins).values({ ...scope, ...input }).returning();
   await recordEvent(db, { workspaceId: scope.workspaceId, type: 'warehouse_bin.created', entity: 'warehouse_bin', recordId: row!.id, actorId, payload: { warehouseId: scope.warehouseId } });
   return row!;
@@ -78,6 +90,7 @@ export async function updateWarehouseBin(db: Db, scope: BinScope, id: string, pa
   const [current] = await db.select().from(warehouseBins).where(where);
   if (!current) throw new DomainError(404, 'not_found', 'Warehouse bin not found');
   if (!Object.keys(patch).length || (archive && !current.active)) return current;
+  await assertZoneAndRack(db, scope, patch.zoneId, patch.rackId);
   const parent = patch.parentId === undefined ? current.parentId : patch.parentId;
   if (parent && (parent !== current.parentId || (patch.active === true && !current.active))) await assertParent(db, scope, parent, id);
   if (patch.active === false && current.active) {

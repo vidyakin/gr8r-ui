@@ -76,6 +76,7 @@ export const sections: Widen<typeof S> = {
   inUse: 'В эксплуатации',
   batches: 'Партии',
   stockAging: 'Старение запасов',
+  wms: 'Адресное хранение (WMS)',
   landedCosts: 'Дополнительные расходы',
   serials: 'Серийные номера',
   repairItems: 'Изделия в ремонте',

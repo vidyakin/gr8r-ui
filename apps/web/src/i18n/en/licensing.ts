@@ -4,6 +4,7 @@ export const licensing = {
     core: { name: 'Core', description: 'Tasks, projects, directories, custom entities and settings. Always included.' },
     crm: { name: 'CRM', description: 'Leads, deals, sales funnels and advertising.' },
     trade: { name: 'Trade', description: 'Sales, purchases, warehouse, prices and proposals.' },
+    wms: { name: 'Address storage (WMS)', description: 'Warehouse zones, racks, bin capacities, putaway rules and ABC/XYZ analysis. Requires Trade.' },
     production: { name: 'Production', description: 'Production orders, plans, stages, resources and month closing. Requires Trade.' },
     construction: { name: 'Construction', description: 'Construction sites, estimates, shifts, acts, subcontracting and forecast. Requires Production.' },
     marking: {"name": "Product marking", "description": "Chestny ZNAK connection and marking for dairy and cosmetic products. Requires Production."},
@@ -68,6 +69,7 @@ export const licensing = {
   features: {
     crm: { a: 'Leads from website forms and ads', b: 'Deals, funnels and activities', c: 'Advertising reports and sales plan' },
     trade: { a: 'Sales and purchase documents, print forms', b: 'Warehouse stock, inventory and serial numbers', c: 'Price lists and commercial proposals' },
+    wms: { a: 'Zones, racks and bulk bin generator', b: 'Putaway rules with weight limits and strategies', c: 'ABC/XYZ demand analysis for optimal slotting' },
     production: { a: 'Production orders, plans and stages', b: 'Bill of materials, resources and planner', c: 'Work in progress and month closing' },
     construction: { a: 'Construction sites with milestones and budget', b: 'Estimates, acts and subcontractor acts', c: 'Shifts, progress reports and forecast' },
     marking: {"a": "Organization settings and connection check", "b": "Product groups and GTIN import", "c": "Marking code register"},

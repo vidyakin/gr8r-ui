@@ -88,6 +88,7 @@ import {
   PenTool,
   MessageSquare,
   BookOpen,
+  Warehouse,
 } from 'lucide-react';
 import type { PositionSection } from '@erp/shared';
 import { hasKey, t, type TKey } from '@/i18n';
@@ -177,6 +178,7 @@ export const SECTIONS = {
   serials: { path: '/serials', name: 'Serial numbers', icon: ScanBarcode },
   batches: { path: '/batches', name: 'Batches', icon: Package },
   stockAging: { path: '/stock/aging', name: 'Stock aging', icon: Hourglass },
+  wms: { path: '/wms', name: 'Address storage (WMS)', icon: Warehouse },
   landedCosts: { path: '/landed-costs', name: 'Additional costs', icon: Container },
   salesProfit: { path: '/sales/profit', name: 'Sales P&L & ABC', icon: TrendingUp },
   repairItems: { path: '/repair-items', name: 'Items in repair', icon: Wrench },
@@ -286,7 +288,7 @@ export const NAV_GROUPS = {
   trade: {
     icon: Store,
     // расчёт потребностей открывается из закупок и склада — тот же экран, что и в производстве
-    items: [{ id: 'sales' }, { id: 'salesProfit' }, { id: 'purchases' }, { id: 'supplierRatings' }, { id: 'stockDocs' }, { id: 'processingDocs' }, { id: 'inventory' }, { id: 'inUse' }, { id: 'serials' }, { id: 'batches' }, { id: 'stockAging' }, { id: 'landedCosts' }, { id: 'productionNeeds', label: 'nav.stockNeeds' }, { id: 'priceList' }, { id: 'priceSettings' }, { id: 'priceKinds' }, { id: 'discountRules' }, { id: 'promoCodes' }, { id: 'loyaltyCards' }, { id: 'loyaltyProgram' }],
+    items: [{ id: 'sales' }, { id: 'salesProfit' }, { id: 'purchases' }, { id: 'supplierRatings' }, { id: 'stockDocs' }, { id: 'processingDocs' }, { id: 'inventory' }, { id: 'inUse' }, { id: 'serials' }, { id: 'batches' }, { id: 'stockAging' }, { id: 'wms' }, { id: 'landedCosts' }, { id: 'productionNeeds', label: 'nav.stockNeeds' }, { id: 'priceList' }, { id: 'priceSettings' }, { id: 'priceKinds' }, { id: 'discountRules' }, { id: 'promoCodes' }, { id: 'loyaltyCards' }, { id: 'loyaltyProgram' }],
   },
   services: {
     icon: BriefcaseBusiness,
@@ -392,6 +394,7 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   serials: 'stock',
   batches: 'stock',
   stockAging: 'stock',
+  wms: 'stock',
   landedCosts: 'stock',
   workOrders: 'services',
   repairItems: 'services',

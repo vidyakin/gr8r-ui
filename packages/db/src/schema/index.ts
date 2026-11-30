@@ -55,3 +55,4 @@ export * from './telephony';
 export * from './ai-employees';
 
 export * from './marking';
+export * from './wms';

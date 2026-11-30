@@ -52,3 +52,4 @@ export * from './mining';
 export * from './webhooks';
 
 export * from './plm';
+export * from './wms';

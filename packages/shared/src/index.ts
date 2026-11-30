@@ -91,3 +91,4 @@ export * from './upd-xml';
 export * from './schemas/marking';
 export * from './csv';
 export * from './whiteboard-layout';
+export * from './wms-abc-xyz';

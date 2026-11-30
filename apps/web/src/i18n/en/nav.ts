@@ -74,6 +74,7 @@ export const sections = {
   inUse: 'In use',
   batches: 'Batches',
   stockAging: 'Stock aging',
+  wms: 'Address storage (WMS)',
   landedCosts: 'Additional costs',
   serials: 'Serial numbers',
   repairItems: 'Items in repair',

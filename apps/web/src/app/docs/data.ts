@@ -408,6 +408,12 @@ export interface WarehouseBin {
   shelf: string;
   cell: string;
   parentId: string | null;
+  zoneId?: string | null;
+  rackId?: string | null;
+  binType?: string;
+  sortOrder?: number;
+  maxWeightKg?: string | null;
+  maxVolumeM3?: string | null;
   active: boolean;
 }
 
