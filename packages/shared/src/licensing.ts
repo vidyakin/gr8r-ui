@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -80,6 +80,13 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/objects', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast'],
     sections: ['objects', 'objectsForecast', 'shift', 'brigades'],
     jobs: ['object.progress_report', 'estimate.ai_extract'],
+  }),
+  def({
+    id: 'plm',
+    requires: ['production'],
+    paths: ['/plm'],
+    sections: ['plm'],
+    settings: ['plm'],
   }),
   // Добыча — подмодуль производства: взвешивания (весовая), плотность, моточасы
   def({
@@ -229,6 +236,8 @@ export interface LicenseRaw {
   /** Модули тарифа; тариф с planAllModules включает все */
   planModules: string[];
   planAllModules: boolean;
+  /** Настройка воркспейса для тарифа «Полный» */
+  plmEnabled?: boolean;
   /** Срок тарифа арендатора; null — бессрочно */
   planExpiresAt: string | null;
   /** Тариф выдан как пробный (срок — пробный период) */
@@ -265,8 +274,14 @@ const time = (iso: string) => new Date(iso).getTime();
 export function moduleStates(l: LicenseRaw | null, now: Date = new Date()): Record<ModuleId, ModuleState> {
   const sources: { modules: Set<ModuleId>; expiresAt: string | null }[] = [];
   if (l) {
-    sources.push({ modules: resolveModules(l.planAllModules ? ['*'] : l.planModules), expiresAt: l.planExpiresAt });
-    for (const g of l.grants) sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
+    const planModules = resolveModules(l.planAllModules ? ['*'] : l.planModules);
+    const plmOff = l.planAllModules && l.plmEnabled !== true;
+    if (plmOff) planModules.delete('plm');
+    sources.push({ modules: planModules, expiresAt: l.planExpiresAt });
+    for (const g of l.grants) {
+      if (plmOff && g.module === 'plm') continue;
+      sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
+    }
   }
   const t = now.getTime();
   const out = {} as Record<ModuleId, ModuleState>;
@@ -308,7 +323,7 @@ export interface LicenseView {
   /** Модули, которые видны в интерфейсе и читаются через API (в том числе «только чтение») */
   modules: ModuleId[];
   states: Record<ModuleId, ModuleState>;
-  plan: { key: string | null; name: string | null; expiresAt: string | null };
+  plan: { key: string | null; name: string | null; expiresAt: string | null; allModules: boolean };
   /** Тариф выдан как пробный */
   isTrial: boolean;
   grants: { module: ModuleId; expiresAt: string | null }[];
@@ -319,7 +334,7 @@ export function licenseView(l: LicenseRaw | null, now: Date = new Date()): Licen
   return {
     modules: MODULE_IDS.filter(id => states[id].state !== 'off'),
     states,
-    plan: { key: l?.planKey ?? null, name: l?.planName ?? null, expiresAt: l?.planExpiresAt ?? null },
+    plan: { key: l?.planKey ?? null, name: l?.planName ?? null, expiresAt: l?.planExpiresAt ?? null, allModules: l?.planAllModules ?? false },
     isTrial: l?.isTrial ?? false,
     grants: (l?.grants ?? []).filter((g): g is { module: ModuleId; expiresAt: string | null } => isModuleId(g.module)),
   };

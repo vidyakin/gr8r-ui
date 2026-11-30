@@ -6,6 +6,7 @@ export const licensing = {
     trade: { name: 'Trade', description: 'Sales, purchases, warehouse, prices and proposals.' },
     production: { name: 'Production', description: 'Production orders, plans, stages, resources and month closing. Requires Trade.' },
     construction: { name: 'Construction', description: 'Construction sites, estimates, shifts, acts, subcontracting and forecast. Requires Production.' },
+    plm: { name: "PLM", description: "Engineering revisions, setup hours and unit conversion for bills of materials. Requires Production." },
     mining: { name: 'Mining', description: 'Weighbridge journal, bulk density and engine hours for mining and quarry machinery. Requires Production.' },
     services: { name: 'Services', description: 'Work orders, appointments, deliveries, contracts and billing. Requires Trade.' },
     money: { name: 'Money', description: 'Cash and bank payments, payment calendar, cash flow and investments. Requires Trade.' },
@@ -68,6 +69,7 @@ export const licensing = {
     trade: { a: 'Sales and purchase documents, print forms', b: 'Warehouse stock, inventory and serial numbers', c: 'Price lists and commercial proposals' },
     production: { a: 'Production orders, plans and stages', b: 'Bill of materials, resources and planner', c: 'Work in progress and month closing' },
     construction: { a: 'Construction sites with milestones and budget', b: 'Estimates, acts and subcontractor acts', c: 'Shifts, progress reports and forecast' },
+    plm: { a: "Multiple revisions of the same item code", b: "Setup hours in cost and material requirements calculations", c: "Conversion from engineering to stock units" },
     mining: { a: 'Weighbridge journal with scale API', b: 'Net weight and volume by bulk density', c: 'Engine hours and hour-based service' },
     services: { a: 'Work orders and repairs', b: 'Appointments, deliveries and contracts', c: 'Recurring billing and service reports' },
     money: { a: 'Cash and bank payments', b: 'Payment calendar and requests', c: 'Cash flow, balances and investments' },
@@ -79,6 +81,7 @@ export const licensing = {
     transport: { a: 'Vehicles, drivers and document terms', b: 'Waybills and fuel against the norm', c: 'Service, repairs and fines' },
   },
   upgrade: {
+    enablePlm: "Enable in production settings",
     title: 'Need more?',
     lead: 'All platform modules. Pick what you need and leave a request: we will contact you.',
     features: 'What is included',

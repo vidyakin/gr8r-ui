@@ -3,8 +3,9 @@
 
    Правила:
      - спецификация задана на партию из `batchQty` единиц; себестоимость единицы = стоимость партии / batchQty;
-     - material: цена × qty × (1 + отход%/100); цену материала подаёт вызывающий (источник цены — настройка воркспейса);
-     - work: hours × ставка (ставка строки, иначе ставка участка) + fixedCost;
+     - количество приводится к базовым единицам: qty × unitFactor;
+     - material: цена × количество × (1 + отход%/100); цену материала подаёт вызывающий (источник цены — настройка воркспейса);
+     - work: (hours + setupHours) × ставка (ставка строки, иначе ставка участка) + fixedCost;
      - semi: qty × себестоимость единицы полуфабриката (его спецификация считается рекурсивно, со своими накладными);
      - накладные узла = overheadPct% от ПРЯМЫХ затрат его собственных строк (материалы + работы). Полуфабрикат уже включает
        свои накладные, поэтому накладные родителя на него не начисляются (нет двойного счёта);
@@ -27,6 +28,8 @@ export interface BomLineInput {
       в плановой себестоимости вычитается */
   kind: 'material' | 'semi' | 'work' | 'expense' | 'output' | 'waste';
   qty: string;
+  /** Сколько базовых единиц приходится на единицу нормы */
+  unitFactor?: string | null;
   /** material */
   productId?: string | null;
   /** output: доля стоимости исходного товара, % (необязательна; если задана хоть одна — заданы все, сумма 100) */
@@ -43,6 +46,7 @@ export interface BomLineInput {
   operation?: string | null;
   workCenterId?: string | null;
   hours?: string | null;
+  setupHours?: string | null;
   rate?: string | null;
   fixedCost?: string | null;
   /** Этап, на котором расходуется материал или выполняется операция */
@@ -153,16 +157,18 @@ const formulaError = (lineId: string, e: unknown): BomFormulaError => {
   return new BomFormulaError(`Line ${lineId}: the formula cannot be calculated`, lineId, 'formula_error');
 };
 
-/** Количество строки: формула `qtyExpr` над параметрами изделия, иначе обычное `qty` */
+/** Количество строки в базовой единице: формула `qtyExpr` над параметрами изделия, иначе обычное `qty`.
+    У работы результат формулы — денежная сумма, коэффициент единиц к ней не применяется. */
 export function lineQty(l: BomLineInput, params: Record<string, unknown> | null | undefined, keys: string[], lineId = l.id): Dec {
   const expr = l.qtyExpr?.trim();
-  if (!expr) return dec(l.qty);
+  const factor = dec(l.kind === 'work' ? '1' : l.unitFactor ?? '1');
+  if (!expr) return mul(dec(l.qty), factor);
   if (!params) throw new BomFormulaError(`Line ${lineId}: the specification has parameters — fill their values in the order`, lineId, 'formula_param');
   try {
     const v = compileExpr(expr, keys).run(params as never);
     if (typeof v !== 'number') throw new ExprError('type', `the formula “${expr}” is not a number`);
     if (dec(v) < 0n) throw new ExprError('domain', `the formula “${expr}” gives a negative quantity`);
-    return dec(v);
+    return mul(dec(v), factor);
   } catch (e) {
     throw formulaError(lineId, e);
   }
@@ -288,7 +294,7 @@ export function computeBomCost(items: BomItemInput[], rootId: string, pricing: B
         const rate = own ? l.rate : l.workCenterId ? pricing.workCenterRate(l.workCenterId) : null;
         // у работы формула строки считает фиксированную сумму (вместо fixedCost)
         const fixed = l.qtyExpr?.trim() ? qty : dec(l.fixedCost);
-        const cost = add(mul(dec(l.hours), dec(rate)), fixed);
+        const cost = add(mul(dec(l.hours) + dec(l.setupHours), dec(rate)), fixed);
         total.w += cost;
         direct += cost;
         lines.push({ id: l.id, kind: 'work', cost: fmt(cost) });
@@ -355,6 +361,8 @@ export interface ExplosionWork {
   operationId?: string | null;
   workCenterId: string | null;
   hours: string;
+  /** Часть hours, которая тратится один раз на запуск операции */
+  setupHours?: string;
   /** Ставка за час из строки спецификации; пусто — ставка участка */
   rate: string | null;
   /** Фиксированная стоимость работы */
@@ -482,7 +490,8 @@ export function explodeBom(items: BomItemInput[], rootId: string, qty: string): 
         const q = mul(lineQty(l, params, keys), scale);
         materials.push({ productId: l.productId!, qty: fmt(withPct(q, dec(l.scrapPct)), 3), unitCode: l.unitCode ?? null, stageId: stage, ...(l.kind === 'expense' ? { expense: true } : {}) });
       } else if (l.kind === 'work') {
-        works.push({ operation: l.operation ?? '', operationId: l.productId ?? null, workCenterId: l.workCenterId ?? null, hours: fmt(mul(dec(l.hours), scale), 3), rate: l.rate ?? null, fixedCost: l.qtyExpr?.trim() ? fmt(lineFixedCost(l, params, keys), 2) : (l.fixedCost ?? null), stageId: stage });
+        const setup = units > 0n ? dec(l.setupHours) : 0n;
+        works.push({ operation: l.operation ?? '', operationId: l.productId ?? null, workCenterId: l.workCenterId ?? null, hours: fmt(mul(dec(l.hours), scale) + setup, 3), ...(setup > 0n ? { setupHours: fmt(setup, 3) } : {}), rate: l.rate ?? null, fixedCost: l.qtyExpr?.trim() ? fmt(lineFixedCost(l, params, keys), 2) : (l.fixedCost ?? null), stageId: stage });
       } else if (l.kind === 'output') {
         // выходной продукт разборки: получается из исходного сырья, а не расходуется
         const q = mul(lineQty(l, params, keys), scale);
@@ -534,7 +543,7 @@ export function computeNeeds(explosion: Explosion, availability: Record<string, 
   /** Сколько полуфабрикатов уже развернули в материалы и работы */
   const expanded = new Map<string, Dec>();
 
-  const collect = (node: Explosion, scale: Dec) => {
+  const collect = (node: Explosion, scale: Dec, firstRun: boolean) => {
     // расходы подрядчику в потребность не входят: со склада они не списываются и закупаются как услуга
     for (const m of node.materials) {
       if (m.expense) continue;
@@ -543,7 +552,8 @@ export function computeNeeds(explosion: Explosion, availability: Record<string, 
     for (const w of node.works) {
       const key = `${w.operation}|${w.workCenterId ?? ''}`;
       const cur = works.get(key) ?? { operation: w.operation, workCenterId: w.workCenterId, hours: 0n };
-      cur.hours += mul(dec(w.hours), scale);
+      const setup = dec(w.setupHours);
+      cur.hours += mul(dec(w.hours) - setup, scale) + (firstRun ? setup : 0n);
       works.set(key, cur);
     }
     for (const s of node.semis) {
@@ -553,11 +563,11 @@ export function computeNeeds(explosion: Explosion, availability: Record<string, 
   };
 
   // Раунды: сначала верхний уровень, потом — материалы и работы выпускаемого полуфабриката (на его дефицит)
-  let queue: { node: Explosion; scale: Dec }[] = [{ node: explosion, scale: dec('1') }];
+  let queue: { node: Explosion; scale: Dec; firstRun: boolean }[] = [{ node: explosion, scale: dec('1'), firstRun: true }];
   while (queue.length) {
     const batch = queue;
     queue = [];
-    for (const t of batch) collect(t.node, t.scale);
+    for (const t of batch) collect(t.node, t.scale, t.firstRun);
 
     // Полуфабрикаты по товару каталога: их остаток общий, поэтому группируем по товару
     const byProduct = new Map<string, string[]>();
@@ -603,7 +613,7 @@ export function computeNeeds(explosion: Explosion, availability: Record<string, 
       const done = expanded.get(id) ?? 0n;
       if (qty <= done) continue;
       expanded.set(id, qty);
-      queue.push({ node: row.child, scale: div(qty - done, dec(row.batchQty)) });
+      queue.push({ node: row.child, scale: div(qty - done, dec(row.batchQty)), firstRun: done === 0n });
     }
   }
 

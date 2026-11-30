@@ -9,6 +9,7 @@ import { FilterBar, useFilterState, type FilterField } from '@/components/erp/fi
 import { t, tEnum } from '@/i18n';
 import { fmtDate } from '../lib/dates';
 import { useCanWrite } from '../meta/custom-fields';
+import { useModuleReady } from '../licensing/data';
 import { money, unitSymbol, useUnits } from '../catalog/data';
 import { NewItemDialog } from './NewItemDialog';
 import { useCosting, useSnapshot, type Item } from './data';
@@ -19,6 +20,7 @@ const kindLabel = (k: keyof typeof KIND_LABEL) => tEnum('productionKind', k, KIN
 export function ProductionPage() {
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const plm = useModuleReady('plm');
   const snap = useSnapshot();
   const units = useUnits();
   const costing = useCosting(snap.data);
@@ -34,7 +36,7 @@ export function ProductionPage() {
       (snap.data?.items ?? []).filter(
         i =>
           (!kinds.length || kinds.includes(i.kind)) &&
-          (!q || i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q)) &&
+          (!q || i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q) || i.revision?.toLowerCase().includes(q)) &&
           // «содержит материал/операцию»: товар или операция есть в строках спецификации
           (!contains.length || contains.some(c => i.lines.some(l => l.productId === c))) &&
           // товар каталога: без него изделие не выпустить на склад и не продать
@@ -64,7 +66,16 @@ export function ProductionPage() {
           </span>
         ),
       },
-      { id: 'code', header: t('production.field.code'), width: 130, value: i => i.code, cell: i => (i.code ? <span className="mono">{i.code}</span> : <span className="faint">—</span>) },
+      {
+        id: 'code', header: t('production.field.code'), width: 130, value: i => i.code,
+        cell: i => (
+          <>
+            {i.code ? <span className="mono">{i.code}</span> : <span className="faint">—</span>}
+            {!plm && i.revision && <Badge tone="gray" className="ml-2">{t('production.plm.revisionValue', { value: i.revision })}</Badge>}
+          </>
+        ),
+      },
+      ...(plm ? [{ id: 'revision', header: t('production.plm.revision'), width: 110, value: (i: Item) => i.revision }] : []),
       { id: 'kind', header: t('production.field.type'), width: 130, value: i => kindLabel(i.kind), cell: i => <Badge tone={i.kind === 'semi' ? 'violet' : 'accent'}>{kindLabel(i.kind)}</Badge> },
       { id: 'lines', header: t('production.item.col.lineNo'), width: 80, align: 'right', value: i => i.lines.length },
       { id: 'batch', header: t('production.item.batch'), width: 100, align: 'right', value: i => Number(i.batchQty), cell: i => <span className="num">{Number(i.batchQty)} {unitSymbol(units.data, i.unitCode)}</span> },
@@ -81,7 +92,7 @@ export function ProductionPage() {
       },
       { id: 'updated', header: t('production.order.updated'), width: 112, value: i => Date.parse(i.updatedAt), cell: i => <span className="muted num">{fmtDate(new Date(i.updatedAt))}</span> },
     ],
-    [costing, units.data],
+    [costing, units.data, plm],
   );
   const table = useDataTable(columns);
 

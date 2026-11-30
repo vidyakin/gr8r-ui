@@ -140,6 +140,7 @@ export const SECTIONS = {
   // Каталог и производство
   catalog: { path: '/catalog', name: 'Catalog', icon: Package },
   production: { path: '/production', name: 'Production', icon: Factory },
+  plm: { path: '/plm', name: 'PLM', icon: FileStack },
   suppliers: { path: '/production/suppliers', name: 'Suppliers', icon: Building2 },
   productionOrders: { path: '/production/orders', name: 'Production orders', icon: ClipboardList },
   productionWorkbench: { path: '/production/workbench', name: 'Production release', icon: Play },
@@ -258,6 +259,7 @@ export const NAV_GROUPS = {
     items: (
       [
         'production',
+        'plm',
         'suppliers',
         'productionWorkbench',
         'productionOrders',
@@ -355,6 +357,7 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   loyaltyCards: 'catalog',
   loyaltyProgram: 'catalog',
   production: 'production',
+  plm: 'production',
   weighings: 'production',
   suppliers: 'production',
   productionOrders: 'production',

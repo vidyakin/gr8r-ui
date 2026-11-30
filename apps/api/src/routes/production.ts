@@ -14,6 +14,7 @@ import {
   compileExpr,
   computeBomCost,
   computeNeeds,
+  dec,
   DisassemblyShareError,
   explodeBom,
   explodeQuery,
@@ -31,6 +32,7 @@ import {
   needsOrdersCreate,
   needsPostCreate,
   fmt,
+  mul,
   parseParamJson,
   productionNeedsQuery,
   productionSettingsUpdate,
@@ -55,7 +57,7 @@ import { crud, ctxOf, validationHook, type Ctx } from '../crud';
 import { AppError, notFound } from '../errors';
 import { requireRole } from '../middleware';
 import { assertUnit, effectiveAttributes } from '../catalog/service';
-import { loadSpecParams } from '@erp/db';
+import { loadSpecParams, readMyLicense } from '@erp/db';
 import type { AppEnv } from '../types';
 
 const admin = requireRole('admin');
@@ -71,6 +73,7 @@ export async function loadSettings(ctx: Ctx): Promise<ProductionSettings> {
   const v = ws?.settings?.materialPriceSource;
   const wasteSource = ws?.settings?.wastePriceSource;
   return {
+    plmEnabled: ws?.settings?.plmEnabled === true,
     materialPriceSource: MATERIAL_PRICE_SOURCES.includes(v as MaterialPriceSource) ? (v as MaterialPriceSource) : 'purchase',
     wastePriceSource: WASTE_PRICE_SOURCES.includes(wasteSource as WastePriceSource) ? (wasteSource as WastePriceSource) : 'purchase',
     materialOvertransferPct: fmt(pctFromSettings(ws?.settings), 2),
@@ -159,7 +162,7 @@ export const toInput = (item: ItemRow, lines: LineRow[], paramKeys: string[] = [
   overheadPct: item.overheadPct,
   paramKeys,
   params,
-  lines: lines.map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, overlapPct: l.overlapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, qtyExpr: l.qtyExpr, condition: l.condition })),
+  lines,
 });
 
 /* ---------------- продукция и спецификации ---------------- */
@@ -297,7 +300,7 @@ export const itemRoutes = crud({
   query: itemQuery,
   sortable: { name: manufacturedItems.name, code: manufacturedItems.code, kind: manufacturedItems.kind, createdAt: manufacturedItems.createdAt, updatedAt: manufacturedItems.updatedAt },
   defaultSort: 'name',
-  search: [manufacturedItems.name, manufacturedItems.code],
+  search: [manufacturedItems.name, manufacturedItems.code, manufacturedItems.revision],
   filters: (q, ctx) => [
     q.kind ? eq(manufacturedItems.kind, q.kind) : undefined,
     q.productId ? eq(manufacturedItems.productId, q.productId) : undefined,
@@ -363,10 +366,12 @@ export const itemRoutes = crud({
         ...base,
         sortOrder: Number(ord?.m ?? -1) + 1,
         qty: body.kind === 'work' ? '1' : body.qty!,
+        unitFactor: body.unitFactor,
         unitCode,
         scrapPct: body.kind === 'material' ? (body.scrapPct ?? '0') : '0',
         overlapPct: body.kind === 'work' ? (body.overlapPct ?? '0') : '0',
         hours: body.kind === 'work' ? (body.hours ?? '0') : '0',
+        setupHours: body.setupHours,
         rate: body.kind === 'work' ? (body.rate ?? null) : null,
         fixedCost: body.kind === 'work' ? (body.fixedCost ?? null) : null,
         qtyExpr: body.qtyExpr ?? null,
@@ -448,7 +453,7 @@ export const itemRoutes = crud({
           name,
           product: l.kind === 'material' || l.kind === 'expense' || l.kind === 'output' ? (prod.get(l.productId ?? '')?.sku ?? '') : '',
           unitCode: l.unitCode ?? '',
-          qty: l.qty,
+          qty: dec(l.unitFactor) === dec('1') ? l.qty : fmt(mul(dec(l.qty), dec(l.unitFactor)), 3),
           note: l.note ?? '',
           costShare: l.costShare ?? null,
         };
@@ -564,7 +569,11 @@ export const bomLineRoutes = new Hono<AppEnv>()
     // снять товар можно только с работы (операция каталога необязательна), у остальных строк он обязателен
     if (body.productId === null && line.kind !== 'work') throw new AppError(400, 'validation_error', 'productId: Choose a product', { issues: [{ path: 'productId', message: 'Choose a product' }] });
     const next = { ...line, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) } as LineRow;
-    if (line.kind === 'work' && !(Number(next.hours) > 0 || !!next.qtyExpr?.trim() || Number(next.fixedCost ?? 0) > 0) && !next.productId) throw new AppError(400, 'validation_error', 'hours: Set hours or a fixed cost', { issues: [{ path: 'hours', message: 'Set hours or a fixed cost' }] });
+    if (line.kind === 'work' && body.unitFactor !== undefined && dec(body.unitFactor) !== dec('1'))
+      throw new AppError(400, 'validation_error', 'unitFactor: Not applicable to a work line', { issues: [{ path: 'unitFactor', message: 'Not applicable to a work line' }] });
+    if (line.kind !== 'work' && dec(body.setupHours) > 0n)
+      throw new AppError(400, 'validation_error', 'setupHours: Only applicable to a work line', { issues: [{ path: 'setupHours', message: 'Only applicable to a work line' }] });
+    if (line.kind === 'work' && !(dec(next.hours) > 0n || dec(next.setupHours) > 0n || !!next.qtyExpr?.trim() || dec(next.fixedCost) > 0n) && !next.productId) throw new AppError(400, 'validation_error', 'hours: Set hours or a fixed cost', { issues: [{ path: 'hours', message: 'Set hours or a fixed cost' }] });
     const refChanged = next.productId !== line.productId || next.childItemId !== line.childItemId || next.workCenterId !== line.workCenterId;
     const { unitCode } = refChanged ? await checkLine(ctx, line.itemId, next) : { unitCode: line.unitCode };
     await assertFormulas(ctx, line.itemId, body);
@@ -695,8 +704,10 @@ export const productionRoutes = new Hono<AppEnv>()
   .patch('/settings', admin, zValidator('json', productionSettingsUpdate, validationHook), async c => {
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
+    if (body.plmEnabled !== undefined && !(await readMyLicense(ctx.db))?.planAllModules)
+      throw new AppError(403, 'forbidden', 'The PLM switch is available on the full plan');
     await ctx.db.update(workspaces).set({ settings: sql`${workspaces.settings} || ${JSON.stringify(body)}::jsonb`, updatedAt: new Date() }).where(eq(workspaces.id, ctx.workspaceId));
-    await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: 'workspace.updated', entity: 'workspace', recordId: ctx.workspaceId, actorId: ctx.memberId, payload: { changes: body } });
+    await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: body.plmEnabled === undefined ? 'workspace.updated' : 'workspace.plm_changed', entity: 'workspace', recordId: ctx.workspaceId, actorId: ctx.memberId, payload: { changes: body } });
     return c.json(await loadSettings(ctx));
   })
   // списание брака выпуска: создаёт черновик write_off по дефектным позициям

@@ -9,6 +9,7 @@ export const licensing: Widen<typeof L> = {
     trade: { name: 'Comercio', description: 'Ventas, compras, almacén, precios y presupuestos comerciales.' },
     production: { name: 'Producción', description: 'Órdenes de producción, planes, etapas, recursos y cierre del mes. Requiere «Comercio».' },
     construction: { name: 'Construcción', description: 'Obras, presupuestos, turnos, certificaciones, subcontratación y previsión. Requiere «Producción».' },
+    plm: { name: "PLM", description: "Revisiones de productos, tiempo de preparación y conversión de unidades en listas de materiales. Requiere «Producción»." },
     mining: { name: 'Minería', description: 'Báscula: registro de pesajes, densidad aparente y horas motor de la maquinaria. Requiere «Producción».' },
     services: { name: 'Servicios', description: 'Órdenes de trabajo, citas, entregas, contratos y facturación. Requiere «Comercio».' },
     money: { name: 'Dinero', description: 'Pagos de caja y banco, calendario de pagos, flujo de caja e inversiones. Requiere «Comercio».' },
@@ -71,6 +72,7 @@ export const licensing: Widen<typeof L> = {
     trade: { a: 'Documentos de venta y compra, formatos de impresión', b: 'Existencias en almacén, inventario y números de serie', c: 'Listas de precios y presupuestos comerciales' },
     production: { a: 'Órdenes de producción, planes y etapas', b: 'Listas de materiales, recursos y planificador', c: 'Producción en curso y cierre del mes' },
     construction: { a: 'Obras con hitos y presupuesto', b: 'Presupuestos, certificaciones y certificaciones de subcontratistas', c: 'Turnos, partes de avance y previsión' },
+    plm: { a: "Varias revisiones para el mismo código de producto", b: "Tiempo de preparación en los costes y las necesidades", c: "Conversión de unidades de ingeniería a unidades de inventario" },
     mining: { a: 'Registro de pesajes con API de báscula', b: 'Neto y volumen por densidad aparente', c: 'Horas motor y mantenimiento por horas' },
     services: { a: 'Órdenes de trabajo y reparaciones', b: 'Citas, entregas y contratos', c: 'Facturación periódica e informes de servicio' },
     money: { a: 'Pagos de caja y banco', b: 'Calendario de pagos y solicitudes', c: 'Flujo de caja, saldos e inversiones' },
@@ -82,6 +84,7 @@ export const licensing: Widen<typeof L> = {
     transport: { a: 'Vehículos, conductores y vigencia de documentos', b: 'Hojas de ruta y combustible frente a la norma', c: 'Mantenimiento, reparaciones y multas' },
   },
   upgrade: {
+    enablePlm: "Activar en los ajustes de producción",
     title: '¿Necesita más?',
     lead: 'Todos los módulos de la plataforma. Elija los que necesite y envíe una solicitud: nos pondremos en contacto con usted.',
     features: 'Qué incluye',

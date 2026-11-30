@@ -39,6 +39,7 @@ export const sections = {
   crmQuoteTemplates: 'Proposal templates',
   catalog: 'Catalog',
   production: 'Products',
+  plm: 'PLM',
   suppliers: 'Suppliers',
   productionOrders: 'Production orders',
   productionWorkbench: 'Production release',

@@ -148,7 +148,7 @@ export async function loadProductionGraph(db: Db) {
     overheadPct: i.overheadPct,
     // ключи, доступные в формулах строк: параметры спецификации и характеристики категории товара
     paramKeys: specParams.get(i.id)?.keys ?? [],
-    lines: (byItem.get(i.id) ?? []).map(l => ({ id: l.id, kind: l.kind, qty: l.qty, productId: l.productId, costShare: l.costShare, scrapPct: l.scrapPct, overlapPct: l.overlapPct, unitCode: l.unitCode, childItemId: l.childItemId, semiMode: l.semiMode, operation: l.operation, workCenterId: l.workCenterId, hours: l.hours, rate: l.rate, fixedCost: l.fixedCost, stageId: l.stageId, qtyExpr: l.qtyExpr, condition: l.condition })),
+    lines: byItem.get(i.id) ?? [],
   }));
   return { items, byItem, centers, mats, avg, inputs };
 }

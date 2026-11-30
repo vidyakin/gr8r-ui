@@ -8,9 +8,12 @@ import { clientId, decimal, isoDate, isoDateTime, listQuery, shortText, toPatch,
 import { paramValues } from './documents';
 import { PRODUCTION_OPERATIONS } from '../documents';
 import { checkFieldOptions, fieldOptions } from './meta';
+import { dec } from '../decimal';
 
 const nonNeg = (max = 1e12) => decimal.refine(v => Number(v) >= 0 && Number(v) < max, 'Must not be negative');
 const positive = (max = 1e12) => decimal.refine(v => Number(v) > 0 && Number(v) < max, 'Must be greater than zero');
+const setupHours = decimal.refine(v => /^\d+(\.\d{1,3})?$/.test(v) && dec(v) < dec('10000000'), 'Expected non-negative hours with up to 3 decimal places');
+const unitFactor = decimal.refine(v => /^\d+(\.\d{1,6})?$/.test(v) && dec(v) > 0n && dec(v) < dec('1000000000000'), 'Expected a positive unit factor with up to 6 decimal places');
 
 /* ---------------- участки ---------------- */
 
@@ -80,6 +83,7 @@ export const specParams = z.array(specParamInput).max(20);
 export const itemCreate = z.object({
   id: clientId,
   code: z.string().trim().max(32).default(''),
+  revision: z.string().trim().max(64).default(''),
   name: shortText,
   kind: z.enum(MANUFACTURED_KINDS).default('product'),
   /** Вид спецификации: сборка (изделие из материалов) или разборка (исходный товар делится на выходные продукты) */
@@ -121,6 +125,7 @@ export const bomLineCreate = z
     kind: z.enum(BOM_KINDS),
     /** material / semi / output / waste: количество на партию */
     qty: positive(1e9).optional(),
+    unitFactor: unitFactor.default('1'),
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
     /** Перекрытие с предыдущей операцией, % (work, 0..100) */
@@ -139,6 +144,7 @@ export const bomLineCreate = z
     operation: z.string().trim().max(200).optional(),
     workCenterId: uuid.nullish(),
     hours: nonNeg(1e6).optional(),
+    setupHours: setupHours.default('0'),
     /** Ставка за час; пусто — ставка участка */
     rate: nonNeg().nullish(),
     fixedCost: nonNeg().nullish(),
@@ -146,6 +152,8 @@ export const bomLineCreate = z
   })
   .superRefine((v, ctx) => {
     const need = (ok: boolean, path: string, message: string) => ok || ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.kind === 'work') need(dec(v.unitFactor) === dec('1'), 'unitFactor', 'Not applicable to a work line');
+    else need(dec(v.setupHours) === 0n, 'setupHours', 'Only applicable to a work line');
     if (v.kind === 'material') {
       need(!!v.productId, 'productId', 'Choose a product');
       need(v.qty !== undefined, 'qty', 'Quantity is required');
@@ -177,7 +185,7 @@ export const bomLineCreate = z
       // работа: операция (товар каталога) или текстовое название; часы и ставка — норма строки
       need(!!v.operation || !!v.productId, 'operation', 'Name the operation or choose one from the catalogue');
       // часы или сумма — числом либо формулой суммы над параметрами спецификации
-      need((v.hours !== undefined && Number(v.hours) > 0) || !!v.qtyExpr?.trim() || (v.fixedCost != null && Number(v.fixedCost) > 0) || !!v.productId, 'hours', 'Set hours or a fixed cost');
+      need(dec(v.hours) > 0n || dec(v.setupHours) > 0n || !!v.qtyExpr?.trim() || dec(v.fixedCost) > 0n || !!v.productId, 'hours', 'Set hours or a fixed cost');
       need(v.semiMode === undefined, 'semiMode', 'Not applicable to a work line');
     }
   });
@@ -185,6 +193,7 @@ export const bomLineCreate = z
 export const bomLineUpdate = z
   .object({
     qty: positive(1e9).optional(),
+    unitFactor: unitFactor.optional(),
     /** null — только у работы: отвязать операцию каталога (у остальных строк товар обязателен, проверка в обработчике) */
     productId: uuid.nullish(),
     scrapPct: nonNeg(1000).optional(),
@@ -204,6 +213,7 @@ export const bomLineUpdate = z
     operation: z.string().trim().min(1).max(200).optional(),
     workCenterId: uuid.nullish(),
     hours: nonNeg(1e6).optional(),
+    setupHours: setupHours.optional(),
     rate: nonNeg().nullish(),
     fixedCost: nonNeg().nullish(),
     note: z.string().max(500).optional(),
@@ -256,6 +266,7 @@ export function parseParamJson(raw: string | undefined): Record<string, unknown>
 
 export const productionSettingsUpdate = z
   .object({
+    plmEnabled: z.boolean().optional(),
     materialPriceSource: z.enum(MATERIAL_PRICE_SOURCES).optional(),
     /** Учётная цена возвратных отходов: purchase (по умолчанию) | price | avg_cost */
     wastePriceSource: z.enum(WASTE_PRICE_SOURCES).optional(),
@@ -264,6 +275,7 @@ export const productionSettingsUpdate = z
   })
   .strict();
 export interface ProductionSettings {
+  plmEnabled: boolean;
   /** Допустимое превышение передачи материалов, % (строка, 0 по умолчанию) */
   materialOvertransferPct: string;
   materialPriceSource: (typeof MATERIAL_PRICE_SOURCES)[number];

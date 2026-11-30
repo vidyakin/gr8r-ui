@@ -109,6 +109,7 @@ export const manufacturedItems = pgTable(
     id: pk(),
     workspaceId: wsCol(),
     code: text('code').notNull().default(''),
+    revision: text('revision').notNull().default(''),
     name: text('name').notNull(),
     /** product — изделие на продажу, semi — полуфабрикат (на уровне данных различий нет: любой элемент можно включить в другой) */
     kind: text('kind', { enum: ['product', 'semi'] }).notNull().default('product'),
@@ -149,7 +150,7 @@ export const manufacturedItems = pgTable(
     check('manufactured_items_batch_chk', sql`${t.batchQty} > 0 and ${t.overheadPct} >= 0`),
     check('manufactured_items_lead_chk', sql`${t.leadDays} >= 0`),
     check('manufactured_items_valid_dates_chk', sql`${t.validTo} is null or ${t.validFrom} is null or ${t.validTo} >= ${t.validFrom}`),
-    uniqueIndex('manufactured_items_ws_code_uq').on(t.workspaceId, sql`lower(${t.code})`).where(sql`${t.code} <> ''`),
+    uniqueIndex('manufactured_items_ws_code_revision_uq').on(t.workspaceId, sql`lower(${t.code})`, sql`lower(${t.revision})`).where(sql`${t.code} <> ''`),
   ],
 );
 
@@ -203,6 +204,8 @@ export const bomLines = pgTable(
     semiMode: text('semi_mode', { enum: ['stock', 'explode'] }),
     /** Количество на партию (material, semi, expense) */
     qty: numeric('qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    /** Сколько базовых единиц приходится на единицу нормы PLM */
+    unitFactor: numeric('unit_factor', { precision: 18, scale: 6 }).notNull().default('1'),
     /** Формула количества строки над параметрами спецификации (пусто — обычное qty) */
     qtyExpr: text('qty_expr'),
     /** Условие строки над параметрами (пусто — строка всегда; ложное условие исключает строку из состава) */
@@ -217,6 +220,8 @@ export const bomLines = pgTable(
     operation: text('operation').notNull().default(''),
     workCenterId: uuid('work_center_id'),
     hours: numeric('hours', { precision: 10, scale: 3 }).notNull().default('0'),
+    /** Подготовительно-заключительное время операции */
+    setupHours: numeric('setup_hours', { precision: 10, scale: 3 }).notNull().default('0'),
     /** Ставка за час; пусто — ставка участка */
     rate: money('rate'),
     fixedCost: money('fixed_cost'),
@@ -247,6 +252,8 @@ export const bomLines = pgTable(
     // формулы и условия считает expr.ts: длина ограничена там же (EXPR_MAX_LENGTH)
     check('bom_lines_expr_chk', sql`length(coalesce(${t.qtyExpr}, '')) <= 500 and length(coalesce(${t.condition}, '')) <= 500`),
     check('bom_lines_nonneg_chk', sql`${t.qty} >= 0 and ${t.scrapPct} >= 0 and ${t.hours} >= 0`),
+    check('bom_lines_setup_hours_chk', sql`${t.setupHours} >= 0`),
+    check('bom_lines_unit_factor_chk', sql`${t.unitFactor} > 0`),
     check('bom_lines_overlap_chk', sql`${t.overlapPct} >= 0 and ${t.overlapPct} <= 100`),
     check('bom_lines_semi_mode_chk', sql`(${t.kind} = 'semi' and ${t.semiMode} is not null and ${t.semiMode} in ('stock','explode')) or (${t.kind} <> 'semi' and ${t.semiMode} is null)`),
     index('bom_lines_item_idx').on(t.itemId, t.sortOrder),

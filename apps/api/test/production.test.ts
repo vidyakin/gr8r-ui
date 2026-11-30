@@ -55,7 +55,7 @@ describe('work centers', () => {
 describe('items and bill of materials', () => {
   test('item defaults and validation; units come from the workspace dictionary', async () => {
     const i = await item('Табурет', { code: 'STOOL' });
-    expect(i).toMatchObject({ kind: 'product', unitCode: '796', batchQty: '1.000', overheadPct: '0.00' });
+    expect(i).toMatchObject({ revision: '', kind: 'product', unitCode: '796', batchQty: '1.000', overheadPct: '0.00' });
     expect((await owner.post('/manufactured-items', { name: 'Дубль', code: 'stool' })).status).toBe(409);
     expect((await owner.post('/manufactured-items', { name: 'Плохая партия', batchQty: 0 })).status).toBe(400);
     expect((await owner.post('/manufactured-items', { name: 'Плохие накладные', overheadPct: -1 })).status).toBe(400);
@@ -63,6 +63,30 @@ describe('items and bill of materials', () => {
     expect((await owner.post('/manufactured-items', { name: 'Нет товара', productId: crypto.randomUUID() })).status).toBe(422);
     const sale = await mk(owner, '/products', { name: 'Табурет на продажу' });
     expect((await owner.patch(`/manufactured-items/${i.id}`, { productId: sale.id, batchQty: '2' })).body).toMatchObject({ productId: sale.id, batchQty: '2.000' });
+  });
+
+  test('ревизии и нормы PLM сохраняются при отключении модуля и участвуют в расчётах', async () => {
+    expect((await owner.patch('/production/settings', { plmEnabled: true })).status).toBe(200);
+    await item('Корпус', { code: 'PLM-1' });
+    const spec = await item('Корпус A', { code: 'plm-1', revision: 'A', batchQty: '2' });
+    expect((await owner.post('/manufactured-items', { name: 'Повтор', code: 'PLM-1', revision: 'a' })).status).toBe(409);
+    expect((await owner.patch(`/manufactured-items/${spec.id}`, { name: 'Корпус A2' })).body.revision).toBe('A');
+
+    const m = await line(spec.id, { kind: 'material', productId: wood, qty: '500', unitFactor: '0.001' });
+    const w = await line(spec.id, { kind: 'work', operation: 'Настройка', setupHours: '0.25', rate: '100' });
+    expect(m).toMatchObject({ unitFactor: '0.001000', setupHours: '0.000' });
+    expect(w).toMatchObject({ unitFactor: '1.000000', setupHours: '0.250' });
+    expect((await owner.patch(`/bom-lines/${m.id}`, { unitFactor: '0.0000001' })).status).toBe(400);
+    expect((await owner.patch(`/bom-lines/${w.id}`, { setupHours: '-1' })).status).toBe(400);
+    expect((await owner.patch(`/bom-lines/${w.id}`, { setupHours: '0.5' })).body.setupHours).toBe('0.500');
+    expect((await owner.patch('/production/settings', { plmEnabled: false })).status).toBe(200);
+
+    const b = await owner.get(`/manufactured-items/${spec.id}/explode?qty=4`);
+    expect(b.status).toBe(200);
+    expect(b.body.materials[0]?.qty).toBe('1.000');
+    expect(b.body.works[0]?.hours).toBe('0.500');
+    expect((await cost(spec.id)).tree.batch).toMatchObject({ materials: '40.0000', works: '50.0000' });
+    expect((await owner.patch(`/bom-lines/${m.id}`, { note: 'Сохранённая строка' })).body.unitFactor).toBe('0.001000');
   });
 
   test('line kinds: material takes the product unit, services cannot be materials, work needs hours or a fixed cost', async () => {
@@ -199,8 +223,8 @@ describe('cost of a unit', () => {
   test('material price source is a workspace setting (admin only); avg_cost falls back to the purchase price until stock exists', async () => {
     expect((await member.patch('/production/settings', { materialPriceSource: 'price' })).status).toBe(403);
     expect((await owner.patch('/production/settings', { materialPriceSource: 'bogus' })).status).toBe(400);
-    expect((await owner.get('/production/settings')).body).toEqual({ materialOvertransferPct: '0.00', materialPriceSource: 'purchase', wastePriceSource: 'purchase' });
-    expect((await owner.patch('/production/settings', { materialPriceSource: 'price' })).body).toEqual({ materialOvertransferPct: '0.00', materialPriceSource: 'price', wastePriceSource: 'purchase' });
+    expect((await owner.get('/production/settings')).body).toEqual({ plmEnabled: false, materialOvertransferPct: '0.00', materialPriceSource: 'purchase', wastePriceSource: 'purchase' });
+    expect((await owner.patch('/production/settings', { materialPriceSource: 'price' })).body).toEqual({ plmEnabled: false, materialOvertransferPct: '0.00', materialPriceSource: 'price', wastePriceSource: 'purchase' });
     const r = await cost(table);
     expect(r.source).toBe('price');
     // доска: материалы 2*100*1.1 = 220 + 8*3 = 24 -> 244

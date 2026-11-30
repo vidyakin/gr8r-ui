@@ -12,7 +12,7 @@
 | **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `51000510eb` |
 | **Документы и КП** (`docs`) | Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика | 3 | [documents.md](architecture/documents.md), [countries.md](architecture/countries.md) | `5ff324a19e` |
 | **Услуги и сервис** (`services`) | Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг) | 3 | [services.md](architecture/services.md) | `5ff324a19e` |
-| **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 6 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md) | `5ff324a19e` |
+| **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 7 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md) | `682e057702` |
 | **Торговля, склад и финансы** (`sales`) | Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства | 3 | [documents.md](architecture/documents.md), [payments.md](architecture/payments.md) | `5ff324a19e` |
 | **Логистика и автопарк** (`logistics`) | Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок | 2 | [fleet.md](architecture/fleet.md), [delivery.md](architecture/delivery.md) | `5ff324a19e` |
 | **Автоматизации и интеграции** (`automations`) | Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData | 3 | [automations.md](architecture/automations.md), [integrations-1c.md](architecture/integrations-1c.md) | `5ff324a19e` |
@@ -92,13 +92,14 @@
 | Возможность | Описание | Экран (UI) | Задача |
 | --- | --- | --- | --- |
 | **Спецификации (BOM), версии по датам и аналоги материалов** | Многоуровневый состав с защитой от циклов, параметрические формулы, версии BOM по датам (valid_from/to) и аналоги материалов с приоритетом и коэффициентом замены. | `/production` | #1486 |
+| **Подмодуль PLM и инженерные нормы спецификаций** | Несколько ревизий одного кода изделия, подготовительное время работ и пересчёт норм в складские единицы. На полном тарифе модуль включается в настройках производства. | `/plm` | #1490 |
 | **Сквозной многоуровневый MRP I, MOQ и Pegging** | Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя. | `/production/needs` | #1482, #1483, #1484 |
 | **Closed-Loop MRP: «Сигналы MRP» и ночной воркер** | Автоматический расчёт исключений (expedite, de_expedite, cancel, shortage, late_order), фоновый ночной воркер с уведомлениями, триггер автоматизаций trigger.mrp_signal и действия в 1 клик. | `/production/needs` | #1485, #1488 |
 | **MRP II и базовый APS: конечная мощность, переналадка и CTP** | Обратное планирование (Backward Scheduling), время переналадки (setup_hours), альтернативные участки, пакетное перепланирование по конечной мощности (APS dryRun/apply) и расчёт даты CTP. | `/production/planner` | #1487, #1489 |
 | **Выпуск, этапы, НЗП, брак, сдельщина и закрытие месяца** | Рабочее место выпуска, поэтапный учёт НЗП, списание материалов за смену, причины брака ОТК, сдельные наряды, давальческая переработка, закрытие месяца с косвенными затратами и 9 отчётов. | `/production/workbench` | — |
 | **Подмодуль «Строительство и монтаж» (Объекты)** | Объекты, сметы (включая ИИ-извлечение), бригады, недельные планы работ, смены со списанием материалов и техники, акты КС-2/выполненных работ, субподряд и финпрогноз по объекту. | `/objects` | — |
 
-**Таблицы БД:** `manufactured_items`, `bom_lines`, `product_substitutes`, `stock_levels`, `production_plans`, `mrp_signals`, `work_centers`, `production_cost_closings`, `objects`, `brigades` · **Воркеры:** `mrp`, `production-closing`, `object-reports`
+**Таблицы БД:** `manufactured_items`, `bom_lines`, `plm_links`, `plm_batches`, `product_substitutes`, `stock_levels`, `production_plans`, `mrp_signals`, `work_centers`, `production_cost_closings`, `objects`, `brigades` · **Воркеры:** `mrp`, `production-closing`, `object-reports`
 
 ## Торговля, склад и финансы (`sales`)
 

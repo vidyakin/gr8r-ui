@@ -17,6 +17,12 @@ id из `SECTIONS`), пункты настроек (`settings`, id из `SET_NAV
 Чистые функции: `resolveModules(raw)` (ядро + перечисленные + зависимости; `*` — все), `enabledModules(license, now)` (тариф и доп. модули с действующим сроком),
 `licenseView`, `moduleOfApiPath`, `moduleOfSectionPath`, `disabledModulesOfNodes`.
 
+**PLM** (`plm`, задача 1490) — платный подмодуль «Производства» с путём API и разделом `/plm` и пунктом `/settings/plm`.
+Для тарифа с `all_modules` он включается только при `workspaces.settings.plmEnabled = true`. Владелец или администратор меняет эту настройку
+в «Настройки → Производство». На других тарифах модуль действует при явном включении в тариф или как доп. модуль. Значение настройки по умолчанию — `false`.
+Функция `app_license_of` передаёт настройку API и воркеру. Изменение сбрасывает кэш доступа через `erp_access_changed`, а событие
+`workspace.plm_changed` обновляет клиентскую лицензию. [Сохранённые спецификации](production.md) доступны через модуль производства при любом состоянии PLM.
+
 ## Хранение (миграции `0057_licensing`, `0058`–`0061`)
 - `license_plans` — справочник тарифов: `key`, `name`, `modules text[]`, `all_modules` («Полный», включает и будущие модули), `limits`, `trial_days`, `is_default` (не более одного).
 - `workspace_licenses` (на арендатора) — `plan_id`, `plan_expires_at`, персональные `limits`, `updated_by`.

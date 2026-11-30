@@ -153,6 +153,49 @@ describe('explodeBom', () => {
   });
 });
 
+describe('поля PLM', () => {
+  test('явные значения по умолчанию сохраняют результат побитово', () => {
+    const items = [
+      item('parent', { batchQty: '3', lines: [semi('s1', 'part', '2', 'explode'), mat('m1', 'screw', '1.234', '0.25')] }),
+      item('part', { batchQty: '5', lines: [work('w1', { hours: '1.04', rate: '300', fixedCost: '12' }), mat('m2', 'wood', '0.03')] }),
+    ];
+    const withDefaults = items.map(i => ({ ...i, lines: i.lines.map(l => ({ ...l, setupHours: '0.000', unitFactor: '1.000000' })) }));
+    expect(JSON.stringify(computeBomCost(withDefaults, 'parent', pricing))).toBe(JSON.stringify(computeBomCost(items, 'parent', pricing)));
+    expect(JSON.stringify(explodeBom(withDefaults, 'parent', '1'))).toBe(JSON.stringify(explodeBom(items, 'parent', '1')));
+  });
+
+  test('переводит норму и формулу материала в базовую единицу, учитывает отходы и стоимость подготовки', () => {
+    const items = [item('x', {
+      batchQty: '10',
+      params: { weight: 500 },
+      paramKeys: ['weight'],
+      lines: [
+        { ...mat('m', 'wood', '1', '10'), qtyExpr: 'weight', unitFactor: '0.001' },
+        work('w', { hours: '2', setupHours: '0.75', rate: '100', fixedCost: '25' }),
+      ],
+    })];
+    const cost = computeBomCost(items, 'x', pricing);
+    expect(cost.lines[0]).toMatchObject({ qty: '0.5000', cost: '55.0000' });
+    expect(cost.batch).toMatchObject({ materials: '55.0000', works: '300.0000', total: '355.0000' });
+    const release = explodeBom(items, 'x', '25');
+    expect(release.materials[0]?.qty).toBe('1.375');
+    expect(release.works[0]).toMatchObject({ hours: '5.750', setupHours: '0.750' });
+    expect(explodeBom(items, 'x', '0').works[0]?.hours).toBe('0.000');
+  });
+
+  test('конвертирует количество полуфабриката и учитывает подготовку при его выпуске', () => {
+    const parent = item('parent', { lines: [{ ...semi('s', 'part', '500'), unitFactor: '0.01' }] });
+    const part = item('part', { batchQty: '10', productId: 'partProduct', lines: [work('w', { hours: '2', setupHours: '0.5', rate: '100' })] });
+    expect(computeBomCost([parent, part], 'parent', pricing).unit.total).toBe('125.0000');
+    const release = explodeBom([parent, part], 'parent', '1');
+    expect(release.semis[0]?.qty).toBe('5.000');
+    expect(computeNeeds(release, { partProduct: '3' }).works[0]?.hours).toBe('0.900');
+    expect(computeNeeds(release, { partProduct: '5' }).works).toEqual([]);
+    const phantom = { ...parent, lines: [{ ...parent.lines[0]!, semiMode: 'explode' as const }] };
+    expect(explodeBom([phantom, part], 'parent', '1').works[0]?.hours).toBe('1.500');
+  });
+});
+
 describe('computeNeeds', () => {
   const board = () => item('board', { batchQty: '10', productId: 'boardProduct', lines: [mat('b1', 'wood', '2', '10'), work('b2', { workCenterId: 'carpentry', hours: '1' })] });
   const top = () => item('top', { productId: 'topProduct', lines: [semi('t1', 'board', '2'), mat('t2', 'paint', '0.5')] });

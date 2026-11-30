@@ -126,6 +126,19 @@ export const productionEnums: Widen<typeof E> = {
 
 export const production: Widen<typeof C> = {
   /** Títulos de secciones de navegación y opciones de menú dentro del módulo de producción */
+  plm: {
+    lead: "Gestiona revisiones de productos y normas de fabricación en tus listas de materiales.",
+    openItems: "Abrir productos",
+    revision: "Revisión",
+    revisionValue: "Revisión {value}",
+    setupHours: "Tiempo de preparación, h",
+    setupValue: "Preparación {value} h",
+    setupHoursHint: "Se suma una vez al iniciar la operación.",
+    invalidSetupHours: "Introduce un número de horas no negativo con hasta 3 decimales.",
+    unitFactor: "Factor de conversión de unidades",
+    unitFactorHint: "Multiplica la cantidad por este factor para obtener la unidad base. Para convertir gramos a kilogramos, introduce 0,001.",
+    invalidUnitFactor: "Introduce un factor positivo con hasta 6 decimales.",
+  },
   section: {
     production: 'Producción',
     products: 'Productos',

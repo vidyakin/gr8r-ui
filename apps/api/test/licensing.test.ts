@@ -2,12 +2,12 @@
    автоматизаций; выключенный модуль даёт 403 module_disabled при прямом вызове API; запись только у оператора;
    арендатор читает только свой набор; смена набора пишет событие для realtime; воркер не исполняет задачи выключенного модуля. */
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { MemoryFileStore, setFileStore, setOperator } from '@erp/db';
+import { MemoryFileStore, modulesOfWorkspace, setFileStore, setOperator } from '@erp/db';
 import { defaultOptions, processEventsOnce, processJobsOnce } from '../../worker/src/worker';
 import { disabledModulesOfNodes, enabledModules, licenseNotices, licenseView, moduleStates, moduleTree, readableModules, type LicenseRaw, MODULE_IDS, MODULE_OF_JOB, MODULE_OF_NODE, MODULE_OF_PATH, NODE_LIST, resolveModules } from '@erp/shared';
 import { jobHandlers, requestHookRuntime } from '../../worker/src/handlers';
 import { TENANT_PATHS } from '../src/app';
-import { admin, Client, ddl, drainJobs, sql, uniq } from './helpers';
+import { addMember, admin, Client, ddl, drainJobs, sql, uniq } from './helpers';
 
 let op: Client; // оператор установки
 let tenant: Client; // арендатор, которому меняем лицензию
@@ -87,9 +87,35 @@ describe('каталог модулей', () => {
 });
 
 describe('запрет по модулю', () => {
-  test('по умолчанию («Полный») всё доступно', async () => {
+  test('по умолчанию («Полный») доступны все модули кроме PLM', async () => {
     expect((await tenant.get('/deals')).status).toBe(200);
-    expect((await tenant.get('/license')).body.modules).toEqual([...MODULE_IDS]);
+    expect((await tenant.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
+  });
+
+  test('PLM: тумблер полного тарифа обновляет лицензию, API и доступ воркера', async () => {
+    const c = new Client();
+    await c.signup();
+    const member = await addMember(c);
+    const settings = '/production/settings';
+    expect((await c.get(settings)).body.plmEnabled).toBe(false);
+    expect((await c.get('/plm')).body.error.code).toBe('module_disabled');
+    expect((await member.patch(settings, { plmEnabled: true })).status).toBe(403);
+    expect((await c.patch(settings, { plmEnabled: 'true' })).status).toBe(400);
+    expect((await c.patch(settings, { plmEnabled: true })).body.plmEnabled).toBe(true);
+    expect((await c.get('/license')).body.plan.allModules).toBe(true);
+    expect((await c.get('/license')).body.states.plm.state).toBe('active');
+    expect((await c.get('/plm')).status).toBe(200);
+    expect((await modulesOfWorkspace(sql, c.workspaceId!)).has('plm')).toBe(true);
+    expect((await c.patch(settings, { plmEnabled: false })).body.plmEnabled).toBe(false);
+    expect((await c.get('/license')).body.states.plm.state).toBe('off');
+    expect((await c.get('/plm')).body.error.code).toBe('module_disabled');
+    expect((await modulesOfWorkspace(sql, c.workspaceId!)).has('plm')).toBe(false);
+    expect((await plain.get('/plm')).body.error.code).toBe('module_disabled');
+
+    await license(c, corePlan, [{ module: 'plm' }]);
+    expect((await c.get('/license')).body.modules).toEqual(['core', 'trade', 'production', 'plm']);
+    expect((await c.get('/plm')).status).toBe(200);
+    expect((await c.patch(settings, { plmEnabled: true })).status).toBe(403);
   });
 
   test('тариф «только ядро»: прямой вызов API выключенного модуля — 403 module_disabled, ядро работает', async () => {
@@ -562,7 +588,7 @@ describe('доступ к тарифам', () => {
     const c = new Client();
     await c.signup();
     await admin`delete from workspace_licenses where workspace_id = ${c.workspaceId}`;
-    expect((await c.get('/license')).body.modules).toEqual([...MODULE_IDS]);
+    expect((await c.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
     expect(uniq()).toBeTruthy();
   });
 

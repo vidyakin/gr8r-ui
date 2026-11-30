@@ -24,6 +24,7 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
       ['agent-access', 'agentAccess', KeyRound],
       ['data-model', 'dataModel', Database],
       ['production', 'production', Factory],
+      ['plm', 'plm', Layers],
       ['organizations', 'organizations', Building2],
       ['warehouses', 'warehouses', Warehouse],
       ['cost-items', 'costItems', Tags],

@@ -23,6 +23,7 @@ export interface BomLine {
   /** Режим полуфабриката: stock — списать со склада, explode — развернуть до материалов */
   semiMode: SemiMode;
   qty: string;
+  unitFactor: string;
   /** Доля стоимости исходного товара, % (выходной продукт разборки) */
   costShare: string | null;
   /** Формула количества над параметрами спецификации (пусто — обычное количество) */
@@ -34,6 +35,7 @@ export interface BomLine {
   operation: string;
   workCenterId: string | null;
   hours: string;
+  setupHours: string;
   rate: string | null;
   fixedCost: string | null;
   note: string;
@@ -42,6 +44,7 @@ export interface BomLine {
 export interface Item {
   id: string;
   code: string;
+  revision: string;
   name: string;
   kind: 'product' | 'semi';
   /** Вид спецификации: сборка (изделие из материалов) или разборка (исходный товар делится на выходные продукты) */
@@ -323,6 +326,7 @@ export function useProductionMutations() {
             childItemId: (b.childItemId as string) ?? null,
             semiMode: (b.semiMode as SemiMode) ?? 'stock',
             qty: String(b.qty ?? '1'),
+            unitFactor: String(b.unitFactor ?? '1'),
             costShare: b.costShare === undefined || b.costShare === null ? null : String(b.costShare),
             qtyExpr: (b.qtyExpr as string) ?? null,
             condition: (b.condition as string) ?? null,
@@ -331,6 +335,7 @@ export function useProductionMutations() {
             operation: String(b.operation ?? ''),
             workCenterId: (b.workCenterId as string) ?? null,
             hours: String(b.hours ?? '0'),
+            setupHours: String(b.setupHours ?? '0'),
             rate: b.rate == null ? null : String(b.rate),
             fixedCost: b.fixedCost == null ? null : String(b.fixedCost),
             note: '',

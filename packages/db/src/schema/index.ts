@@ -6,6 +6,7 @@ export * from './system';
 export * from './meta';
 export * from './catalog';
 export * from './production';
+export * from './plm';
 export * from './documents';
 export * from './traceability';
 export * from './landed-costs';

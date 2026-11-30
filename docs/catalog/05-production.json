@@ -18,6 +18,15 @@
       "task": "#1486"
     },
     {
+      "id": "plm-foundation",
+      "title": "Подмодуль PLM и инженерные нормы спецификаций",
+      "summary": "Несколько ревизий одного кода изделия, подготовительное время работ и пересчёт норм в складские единицы. На полном тарифе модуль включается в настройках производства.",
+      "aiSummary": "An optional PLM module adds engineering revisions, setup hours and unit conversion to manufacturing bills of materials.",
+      "uiRoute": "/plm",
+      "status": "live",
+      "task": "#1490"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -72,6 +81,8 @@
     "tables": [
       "manufactured_items",
       "bom_lines",
+      "plm_links",
+      "plm_batches",
       "product_substitutes",
       "stock_levels",
       "production_plans",
@@ -97,5 +108,5 @@
     "apps/api/src/routes/production.ts",
     "apps/worker/src/mrp.ts"
   ],
-  "verified": "5ff324a19e"
+  "verified": "682e057702"
 }

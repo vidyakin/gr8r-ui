@@ -138,6 +138,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'attachment') batch.add(['ws', ws, 'attachments']);
       if (e.entity === 'supplier_portal_link') batch.add(['ws', ws, 'supplier-portal']);
       if (e.entity === 'license') batch.add(['ws', ws]);
+      if (e.type === 'workspace.plm_changed') batch.add(['ws', ws, 'license']);
       if (e.entity === 'position' || e.entity === 'product_kind') batch.add(['ws', ws, 'catalog']);
       if (e.entity === 'secret') batch.add(['ws', ws, 'secrets']);
       if (e.entity === 'secret' || e.entity === 'ai_agent') batch.add(['ws', ws, 'ai-agent']);

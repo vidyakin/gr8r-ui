@@ -46,6 +46,7 @@ export const settings: Widen<typeof S> = {
       permissions: 'Права',
       agentAccess: 'Доступ для агентов',
       dataModel: 'Модель данных',
+      plm: 'PLM',
       production: 'Производство',
       organizations: 'Организации',
       warehouses: 'Склады',
@@ -679,6 +680,11 @@ export const settings: Widen<typeof S> = {
 
   /* ---------------- production settings ---------------- */
   production: {
+    plm: {
+      title: "Включить PLM",
+      hint: "Показывает раздел PLM и инженерные поля в спецификациях продукции.",
+      openModule: "Открыть PLM",
+    },
     lead: 'Как считается себестоимость вашей продукции.',
     onlyAdmins: 'Только администраторы могут менять эту настройку.',
     priceSource: {
