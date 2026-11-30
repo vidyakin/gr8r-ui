@@ -38,6 +38,7 @@ import {
   type WbElement,
   type WbErpCard,
   type WbFreehand,
+  type WbRemotePeer,
   type WbSnapGuide,
   type WbSticky,
   type WbTool,
@@ -52,6 +53,9 @@ export interface WhiteboardCanvasProps {
   onViewportChange: (vp: WbViewport) => void;
   title?: string;
   readOnly?: boolean;
+  remotePeers?: WbRemotePeer[];
+  onCursorMove?: (pos: { x: number; y: number } | null) => void;
+  onSelectionChange?: (selectedIds: string[]) => void;
   onConvertStickyToTask?: (el: WbSticky) => void;
   onToggleTaskCard?: (el: WbErpCard) => void;
   onOpenErpCard?: (el: WbErpCard) => void;
@@ -102,6 +106,9 @@ export function WhiteboardCanvas({
   onViewportChange,
   title = 'Доска',
   readOnly,
+  remotePeers = [],
+  onCursorMove,
+  onSelectionChange,
   onConvertStickyToTask,
   onToggleTaskCard,
   onOpenErpCard,
@@ -119,9 +126,15 @@ export function WhiteboardCanvas({
   elementsRef.current = elements;
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
   const interactionRef = useRef<Interaction | null>(null);
   const historyRef = useRef<{ past: WbElement[][]; future: WbElement[][] }>({ past: [], future: [] });
   const [histTick, setHistTick] = useState(0);
+
+  useEffect(() => {
+    onSelectionChangeRef.current?.(selectedIds);
+  }, [selectedIds]);
 
   const pushHistory = useCallback((snapshot: WbElement[]) => {
     const h = historyRef.current;
@@ -368,16 +381,18 @@ export function WhiteboardCanvas({
         }
         const dx = rawDx + snapDx;
         const dy = rawDy + snapDy;
+        const origById = new Map(inter.orig.filter((el) => selSet.has(el.id)).map((el) => [el.id, el]));
         onChange(
-          inter.orig.map((el) => {
-            if (!selSet.has(el.id)) return el;
-            if (el.type === 'arrow') {
-              return { ...el, x1: el.x1 + dx, y1: el.y1 + dy, x2: el.x2 + dx, y2: el.y2 + dy };
+          elementsRef.current.map((el) => {
+            const base = origById.get(el.id);
+            if (!base) return el;
+            if (base.type === 'arrow') {
+              return { ...base, x1: base.x1 + dx, y1: base.y1 + dy, x2: base.x2 + dx, y2: base.y2 + dy };
             }
-            if (el.type === 'freehand') {
-              return { ...el, points: el.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
+            if (base.type === 'freehand') {
+              return { ...base, points: base.points.map(([px, py]) => [px + dx, py + dy] as [number, number]) };
             }
-            return { ...el, x: el.x + dx, y: el.y + dy };
+            return { ...base, x: base.x + dx, y: base.y + dy };
           }),
         );
         return;
@@ -403,7 +418,7 @@ export function WhiteboardCanvas({
           bh = nh;
         }
         onChange(
-          inter.orig.map((el) => (el.id === inter.id && el.type !== 'arrow' && el.type !== 'freehand' ? { ...el, x, y, w: bw, h: bh } : el)),
+          elementsRef.current.map((el) => (el.id === inter.id && el.type !== 'arrow' && el.type !== 'freehand' ? { ...el, x, y, w: bw, h: bh } : el)),
         );
         return;
       }
@@ -604,6 +619,18 @@ export function WhiteboardCanvas({
   const canUndo = histTick >= 0 && historyRef.current.past.length > 0;
   const canRedo = histTick >= 0 && historyRef.current.future.length > 0;
 
+  const remoteSelections = useMemo(() => {
+    const list: { key: string; peer: WbRemotePeer; box: WbBox }[] = [];
+    for (const peer of remotePeers) {
+      for (const id of peer.selectedIds) {
+        const el = byId.get(id);
+        if (!el) continue;
+        list.push({ key: `${peer.clientId}:${id}`, peer, box: elementBounds(el) });
+      }
+    }
+    return list;
+  }, [byId, remotePeers]);
+
   return (
     <div
       ref={rootRef}
@@ -615,7 +642,16 @@ export function WhiteboardCanvas({
         ['--wb-dot-y' as string]: `${viewport.y}px`,
       }}
     >
-      <div className="wb-viewport" onPointerDown={onViewportPointerDown}>
+      <div
+        className="wb-viewport"
+        onPointerDown={onViewportPointerDown}
+        onPointerMove={(e) => {
+          if (!onCursorMove) return;
+          const w = toWorld(e.clientX, e.clientY);
+          onCursorMove({ x: Math.round(w.x * 10) / 10, y: Math.round(w.y * 10) / 10 });
+        }}
+        onPointerLeave={() => onCursorMove?.(null)}
+      >
         <div className="wb-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
           {domElements.map((el) => (
             <ElementView
@@ -676,6 +712,49 @@ export function WhiteboardCanvas({
           {guides.map((g, idx) => (
             <div key={idx} className={`wb-guide wb-guide-${g.axis}`} style={g.axis === 'x' ? { left: g.pos } : { top: g.pos }} />
           ))}
+          {remoteSelections.map(({ key, peer, box }) => (
+            <div
+              key={key}
+              className="wb-remote-selection"
+              style={{
+                left: box.x - 2,
+                top: box.y - 2,
+                width: Math.max(12, box.w + 4),
+                height: Math.max(12, box.h + 4),
+                borderColor: peer.color,
+                zIndex: 998,
+              }}
+            >
+              <span className="wb-remote-selection-tag" style={{ background: peer.color }}>
+                {peer.name}
+              </span>
+            </div>
+          ))}
+          {remotePeers.map((peer) => {
+            if (!peer.cursor) return null;
+            return (
+              <div
+                key={peer.clientId}
+                className="wb-remote-cursor"
+                style={{
+                  transform: `translate(${peer.cursor.x}px, ${peer.cursor.y}px) scale(${1 / viewport.zoom})`,
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 18 18" className="wb-remote-cursor-arrow" aria-hidden="true">
+                  <path
+                    d="M2 2L7.5 16L10 10L16 7.5L2 2Z"
+                    fill={peer.color}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="wb-remote-cursor-badge" style={{ background: peer.color }}>
+                  {peer.name}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
