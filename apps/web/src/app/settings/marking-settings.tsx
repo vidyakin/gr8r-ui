@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MARKING_ENVS, MARKING_GROUP_IDS, MARKING_GROUPS, MARKING_SECRET_FIELDS, type MarkingEnv, type MarkingGroup, type MarkingSettingsUpdate } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, Field, Input, Select, Skeleton, toast } from '@/components/ui';
+import { NumberField } from '@/components/erp/number-field';
 import { hasKey, useT } from '@/i18n';
 import { fmtDateTime, fmtNumber } from '@/i18n/format';
 import { CadesBrowserSigner, FakeBrowserSigner, type BrowserSigner, type SigningCertificate } from '@/lib/cades-signer';
@@ -134,52 +135,62 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
   return (
     <>
       <form className="sblock boxed grid gap-4" onSubmit={e => { e.preventDefault(); if (!busy && !readOnly && (dirty || !settings.configured)) save.mutate(edit); }}>
-        <SRow t={t('marking.inn')}>{settings.inn || t('marking.noInn')}</SRow>
+        <div className="grid gap-4 sm:grid-cols-2 items-start">
+          <Field label={t('marking.inn')}>
+            {p => <Input {...p} readOnly disabled value={settings.inn || t('marking.noInn')} />}
+          </Field>
+          <Field label={t('marking.environment')}>
+            {({ id }) => <Select id={id} disabled={busy || readOnly} value={env} onValueChange={v => { setPending(null); setEdit({ ...edit, env: v as MarkingEnv }); }}
+              options={MARKING_ENVS.map(value => ({ value, label: t(`marking.env.${value}`) }))} />}
+          </Field>
+        </div>
+        {env !== settings.env && <Alert tone="warn">{t('marking.environmentChanged')}</Alert>}
         <fieldset className="grid gap-2" disabled={busy || readOnly}>
           <legend className="label">{t('marking.groupsTitle')}</legend>
-          {MARKING_GROUP_IDS.map(group => (
-            <label key={group} className="flex items-center gap-2">
-              <Checkbox checked={groups.includes(group)} disabled={!groups.includes(group) && MARKING_GROUPS[group].requiresBatch && !hasFood}
-                onChange={e => chooseGroup(group, e.target.checked)} />
-              {t(`marking.groups.${group}`)}
-            </label>
-          ))}
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {MARKING_GROUP_IDS.map(group => (
+              <label key={group} className="flex items-center gap-2">
+                <Checkbox checked={groups.includes(group)} disabled={!groups.includes(group) && MARKING_GROUPS[group].requiresBatch && !hasFood}
+                  onChange={e => chooseGroup(group, e.target.checked)} />
+                {t(`marking.groups.${group}`)}
+              </label>
+            ))}
+          </div>
           {!hasFood && <p className="muted">{t('marking.foodRequired')}</p>}
         </fieldset>
-        <Field label={t('marking.environment')}>
-          {({ id }) => <Select id={id} disabled={busy || readOnly} value={env} onValueChange={v => { setPending(null); setEdit({ ...edit, env: v as MarkingEnv }); }}
-            options={MARKING_ENVS.map(value => ({ value, label: t(`marking.env.${value}`) }))} />}
-        </Field>
-        {env !== settings.env && <Alert tone="warn">{t('marking.environmentChanged')}</Alert>}
-        <Field label={t('marking.reserve')}>
-          {p => <Input {...p} type="number" min={0} max={100} required disabled={busy || readOnly} value={edit.orderReservePct ?? settings.orderReservePct}
-            onChange={e => setEdit({ ...edit, orderReservePct: (e.target.value === '' ? undefined : Number(e.target.value)) })} />}
-        </Field>
-        <Field label={t('marking.syncHour')}>
-          {p => <Input {...p} type="number" min={0} max={23} required disabled={busy || readOnly} value={edit.syncHour ?? settings.syncHour}
-            onChange={e => setEdit({ ...edit, syncHour: (e.target.value === '' ? undefined : Number(e.target.value)) })} />}
-        </Field>
-        {MARKING_SECRET_FIELDS.map(field => {
-          const saved = env === settings.env && settings[SECRET_FLAGS[field]];
-          return (
-            <div key={field} className="grid gap-2">
-              <Field label={<>{t(`marking.secrets.${field}`)} {saved && edit[field] === undefined && <Badge>{t('marking.secretSaved')}</Badge>}</>}>
-                {p => <Input {...p} type="password" autoComplete="new-password" maxLength={8192}
-                  placeholder={edit[field] === null ? t('marking.secretWillClear') : undefined}
-                  disabled={busy || readOnly} value={edit[field] ?? ''}
-                  onChange={e => {
-                    const next = { ...edit };
-                    if (e.target.value.trim()) next[field] = e.target.value;
-                    else delete next[field];
-                    setEdit(next);
-                  }} />}
-              </Field>
-              {saved && edit[field] !== null && <div><Button type="button" size="sm" variant="ghost" disabled={busy || readOnly} onClick={() => setEdit({ ...edit, [field]: null })}>
-                {t('marking.clearSecret')}
-              </Button></div>}
-            </div>
-          );
-        })}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('marking.reserve')}>
+            {({ id }) => <NumberField id={id} min={0} max={100} disabled={busy || readOnly} value={edit.orderReservePct ?? settings.orderReservePct}
+              onChange={v => setEdit({ ...edit, orderReservePct: v })} />}
+          </Field>
+          <Field label={t('marking.syncHour')}>
+            {({ id }) => <NumberField id={id} min={0} max={23} disabled={busy || readOnly} value={edit.syncHour ?? settings.syncHour}
+              onChange={v => setEdit({ ...edit, syncHour: v })} />}
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 items-start">
+          {MARKING_SECRET_FIELDS.map(field => {
+            const saved = env === settings.env && settings[SECRET_FLAGS[field]];
+            return (
+              <div key={field} className="grid gap-1.5">
+                <Field label={<>{t(`marking.secrets.${field}`)} {saved && edit[field] === undefined && <Badge>{t('marking.secretSaved')}</Badge>}</>}>
+                  {p => <Input {...p} type="password" autoComplete="new-password" maxLength={8192}
+                    placeholder={edit[field] === null ? t('marking.secretWillClear') : undefined}
+                    disabled={busy || readOnly} value={edit[field] ?? ''}
+                    onChange={e => {
+                      const next = { ...edit };
+                      if (e.target.value.trim()) next[field] = e.target.value;
+                      else delete next[field];
+                      setEdit(next);
+                    }} />}
+                </Field>
+                {saved && edit[field] !== null && <div><Button type="button" size="sm" variant="ghost" disabled={busy || readOnly} onClick={() => setEdit({ ...edit, [field]: null })}>
+                  {t('marking.clearSecret')}
+                </Button></div>}
+              </div>
+            );
+          })}
+        </div>
         <div><Button type="submit" variant="primary" disabled={(!dirty && settings.configured) || readOnly || busy} loading={save.isPending}>{t('common.save')}</Button></div>
       </form>
 
