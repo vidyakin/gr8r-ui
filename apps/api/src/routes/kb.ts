@@ -1,4 +1,5 @@
 /* REST API раздела «Документы» (Knowledge & Files Hub): дерево папок/документов, S3-загрузка, Range-стриминг, FTS-поиск и RAG. */
+import { parseRangeHeader } from '../http-range';
 import { zValidator } from '@hono/zod-validator';
 import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -97,31 +98,6 @@ function detectKind(filename: string, mime: string): KbItemKind {
 function disposition(name: string, inline: boolean): string {
   const safe = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
   return `${inline ? 'inline' : 'attachment'}; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
-
-function parseRangeHeader(header: string, totalSize: number): { start: number; end: number } | 'invalid' | 'unsatisfiable' {
-  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
-  if (!match) return 'invalid';
-  const [, rawStart, rawEnd] = match;
-  if (!rawStart && !rawEnd) return 'invalid';
-  if (totalSize <= 0) return 'unsatisfiable';
-
-  let start: number;
-  let end: number;
-  if (!rawStart) {
-    const suffix = Number(rawEnd);
-    if (!Number.isFinite(suffix) || suffix <= 0) return 'unsatisfiable';
-    start = Math.max(0, totalSize - suffix);
-    end = totalSize - 1;
-  } else {
-    start = Number(rawStart);
-    end = rawEnd ? Number(rawEnd) : totalSize - 1;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= totalSize || start > end) {
-      return 'unsatisfiable';
-    }
-    end = Math.min(end, totalSize - 1);
-  }
-  return { start, end };
 }
 
 function parseDepartmentIds(raw: string | undefined): string[] | undefined {

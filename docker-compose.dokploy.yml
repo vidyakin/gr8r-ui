@@ -103,6 +103,8 @@ services:
       DEMO_RESET_SLUG: ${DEMO_RESET_SLUG:-demo}
       DEMO_RESET_HOUR: ${DEMO_RESET_HOUR:-3}
       DEMO_RESET_TZ: ${DEMO_RESET_TZ:-Europe/Moscow}
+      STT_BASE_URL: ${STT_BASE_URL:-http://stt:8000/v1}
+      STT_MODEL: ${STT_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
       ROUTING_OSRM_URL: ${ROUTING_OSRM_URL:-}
       ROUTING_VROOM_URL: ${ROUTING_VROOM_URL:-}
       ROUTING_NOMINATIM_URL: ${ROUTING_NOMINATIM_URL:-}
@@ -128,6 +130,49 @@ services:
       - ../files/vroom-conf:/conf
     depends_on:
       - osrm
+
+  # Распознавание звонков. Включается через COMPOSE_PROFILES=stt.
+  stt:
+    # В latest-cpu нет ONNX ASR для Parakeet.
+    image: ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu
+    profiles: [stt]
+    restart: unless-stopped
+    expose: ['8000']
+    environment:
+      UVICORN_PORT: '8000'
+      ENABLE_UI: 'false'
+      STT_MODEL_TTL: '${STT_MODEL_TTL:-300}'
+      STT_MODEL: ${STT_MODEL:-istupakov/parakeet-tdt-0.6b-v3-onnx}
+      LOG_LEVEL: info
+      UNSTABLE_ORT_OPTS__EXCLUDE_PROVIDERS: '["CUDAExecutionProvider", "TensorrtExecutionProvider"]'
+    # Встроенный preload этой версии пропускает внешние веса энкодера Parakeet.
+    command:
+      - python
+      - -c
+      - |
+        import json
+        import os
+        from pathlib import Path
+
+        from huggingface_hub import snapshot_download
+        from huggingface_hub.errors import LocalEntryNotFoundError
+
+        model = os.environ["STT_MODEL"]
+        if model == "istupakov/parakeet-tdt-0.6b-v3-onnx":
+            files = ["README.md", "config.json", "vocab.txt", "encoder-model.onnx",
+                     "encoder-model.onnx.data", "decoder_joint-model.onnx", "nemo128.onnx"]
+            try:
+                root = Path(snapshot_download(model, local_files_only=True))
+                cached = all((root / name).is_file() for name in files)
+            except LocalEntryNotFoundError:
+                cached = False
+            if not cached:
+                snapshot_download(model, allow_patterns=files)
+        else:
+            os.environ["PRELOAD_MODELS"] = json.dumps([model])
+        os.execvp("uvicorn", ["uvicorn", "--factory", "speaches.main:create_app"])
+    volumes:
+      - stt-model-cache:/home/ubuntu/.cache/huggingface/hub
 
   # Аналитика (docs/architecture/analytics.md): роль и база umami в этом же Postgres (идемпотентно)
   umami-init:
@@ -227,4 +272,5 @@ services:
         done
 
 volumes:
+  stt-model-cache:
   pgdata:

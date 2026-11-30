@@ -87,6 +87,7 @@ export interface AppEnv {
     /** Транзакция арендатора: SET LOCAL ROLE app_user + app.workspace_id/app.user_id */
     tx: Tx;
     db: Db;
+    wsCrmAccess: { visibleOwners: string[] | null } | null;
     workspaceId: string;
     memberId: string;
     role: Role;

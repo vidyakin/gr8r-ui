@@ -7,7 +7,7 @@ import type { AppEnv } from './types';
 
 export class AppError extends Error {
   constructor(
-    public status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 422 | 429 | 500 | 503,
+    public status: 400 | 401 | 403 | 404 | 405 | 409 | 413 | 422 | 429 | 500 | 502 | 503,
     public code: string,
     message: string,
     public details?: unknown,
@@ -72,8 +72,8 @@ export const onError: ErrorHandler<AppEnv> = (err, c) => {
   else app = fromPg(err);
 
   if (!app) {
-    const supplierLink = /^\/(?:public\/supplier|supplier-portal)(?:\/|$)/.test(c.req.path);
-    console.error(`[${requestId}] unhandled error:`, supplierLink ? err.name : err);
+    const secretPath = /^\/(?:public\/supplier|supplier-portal|hooks\/telephony)(?:\/|$)/.test(c.req.path);
+    console.error(`[${requestId}] unhandled error:`, secretPath ? err.name : err);
     app = new AppError(500, 'internal_error', 'Internal server error');
   }
   // лимит частоты: клиенту подсказка, через сколько секунд повторить

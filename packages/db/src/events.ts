@@ -1,6 +1,7 @@
 /* Журнал событий (outbox). recordEvent вызывается в транзакции изменения: строка events коммитится вместе с данными,
    а pg_notify доставляется подписчикам только после коммита (откат транзакции отменяет и событие, и уведомление). */
 import { sql } from 'drizzle-orm';
+import type { TelephonyRingingEvent } from '@erp/shared';
 import type { Db } from './client';
 import { events } from './schema';
 
@@ -13,6 +14,8 @@ export interface NewEvent {
   recordId?: string | null;
   actorId?: string | null;
   payload?: Record<string, unknown>;
+  /** Live ringing data is only sent to CRM-authorized sockets and is not replayed. */
+  realtimePayload?: TelephonyRingingEvent;
 }
 
 /** Облегчённая версия события для рассылки: без payload (лимит NOTIFY — 8000 байт) */
@@ -24,6 +27,7 @@ export interface EventEnvelope {
   recordId: string | null;
   actorId: string | null;
   createdAt: string;
+  payload?: TelephonyRingingEvent;
 }
 
 export async function recordEvent(db: Db, e: NewEvent) {
@@ -47,6 +51,7 @@ export async function recordEvent(db: Db, e: NewEvent) {
     recordId: row!.recordId,
     actorId: row!.actorId,
     createdAt: row!.createdAt.toISOString(),
+    ...(e.type === 'telephony.ringing' && e.realtimePayload && { payload: e.realtimePayload }),
   };
   await db.execute(sql`select pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(envelope)})`);
   return row!;

@@ -25,12 +25,13 @@ interface Socket {
 }
 
 const WINDOW_MS = 100;
+type SocketIdentity = { userId: string; sessionId: string; crm?: boolean; visibleOwners?: string[] | null };
 
 type Folded<E> = Map<string, { event: E; count: number }>;
 
 /** Добавляет событие в свёртку по паре «сущность + тип», оставляя событие с наибольшим id (uuid v7 растёт со временем) */
 function fold<E extends Pick<EventEnvelope, 'id' | 'entity' | 'type'>>(byKey: Folded<E>, e: E) {
-  const key = `${e.entity}\u0000${e.type}`;
+  const key = e.type === 'telephony.ringing' ? e.id : `${e.entity}\u0000${e.type}`;
   const cur = byKey.get(key);
   if (!cur) byKey.set(key, { event: e, count: 1 });
   else {
@@ -52,7 +53,7 @@ export const eventMessage = (c: { event: EventEnvelope; count: number }, extra?:
   JSON.stringify({ type: 'event', event: c.event, ...(c.count > 1 ? { coalesced: c.count } : {}), ...extra });
 
 export class Hub {
-  private identities = new WeakMap<Socket, { userId: string; sessionId: string }>();
+  private identities = new WeakMap<Socket, SocketIdentity>();
   private rooms = new Map<string, Set<Socket>>();
   private stopListening: (() => Promise<void>) | null = null;
   /** Открытые окна сжатия по воркспейсам: события, пришедшие после первого, ждут конца окна */
@@ -84,7 +85,7 @@ export class Hub {
     this.stopListening = null;
   }
 
-  join(workspaceId: string, socket: Socket, identity?: { userId: string; sessionId: string }) {
+  join(workspaceId: string, socket: Socket, identity?: SocketIdentity) {
     if (identity) this.identities.set(socket, identity);
     let room = this.rooms.get(workspaceId);
     if (!room) this.rooms.set(workspaceId, (room = new Set()));
@@ -143,7 +144,7 @@ export class Hub {
       fold(w.events, event); // память окна — по записи на пару «сущность + тип», а не на событие
       return;
     }
-    this.broadcast(event.workspaceId, eventMessage({ event, count: 1 }));
+    this.broadcast(event, eventMessage({ event, count: 1 }));
     this.openWindow(event.workspaceId);
   }
 
@@ -156,17 +157,24 @@ export class Hub {
     const w = this.windows.get(workspaceId);
     this.windows.delete(workspaceId);
     if (!w?.events.size) return;
-    for (const c of ordered(w.events)) this.broadcast(workspaceId, eventMessage(c));
+    for (const c of ordered(w.events)) this.broadcast(c.event, eventMessage(c));
     // поток ещё идёт — следующее окно, чтобы и его хвост свернуть
     this.openWindow(workspaceId);
   }
 
-  private broadcast(workspaceId: string, msg: string) {
-    const room = this.rooms.get(workspaceId);
+  private broadcast(event: EventEnvelope, msg: string) {
+    const room = this.rooms.get(event.workspaceId);
     if (!room) return;
     for (const s of room) {
+      const identity = this.identities.get(s);
+      if (event.type.startsWith('telephony.') && !identity?.crm) continue;
       try {
-        s.send(msg);
+        const ring = event.type === 'telephony.ringing' ? event.payload : undefined;
+        if (ring && identity?.visibleOwners) {
+          if (!ring.memberId || !identity.visibleOwners.includes(ring.memberId)) continue;
+          const payload = { ...ring, contact: null, company: null, lead: null, deal: null };
+          s.send(eventMessage({ event: { ...event, payload }, count: 1 }));
+        } else s.send(msg);
       } catch {
         /* закрытый сокет уберёт onClose */
       }

@@ -151,7 +151,7 @@ export const TOKEN_OPEN_PATHS: Set<string> = new Set<string>([
 ]);
 
 /** Пути, доступные только из пользовательской сессии. */
-export const TOKEN_SESSION_ONLY_PATHS: ReadonlySet<string> = new Set(['/api-tokens', '/security', '/ai-agent']);
+export const TOKEN_SESSION_ONLY_PATHS: ReadonlySet<string> = new Set(['/api-tokens', '/security', '/ai-agent', '/telephony']);
 
 /** Запрос, который проводит, оплачивает или удаляет: токену агента нужен can_post (docs/architecture/mcp.md, «Запись»).
     DELETE — всегда; POST …/post, …/unpost, …/cancel, …/decide (решение по согласованию); создание оплаты (POST /payments, /payments/from-document) */

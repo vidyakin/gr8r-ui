@@ -24,7 +24,7 @@ export const requestLogger = createMiddleware<AppEnv>(async (c, next) => {
   if (c.get('config').logRequests) {
     const ms = (performance.now() - t0).toFixed(1);
     const user = c.get('user')?.id.slice(0, 8) ?? '-';
-    const path = c.req.path.replace(/^\/public\/supplier\/[^/]+/, '/public/supplier/[redacted]');
+    const path = c.req.path.replace(/^\/hooks\/telephony\/[^/]+\/[^/]+/, '/hooks/telephony/[redacted]').replace(/^\/public\/supplier\/[^/]+/, '/public/supplier/[redacted]');
     console.log(JSON.stringify({ t: new Date().toISOString(), id: requestId, method: c.req.method, path, status: c.res.status, ms: Number(ms), user }));
   }
 });
