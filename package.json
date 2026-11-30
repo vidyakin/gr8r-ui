@@ -20,6 +20,7 @@
     "db:wipe": "bun run --cwd packages/db wipe",
     "db:reset": "bun run --cwd packages/db reset",
     "docs:check": "bun scripts/docs-check.ts",
+    "docs:shots": "bun scripts/docs-shots.ts",
     "docs:verify": "bun scripts/docs-verify.ts",
     "catalog:sync": "bun scripts/catalog-sync.ts",
     "catalog:check": "bun scripts/catalog-check.ts",

@@ -11,8 +11,8 @@ sources:
   - apps/web/src/app/docs/pickers.tsx
   - apps/api/src/routes/documents.ts
   - packages/shared/src/countries/kz/print-forms.ts
-verified: 5ef43e7ebe
-screenshots: []
+verified: e0b7a7010d
+screenshots: [sales-orders]
 ---
 
 # Продажи

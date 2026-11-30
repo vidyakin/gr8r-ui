@@ -12,8 +12,8 @@ sources:
   - apps/api/src/routes/leads.ts
   - apps/api/src/routes/hooks.ts
   - apps/web/src/app/email/*.tsx
-verified: df2cf66a8b
-screenshots: []
+verified: e0b7a7010d
+screenshots: [crm-leads]
 ---
 
 # Лиды

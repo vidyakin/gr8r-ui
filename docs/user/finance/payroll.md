@@ -7,8 +7,8 @@ sources:
   - apps/web/src/app/payroll/data.ts
   - apps/web/src/i18n/ru/payroll.ts
   - apps/api/src/routes/payroll.ts
-verified: 208f6ea36c
-screenshots: []
+verified: e0b7a7010d
+screenshots: [payroll-runs]
 ---
 
 # Начисление зарплаты

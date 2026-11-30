@@ -10,8 +10,8 @@ sources:
   - apps/web/src/i18n/ru/money.ts
   - apps/api/src/routes/payments.ts
   - packages/shared/src/countries/kz/print-forms.ts
-verified: 5ef43e7ebe
-screenshots: []
+verified: e0b7a7010d
+screenshots: [finance-payments]
 ---
 
 # Оплаты: касса, банк и взаиморасчёты

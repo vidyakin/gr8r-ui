@@ -6,8 +6,8 @@ sources:
   - apps/web/src/app/docs/InventoryPage.tsx
   - apps/web/src/app/settings/documents.tsx
   - apps/api/src/routes/documents.ts
-verified: 21f33aa159
-screenshots: []
+verified: e0b7a7010d
+screenshots: [sales-stock-balances]
 ---
 
 # Склад — остатки

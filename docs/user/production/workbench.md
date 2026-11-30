@@ -7,8 +7,8 @@ sources:
   - apps/web/src/app/production/workbench-data.ts
   - apps/api/src/routes/production-workbench.ts
   - packages/db/src/production.ts
-verified: cb96f21e23
-screenshots: []
+verified: e0b7a7010d
+screenshots: [production-workplace]
 ---
 
 # Выпуск продукции
