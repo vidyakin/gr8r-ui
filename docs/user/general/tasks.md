@@ -13,8 +13,8 @@ sources:
   - apps/web/src/app/overlays/task-form.tsx
   - apps/web/src/app/overlays/task-drawer.tsx
   - apps/web/src/app/components/task-drawer/*.tsx
-verified: e83d4a4fb1
-screenshots: []
+verified: e0b7a7010d
+screenshots: [tasks-board]
 ---
 
 # Задачи: списки, доска, таблица, карточка

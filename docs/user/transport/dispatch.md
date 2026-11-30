@@ -8,8 +8,8 @@ sources:
   - apps/web/src/app/trips/data.ts
   - apps/api/src/routes/trips.ts
   - packages/db/src/trips.ts
-verified: 2b46a1e911
-screenshots: []
+verified: e0b7a7010d
+screenshots: [transport-dispatch]
 ---
 
 # Экран диспетчера

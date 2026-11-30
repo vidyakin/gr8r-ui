@@ -11,8 +11,8 @@ sources:
   - apps/web/src/app/docs/CompanyContracts.tsx
   - apps/web/src/app/docs/partner-codes.tsx
   - apps/api/src/routes/crm.ts
-verified: 1e06c6ad55
-screenshots: []
+verified: e0b7a7010d
+screenshots: [crm-companies]
 ---
 
 # Контрагенты, реквизиты и договоры

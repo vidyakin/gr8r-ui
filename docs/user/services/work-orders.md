@@ -10,8 +10,8 @@ sources:
   - apps/web/src/app/settings/nav.ts
   - apps/api/src/routes/work-orders.ts
   - packages/db/src/work-orders.ts
-verified: 9c85384351
-screenshots: []
+verified: e0b7a7010d
+screenshots: [services-work-orders]
 ---
 
 # Заказ-наряды
