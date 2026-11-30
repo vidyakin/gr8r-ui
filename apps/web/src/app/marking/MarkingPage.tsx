@@ -1,65 +1,84 @@
+/* Раздел «Маркировка» (задача 1380, docs/plans/2026-11-07-marking.md, п. 13): обзор, реестр кодов, документы ЧЗ
+   и журнал синхронизации. Раздел меню «Коды маркировки» открывает страницу сразу на реестре.
+   Вкладку «Заказы кодов» добавит задача 1378 — для неё оставлен слот в списке вкладок. */
 import * as React from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ScanBarcode } from 'lucide-react';
-import { MARKING_CODE_STATUSES, type MarkingCodeStatus } from '@erp/shared';
-import { Alert, Badge, Button, EmptyState, Input, Select, Skeleton } from '@/components/ui';
-import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
+import { PackageX } from 'lucide-react';
+import { Button, EmptyState, Skeleton, Tab, Tabs, TabsList } from '@/components/ui';
 import { useT } from '@/i18n';
-import { fmtNumber } from '@/i18n/format';
 import { useIsAdmin } from '../catalog/data';
-import { apiFor, errorMessage, ok } from '../data/api';
-import { useModuleReady } from '../licensing/data';
+import { apiFor, ok } from '../data/api';
+import { useLicense, useModuleReady } from '../licensing/data';
 import { useWsId } from '../meta/data';
-import { markingKey, type MarkingCodesPage } from './data';
+import { SECTIONS } from '../routes';
+import { markingKey } from './data';
+import { MarkingCodesTab } from './MarkingCodesTab';
+import { MarkingDocsTab } from './MarkingDocsTab';
+import { MarkingOverviewTab } from './MarkingOverviewTab';
+import { MarkingSyncTab } from './MarkingSyncTab';
 
-const PAGE_SIZE = 50;
+/** Вкладки раздела. Слот «Заказы кодов» (задача 1378): добавить 'orders' в TABS, <Tab value="orders"> и содержимое ниже. */
+const TABS = ['overview', 'codes', 'documents', 'sync'] as const;
+type TabId = (typeof TABS)[number];
+
+/** Путь раздела задаёт стартовую вкладку: «Коды маркировки» открывается сразу реестром */
+function tabFromPath(pathname: string): TabId | null {
+  if (pathname === SECTIONS.markingCodes.path) return 'codes';
+  return null;
+}
 
 export function MarkingPage() {
   const t = useT();
   const ws = useWsId();
   const isAdmin = useIsAdmin();
+  const license = useLicense();
   const enabled = useModuleReady('marking');
-  const [search, setSearch] = React.useState('');
-  const [q, setQ] = React.useState('');
-  const [status, setStatus] = React.useState<MarkingCodeStatus | 'all'>('all');
-  const [offset, setOffset] = React.useState(0);
-  const query = { q: q || undefined, status: status === 'all' ? undefined : status, limit: `${PAGE_SIZE}`, offset: `${offset}` };
-  const codes = useQuery({
-    queryKey: [...markingKey(ws), 'codes', query],
+  const location = useLocation();
+  const [tab, setTab] = React.useState<TabId>(() => tabFromPath(location.pathname) ?? 'overview');
+  // Переход по пункту меню меняет адрес, но та же страница остаётся смонтированной — вкладку берём из адреса
+  React.useEffect(() => {
+    const fromPath = tabFromPath(location.pathname);
+    if (fromPath) setTab(fromPath);
+  }, [location.pathname]);
+
+  // Счётчик для бейджа реестра: ключ совпадает с ключом обзора, отдельного запроса нет
+  const overview = useQuery({
+    queryKey: [...markingKey(ws), 'overview', null],
     enabled,
-    queryFn: () => ok(apiFor(ws).marking.codes.$get({ query })),
+    queryFn: () => ok(apiFor(ws).marking.overview.$get({ query: {} })),
+    staleTime: 30_000,
   });
-  const columns: Column<MarkingCodesPage['items'][number]>[] = [
-    { id: 'code', header: t('marking.shortCode'), width: 300, cell: code => <span className="mono">{code.shortCode}</span> },
-    { id: 'gtin', header: t('marking.gtin'), width: 150, cell: code => <span className="mono">{code.gtin}</span> },
-    { id: 'group', header: t('marking.groupLabel'), width: 220, cell: code => t(`marking.groups.${code.markingGroup}`) },
-    { id: 'status', header: t('common.status'), width: 150, cell: code => <Badge>{t(`marking.status.${code.status}`)}</Badge> },
-    { id: 'owner', header: t('marking.ownerInn'), width: 150, cell: code => code.ownerInn ?? '—' },
-  ];
-  const table = useDataTable(columns);
+  const registry = overview.data ? Object.values(overview.data.counts).reduce((sum, n) => sum + n, 0) : 0;
 
   return (
     <div className="page flush">
       <div className="ph">
-        <div><h1>{t('sections.marking')}</h1><p>{t('marking.registry')}</p></div>
+        <div><h1>{t('sections.marking')}</h1><p>{t(`marking.lead.${tab}`)}</p></div>
         {isAdmin && <div className="acts"><Button asChild><Link to="/settings/marking">{t('sections.settings')}</Link></Button></div>}
       </div>
-      <form className="flex flex-wrap items-center gap-2 px-4 pb-3" onSubmit={e => { e.preventDefault(); setQ(search.trim()); setOffset(0); }}>
-        <Input aria-label={t('marking.searchCode')} placeholder={t('marking.searchCode')} value={search} maxLength={256}
-          onChange={e => { setSearch(e.target.value); if (!e.target.value) { setQ(''); setOffset(0); } }} />
-        <Select aria-label={t('common.status')} value={status} onValueChange={v => { setStatus(v as typeof status); setOffset(0); }}
-          options={[{ value: 'all', label: t('marking.allStatuses') }, ...MARKING_CODE_STATUSES.map(value => ({ value, label: t(`marking.status.${value}`) }))]} />
-        <Button type="submit">{t('sections.search')}</Button>
-      </form>
-      {codes.isError ? <Alert tone="danger">{errorMessage(codes.error)}</Alert> : codes.isPending ? <Skeleton w="100%" h={60} /> : (
-        <DataTable columns={columns} rows={codes.data.items} table={table} getId={row => row.id} showTotals={false}
-          aria-label={t('marking.registry')} empty={<EmptyState icon={<ScanBarcode size={20} />} title={t('marking.noCodes')} />}
-          footer={(offset > 0 || codes.data.total > PAGE_SIZE) && <div className="flex items-center gap-3">
-            <Button size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{t('marking.previous')}</Button>
-            <span>{fmtNumber(codes.data.total)}</span>
-            <Button size="sm" disabled={offset + PAGE_SIZE >= codes.data.total} onClick={() => setOffset(offset + PAGE_SIZE)}>{t('marking.next')}</Button>
-          </div>} />
+      {license.isPending ? <Skeleton w="100%" h={160} /> : !enabled ? (
+        <div style={{ padding: 16 }}>
+          <EmptyState icon={<PackageX size={20} />} title={t('licensing.disabled.title')}>
+            {t('licensing.disabled.body', { module: t('licensing.modules.marking.name') })}
+          </EmptyState>
+        </div>
+      ) : (
+        <>
+          <div style={{ padding: '0 16px' }}>
+            <Tabs value={tab} onValueChange={value => setTab(value as TabId)}>
+              <TabsList>
+                <Tab value="overview">{t('marking.tabs.overview')}</Tab>
+                <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
+                <Tab value="documents">{t('marking.tabs.documents')}</Tab>
+                <Tab value="sync">{t('marking.tabs.sync')}</Tab>
+              </TabsList>
+            </Tabs>
+          </div>
+          <div className="pane" style={{ marginTop: 12 }}>
+            {tab === 'codes' ? <MarkingCodesTab /> : tab === 'documents' ? <MarkingDocsTab /> : tab === 'sync' ? <MarkingSyncTab /> : <MarkingOverviewTab />}
+          </div>
+        </>
       )}
     </div>
   );

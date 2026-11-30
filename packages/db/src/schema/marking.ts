@@ -1,6 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, index, integer, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import { MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS } from '@erp/shared';
+import { bigint, check, foreignKey, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS,
+  MARKING_SYNC_STATUSES, MARKING_SYNC_TRIGGERS,
+} from '@erp/shared';
 import { products } from './catalog';
 import { createdAt, pk, ts, updatedAt } from './columns';
 import { documentLines, documents, organizations, stockBatches } from './documents';
@@ -116,4 +119,31 @@ export const markingDocuments = pgTable('marking_documents', {
   check('marking_documents_type_chk', sql`${t.docType} in ('utilisation','introduce','retire')`),
   check('marking_documents_status_chk', sql`${t.status} in ('draft','sent','processing','accepted','rejected')`),
   index('marking_documents_source_idx').on(t.workspaceId, t.sourceDocId),
+]);
+
+/** Журнал ночной (и ручной) синхронизации статусов кодов с ГИС МТ (задача 1380, plan п. 11).
+    Строка создаётся в статусе `running`, а затем закрывается итогом: истёк токен, ошибка или успех со счётчиками. */
+export const markingSyncRuns = pgTable('marking_sync_runs', {
+  id: pk(),
+  workspaceId: wsCol(),
+  organizationId: uuid('organization_id').notNull(),
+  trigger: text('trigger', { enum: MARKING_SYNC_TRIGGERS }).notNull(),
+  status: text('status', { enum: MARKING_SYNC_STATUSES }).notNull().default('running'),
+  /** Сколько кодов спросили у ЧЗ */
+  checkedCount: integer('checked_count').notNull().default(0),
+  /** Сколько кодов сменило статус: передано покупателю или выбыло из оборота */
+  updatedCount: integer('updated_count').notNull().default(0),
+  transferredCount: integer('transferred_count').notNull().default(0),
+  retiredCount: integer('retired_count').notNull().default(0),
+  errorMessage: text('error_message'),
+  startedAt: ts('started_at').notNull().defaultNow(),
+  finishedAt: ts('finished_at'),
+}, t => [
+  unique('marking_sync_runs_ws_id_uq').on(t.workspaceId, t.id),
+  foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_sync_runs_org_fk' }).onDelete('cascade'),
+  check('marking_sync_runs_trigger_chk', sql`${t.trigger} in ('nightly','manual')`),
+  check('marking_sync_runs_status_chk', sql`${t.status} in ('running','ok','token_expired','error')`),
+  // Один незакрытый проход на организацию: второй запрос (или второй воркер) не начнёт синхронизацию параллельно
+  uniqueIndex('marking_sync_runs_running_uq').on(t.workspaceId, t.organizationId).where(sql`${t.status} = 'running'`),
+  index('marking_sync_runs_org_started_idx').on(t.workspaceId, t.organizationId, t.startedAt),
 ]);

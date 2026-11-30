@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MARKING_ENVS, MARKING_GROUP_IDS, MARKING_GROUPS, MARKING_SECRET_FIELDS, type MarkingEnv, type MarkingGroup, type MarkingSettingsUpdate } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, Field, Input, Select, Skeleton, toast } from '@/components/ui';
-import { useT } from '@/i18n';
+import { hasKey, useT } from '@/i18n';
 import { fmtDateTime, fmtNumber } from '@/i18n/format';
 import { CadesBrowserSigner, FakeBrowserSigner, type BrowserSigner, type SigningCertificate } from '@/lib/cades-signer';
 import { useIsAdmin, catalogKey } from '../catalog/data';
@@ -114,7 +114,22 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
   const tokenStatus = !settings.hasTrueToken ? t('marking.noToken') : Date.parse(settings.trueTokenExpiresAt ?? '') > Date.now()
     ? t('marking.tokenUntil', { date: fmtDateTime(settings.trueTokenExpiresAt!) }) : t('marking.tokenExpired');
   const syncStatus = settings.lastSyncAt ? fmtDateTime(settings.lastSyncAt) : t('marking.noSync');
-  const summary = Object.entries(settings.lastSyncSummary ?? {}).filter((entry): entry is [string, string | number] => ['string', 'number'].includes(typeof entry[1]));
+  // Итог последней синхронизации: известные поля подписываем словарём, служебные (номер прохода) — как есть
+  const labelOf = (group: string, value: string) => {
+    const key = `marking.${group}.${value}`;
+    return hasKey(key) ? t(key) : value;
+  };
+  const summary = Object.entries(settings.lastSyncSummary ?? {})
+    .filter((entry): entry is [string, string | number] => ['string', 'number'].includes(typeof entry[1]))
+    .map(([key, value]) => {
+      const labelKey = `marking.summary.${key}`;
+      const label = hasKey(labelKey) ? t(labelKey) : key;
+      const text = key === 'status' ? labelOf('syncStatus', String(value))
+        : key === 'trigger' ? labelOf('syncTrigger', String(value))
+        : key === 'finishedAt' ? fmtDateTime(value)
+        : typeof value === 'number' ? fmtNumber(value) : value;
+      return { label, text };
+    });
 
   return (
     <>
@@ -171,8 +186,13 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
       <div className="sblock boxed grid gap-3">
         <SRow t={t('marking.tokenStatus')}>{tokenStatus}</SRow>
         <SRow t={t('marking.lastSync')}>{syncStatus}</SRow>
-        {summary.length > 0 && <SRow t={t('marking.syncResult')}>{summary.map(([key, value]) => <Badge key={key}>{key} · {typeof value === 'number' ? fmtNumber(value) : value}</Badge>)}</SRow>}
-        {settings.lastError && <Alert tone="warn">{settings.lastError}</Alert>}
+        {summary.length > 0 && <SRow t={t('marking.syncResult')}>{summary.map(field => <Badge key={field.label}>{field.label} · {field.text}</Badge>)}</SRow>}
+        {/* Ошибка последнего прохода: показываем понятный текст по статусу, техническое сообщение — в подсказке */}
+        {settings.lastError && (
+          <Alert tone="warn">
+            <span title={settings.lastError}>{String(settings.lastSyncSummary?.status ?? '') === 'token_expired' ? t('marking.syncTokenExpired') : t('marking.syncFailed')}</span>
+          </Alert>
+        )}
         {err && <Alert tone="danger">
           {err instanceof ApiError && err.code === 'marking_group_has_active_codes'
             ? t('errors.marking_group_has_active_codes', { count: (err.details as { count: number }).count })

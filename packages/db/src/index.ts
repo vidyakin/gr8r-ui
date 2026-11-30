@@ -150,4 +150,5 @@ export * from './ai-employee-client-teams';
 export * from './ai-employee-usage';
 
 export * from './marking';
+export * from './marking-sync';
 export * from './marking/crpt';

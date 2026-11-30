@@ -596,4 +596,6 @@ export const errors = {
   marking_csv_invalid: "Check the CSV file format.",
   marking_csv_limit: "The CSV file can contain up to 5000 rows.",
   marking_qty_not_integer: "Use a whole number of base units for the marked product.",
+  marking_sync_disabled: "Marking is disabled: choose at least one product group in the marking settings.",
+  marking_sync_running: "A marking synchronization is already running for this organization.",
 };

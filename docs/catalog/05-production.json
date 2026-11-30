@@ -44,6 +44,15 @@
       "task": "#1377, #1384"
     },
     {
+      "id": "marking-sync",
+      "title": "Ночная синхронизация статусов кодов с ЧЗ и экраны реестра",
+      "summary": "Проход воркера раз в сутки обновляет статусы, владельца и дату выбытия кодов из True API. Обзор со счётчиками, реестр кодов с историей событий, документы ЧЗ и журнал синхронизации; ручной запуск и понятное состояние при истёкшем токене.",
+      "aiSummary": "Nightly True API synchronization updates marking code status, owner and retirement date, with an overview dashboard, a code register with event history, Chestny ZNAK documents, a synchronization log, manual runs, and a clear expired-token state.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1380"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -112,12 +121,14 @@
       "marking_settings",
       "marking_codes",
       "marking_events",
-      "marking_documents"
+      "marking_documents",
+      "marking_sync_runs"
     ],
     "workers": [
       "mrp",
       "production-closing",
-      "object-reports"
+      "object-reports",
+      "marking-sync"
     ]
   },
   "codePaths": [
@@ -134,7 +145,10 @@
     "apps/worker/src/mrp.ts",
     "apps/api/src/routes/marking.ts",
     "packages/db/src/marking.ts",
-    "apps/web/src/app/settings/marking-settings.tsx"
+    "apps/web/src/app/settings/marking-settings.tsx",
+    "packages/db/src/marking-sync.ts",
+    "apps/worker/src/marking-sync.ts",
+    "apps/web/src/app/marking/MarkingPage.tsx"
   ],
-  "verified": "b2279daf43"
+  "verified": "a46c7ba836"
 }

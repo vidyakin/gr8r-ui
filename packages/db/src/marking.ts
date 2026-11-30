@@ -1,16 +1,16 @@
 /* Настройки и реестр «Честного ЗНАКа» (docs/plans/2026-11-07-marking.md). */
-import { and, asc, count, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import {
-  CRPT_SECRET_PREFIX, isValidGtin, MARKING_GROUP_IDS, MARKING_GROUPS, MARKING_SECRET_FIELDS, MARKING_TERMINAL_STATUSES,
-  parseCsv, parseMarkingCode, type MarkingCodesQuery, type MarkingCodeStatus,
-  type MarkingGroup, type MarkingProductsBulk, type MarkingSettingsUpdate,
+  CRPT_SECRET_PREFIX, isValidGtin, MARKING_CODE_STATUSES, MARKING_GROUP_IDS, MARKING_GROUPS, MARKING_SECRET_FIELDS, MARKING_TERMINAL_STATUSES,
+  parseCsv, parseMarkingCode, type MarkingCodesQuery, type MarkingCodeStatus, type MarkingDocumentsQuery,
+  type MarkingGroup, type MarkingOverviewQuery, type MarkingProductsBulk, type MarkingSettingsUpdate, type MarkingSyncRunsQuery,
 } from '@erp/shared';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent, recordEvents } from './events';
 import { getCrptClient, type CrptChallenge, type CrptConnection } from './marking/crpt';
-import { markingCodes, markingEvents, markingSettings, organizations, products, workspaces } from './schema';
+import { documents, markingCodes, markingDocuments, markingEvents, markingSettings, markingSyncRuns, members, organizations, products, workspaces } from './schema';
 import { deleteSecret, readSecret, setSecret } from './secrets';
 import { uuidv7 } from './uuid';
 
@@ -334,4 +334,168 @@ export async function assertMarkingQuantities(db: Db, workspaceId: string, organ
       eq(markingSettings.organizationId, organizationId), sql`${products.markingGroup} = any(${markingSettings.enabledGroups})`))
     .where(and(eq(products.workspaceId, workspaceId), inArray(products.id, ids), eq(products.markingEnabled, true))).limit(1);
   if (product) throw new DomainError(422, 'marking_qty_not_integer', `"${product.name}": the quantity of a marked product must be a whole number`, { productId: product.id });
+}
+
+/* ---------------- экраны раздела «Маркировка» (задача 1380, plan п. 13) ---------------- */
+
+/**
+ * Обзор раздела: счётчики кодов по статусам, активные ошибки и итог последнего прохода синхронизации.
+ * Организация — необязательный фильтр: обзор по умолчанию показывает весь воркспейс, а карточки подключений —
+ * состояние каждой организации (срок токена и итог синхронизации объясняют, почему ночью не обновились статусы).
+ */
+export async function markingOverview(db: Db, workspaceId: string, query: MarkingOverviewQuery) {
+  const orgId = query.organizationId;
+  const rows = await db.select({ status: markingCodes.status, n: count() }).from(markingCodes)
+    .where(and(eq(markingCodes.workspaceId, workspaceId), orgId ? eq(markingCodes.organizationId, orgId) : undefined))
+    .groupBy(markingCodes.status);
+  const counts = Object.fromEntries(MARKING_CODE_STATUSES.map(status => [status, 0])) as Record<MarkingCodeStatus, number>;
+  for (const row of rows) counts[row.status] = row.n;
+
+  // Активные ошибки — коды, которые ещё в работе: у выбывших и отклонённых ошибка уже не требует действия
+  const [codeErrors] = await db.select({ n: count() }).from(markingCodes)
+    .where(and(
+      eq(markingCodes.workspaceId, workspaceId),
+      orgId ? eq(markingCodes.organizationId, orgId) : undefined,
+      isNotNull(markingCodes.lastError),
+      notInArray(markingCodes.status, [...MARKING_TERMINAL_STATUSES]),
+    ));
+  const [documentErrors] = await db.select({ n: count() }).from(markingDocuments)
+    .where(and(
+      eq(markingDocuments.workspaceId, workspaceId),
+      orgId ? eq(markingDocuments.organizationId, orgId) : undefined,
+      eq(markingDocuments.status, 'rejected'),
+    ));
+  const [lastRun] = await db.select().from(markingSyncRuns)
+    .where(and(eq(markingSyncRuns.workspaceId, workspaceId), orgId ? eq(markingSyncRuns.organizationId, orgId) : undefined))
+    .orderBy(desc(markingSyncRuns.startedAt), desc(markingSyncRuns.id)).limit(1);
+  // Только организации с сохранёнными настройками: остальные ещё не подключали маркировку
+  const connections = (await listMarkingSettings(db, workspaceId)).filter(settings => settings.configured).map(settings => ({
+    organizationId: settings.organizationId,
+    organizationName: settings.organizationName,
+    inn: settings.inn,
+    enabledGroups: settings.enabledGroups,
+    env: settings.env,
+    syncHour: settings.syncHour,
+    hasApiKey: settings.hasApiKey,
+    hasTrueToken: settings.hasTrueToken,
+    trueTokenExpiresAt: settings.trueTokenExpiresAt,
+    // Подключение готово к ночному проходу: постоянный токен либо живой токен True API
+    credentialsUsable: settings.hasApiKey ||
+      (settings.hasTrueToken && !!settings.trueTokenExpiresAt && settings.trueTokenExpiresAt.getTime() > Date.now()),
+    lastSyncAt: settings.lastSyncAt,
+    lastSyncSummary: settings.lastSyncSummary,
+    lastError: settings.lastError,
+  }));
+
+  return {
+    organizationId: orgId ?? null,
+    counts,
+    total: Object.values(counts).reduce((sum, value) => sum + value, 0),
+    errors: { codes: codeErrors?.n ?? 0, documents: documentErrors?.n ?? 0 },
+    lastSync: lastRun ?? null,
+    connections,
+  };
+}
+
+/** История событий кода: шаги документа, ручные правки и ночная синхронизация в порядке seq (как у серийных номеров). */
+export async function listMarkingCodeEvents(db: Db, workspaceId: string, codeId: string) {
+  const [code] = await db.select({
+    id: markingCodes.id,
+    organizationId: markingCodes.organizationId,
+    productId: markingCodes.productId,
+    gtin: markingCodes.gtin,
+    shortCode: markingCodes.shortCode,
+    fullCode: markingCodes.fullCode,
+    markingGroup: markingCodes.markingGroup,
+    status: markingCodes.status,
+    ownerInn: markingCodes.ownerInn,
+    ownerChangedAt: markingCodes.ownerChangedAt,
+    retiredAt: markingCodes.retiredAt,
+    retireReason: markingCodes.retireReason,
+    lastCheckedAt: markingCodes.lastCheckedAt,
+    lastError: markingCodes.lastError,
+    createdAt: markingCodes.createdAt,
+  }).from(markingCodes).where(and(eq(markingCodes.workspaceId, workspaceId), eq(markingCodes.id, codeId)));
+  if (!code) throw new DomainError(404, 'not_found', 'Marking code not found');
+  const rows = await db.select({
+    id: markingEvents.id,
+    seq: markingEvents.seq,
+    eventType: markingEvents.eventType,
+    fromStatus: markingEvents.fromStatus,
+    toStatus: markingEvents.toStatus,
+    documentId: markingEvents.documentId,
+    actorId: markingEvents.actorId,
+    actorName: members.name,
+    payload: markingEvents.payload,
+    createdAt: markingEvents.createdAt,
+  }).from(markingEvents)
+    .leftJoin(members, and(eq(members.workspaceId, markingEvents.workspaceId), eq(members.id, markingEvents.actorId)))
+    .where(and(eq(markingEvents.workspaceId, workspaceId), eq(markingEvents.codeId, codeId)))
+    .orderBy(asc(markingEvents.seq), asc(markingEvents.id));
+  // seq — bigint: в JSON он уходит строкой, иначе сериализация ответа падает
+  const items = rows.map(row => ({ ...row, seq: row.seq.toString() }));
+  return { code, items };
+}
+
+/** Реестр документов ЧЗ (отчёты о нанесении, ввод и вывод из оборота) с фильтрами и номером документа-основания. */
+export async function listMarkingDocuments(db: Db, workspaceId: string, query: MarkingDocumentsQuery) {
+  const { organizationId, docType, status, limit, offset } = query;
+  const where = and(
+    eq(markingDocuments.workspaceId, workspaceId),
+    organizationId ? eq(markingDocuments.organizationId, organizationId) : undefined,
+    docType ? eq(markingDocuments.docType, docType) : undefined,
+    status ? eq(markingDocuments.status, status) : undefined,
+  );
+  const [{ total }] = await db.select({ total: count() }).from(markingDocuments).where(where);
+  const rows = await db.select({
+    id: markingDocuments.id,
+    organizationId: markingDocuments.organizationId,
+    docType: markingDocuments.docType,
+    markingGroup: markingDocuments.markingGroup,
+    sourceDocId: markingDocuments.sourceDocId,
+    sourceDocNumber: documents.number,
+    sourceDocDate: documents.date,
+    externalDocId: markingDocuments.externalDocId,
+    status: markingDocuments.status,
+    codesCount: markingDocuments.codesCount,
+    errorMessage: markingDocuments.errorMessage,
+    createdBy: markingDocuments.createdBy,
+    createdAt: markingDocuments.createdAt,
+    updatedAt: markingDocuments.updatedAt,
+  }).from(markingDocuments)
+    .leftJoin(documents, and(eq(documents.workspaceId, markingDocuments.workspaceId), eq(documents.id, markingDocuments.sourceDocId)))
+    .where(where)
+    .orderBy(desc(markingDocuments.createdAt), desc(markingDocuments.id))
+    .limit(limit).offset(offset);
+  return { items: rows, total, limit, offset };
+}
+
+/** Журнал синхронизаций: что и когда проверяли, сколько кодов обновилось и чем закончился проход. */
+export async function listMarkingSyncRuns(db: Db, workspaceId: string, query: MarkingSyncRunsQuery) {
+  const { organizationId, status, limit, offset } = query;
+  const where = and(
+    eq(markingSyncRuns.workspaceId, workspaceId),
+    organizationId ? eq(markingSyncRuns.organizationId, organizationId) : undefined,
+    status ? eq(markingSyncRuns.status, status) : undefined,
+  );
+  const [{ total }] = await db.select({ total: count() }).from(markingSyncRuns).where(where);
+  const items = await db.select({
+    id: markingSyncRuns.id,
+    organizationId: markingSyncRuns.organizationId,
+    organizationName: organizations.name,
+    trigger: markingSyncRuns.trigger,
+    status: markingSyncRuns.status,
+    checkedCount: markingSyncRuns.checkedCount,
+    updatedCount: markingSyncRuns.updatedCount,
+    transferredCount: markingSyncRuns.transferredCount,
+    retiredCount: markingSyncRuns.retiredCount,
+    errorMessage: markingSyncRuns.errorMessage,
+    startedAt: markingSyncRuns.startedAt,
+    finishedAt: markingSyncRuns.finishedAt,
+  }).from(markingSyncRuns)
+    .leftJoin(organizations, and(eq(organizations.workspaceId, markingSyncRuns.workspaceId), eq(organizations.id, markingSyncRuns.organizationId)))
+    .where(where)
+    .orderBy(desc(markingSyncRuns.startedAt), desc(markingSyncRuns.id))
+    .limit(limit).offset(offset);
+  return { items, total, limit, offset };
 }

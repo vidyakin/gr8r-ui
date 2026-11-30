@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ContentInfo, EncapsulatedContent, id_data, id_signedData, SignedData } from '@peculiar/asn1-cms';
 import { AsnParser, AsnSerializer, OctetString } from '@peculiar/asn1-schema';
-import type { MarkingEnv, MarkingGroup } from '@erp/shared';
+import { parseMarkingCode, type MarkingEnv, type MarkingGroup } from '@erp/shared';
 
 export interface CrptConnection {
   env: MarkingEnv;
@@ -124,8 +124,9 @@ export class FakeCrptClient implements CrptClient {
 
   async cisesInfo(connection: CrptConnection, group: MarkingGroup, codes: string[], token?: string): Promise<unknown[]> {
     await this.ping(connection);
-    if (!token?.startsWith('fake-crpt.')) throw new Error('Invalid fake token');
-    return codes.map(cis => ({ cisInfo: { cis, productGroup: group } }));
+    // Ночью подписи нет: постоянный токен из ЛК (X-Api-Key) заменяет токен True API, полученный подписью
+    if (!token?.startsWith('fake-crpt.') && !connection.apiKey) throw new Error('Invalid fake token');
+    return codes.map(cis => ({ cisInfo: fakeCisInfo(cis, group, connection.inn) }));
   }
 }
 
@@ -140,4 +141,107 @@ export function setCrptClient(client?: CrptClient) {
 export function getCrptClient(env: MarkingEnv): CrptClient {
   if (env === 'prod') return httpClient;
   return override ?? (process.env.CRPT_SANDBOX_FAKE === '1' ? fakeClient : httpClient);
+}
+
+/* ---------------- разбор ответа `cises/info` ---------------- */
+
+/** Состояние кода по данным ГИС МТ, приведённое к нашим статусам реестра */
+export interface CrptCisState {
+  state: 'in_circulation' | 'transferred' | 'retired';
+  ownerInn: string | null;
+  /** Когда сменился владелец; null — ЧЗ не отдал дату, тогда фиксируем время наблюдения */
+  ownerChangedAt: Date | null;
+  retiredAt: Date | null;
+  retireReason: string | null;
+}
+
+/** Статусы ЧЗ, означающие выбытие кода из оборота (продажа в рознице, списание, экспорт, утилизация) */
+const RETIRED_CRPT_STATUSES = new Set(['RETIRED', 'WRITTEN_OFF', 'DISPOSED', 'UTILISED', 'UTILIZED', 'WITHDRAWN', 'EXPORTED']);
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function asDate(value: unknown): Date | null {
+  const raw = asString(value);
+  if (!raw) return null;
+  const time = Date.parse(raw);
+  return Number.isFinite(time) ? new Date(time) : null;
+}
+
+/** Поля `cisInfo`, из которых берём состояние: реальный ответ True API и тестовый адаптер дают одни и те же имена. */
+function cisInfoOf(row: unknown): Record<string, unknown> | null {
+  const info = (row as { cisInfo?: unknown } | null)?.cisInfo;
+  return info && typeof info === 'object' ? (info as Record<string, unknown>) : null;
+}
+
+/**
+ * Состояние кода из ответа `cises/info`. Перенос определяем по ИНН владельца: ЧЗ не отдаёт событие передачи,
+ * он просто меняет владельца (docs/plans/2026-11-07-marking.md, п. 11). Выбытие — по статусу ЧЗ или дате выбытия.
+ * null — в ответе нет сведений о коде (ошибка по коду): вызывающий оставляет статус и фиксирует ошибку сверки.
+ */
+export function parseCisState(row: unknown, ownInn: string): CrptCisState | null {
+  const info = cisInfoOf(row);
+  if (!info) return null;
+  if (asString(info.errorCode)) return null;
+  const ownerInn = asString(info.ownerInn);
+  const retiredAt = asDate(info.retirementDate) ?? asDate(info.retireDate) ?? asDate(info.utilisationDate);
+  const rawStatus = asString(info.status)?.toUpperCase() ?? '';
+  const retired = RETIRED_CRPT_STATUSES.has(rawStatus) || retiredAt !== null;
+  if (retired) {
+    return {
+      state: 'retired',
+      ownerInn,
+      ownerChangedAt: null,
+      retiredAt: retiredAt ?? new Date(),
+      retireReason: asString(info.retireReason) ?? asString(info.retirementReason) ?? asString(info.statusName) ?? (rawStatus || null),
+    };
+  }
+  if (ownerInn && ownInn && ownerInn !== ownInn) {
+    return {
+      state: 'transferred',
+      ownerInn,
+      ownerChangedAt: asDate(info.ownerChangedDate) ?? asDate(info.ownerChangedAt),
+      retiredAt: null,
+      retireReason: null,
+    };
+  }
+  return { state: 'in_circulation', ownerInn, ownerChangedAt: null, retiredAt: null, retireReason: null };
+}
+
+/* ---------------- предсказуемый тестовый адаптер ---------------- */
+
+/** ИНН «покупателя», которому FakeCrpt передаёт коды: смена владельца видна ночной синхронизацией */
+export const FAKE_CRPT_BUYER_INN = '7701234567';
+
+/**
+ * Ответ FakeCrpt по одному коду. Правила явные и повторяемые, чтобы тесты и демо видели одинаковый результат:
+ * 1) серийный номер начинается с KEEP — код остаётся в обороте (нужно тестам для «неизменных» кодов);
+ * 2) серийный номер начинается с TRANSFER — код передан покупателю;
+ * 3) серийный номер начинается с RETIRE — код выбыл (продан в рознице);
+ * 4) иначе — по первому байту SHA-256 кода: 10% передано, 10% выбыло, остальные в обороте.
+ * Детерминированность важна: повторный проход по тем же кодам даёт тот же статус и не плодит события.
+ */
+export function fakeCisInfo(cis: string, group: MarkingGroup, ownInn: string): Record<string, unknown> {
+  const serial = parseMarkingCode(cis)?.serial ?? cis;
+  const bucket = createHash('sha256').update(cis).digest()[0]! % 10;
+  const keep = /^KEEP/i.test(serial);
+  const transfer = !keep && (/^TRANSFER/i.test(serial) || bucket === 0);
+  const retire = !keep && !transfer && (/^RETIRE/i.test(serial) || bucket === 1);
+  const base = {
+    cis,
+    gtin: parseMarkingCode(cis)?.gtin ?? '',
+    productGroup: group,
+    productGroupId: group === 'milk' ? 11 : 12,
+    productName: 'Fake marked product',
+    brand: 'Fake brand',
+    ownerInn: transfer ? FAKE_CRPT_BUYER_INN : ownInn,
+    ownerName: transfer ? 'Fake buyer' : 'Fake owner',
+    emissionDate: '2026-11-01T00:00:00.000Z',
+  };
+  if (retire) {
+    return { ...base, status: 'RETIRED', statusName: 'Выбыл', retirementDate: '2026-11-20T12:00:00.000Z', retireReason: 'PRODUCT_SOLD' };
+  }
+  if (transfer) return { ...base, status: 'APPLIED', statusName: 'Введён в оборот', ownerChangedDate: '2026-11-15T10:00:00.000Z' };
+  return { ...base, status: 'APPLIED', statusName: 'Введён в оборот' };
 }

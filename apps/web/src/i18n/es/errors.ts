@@ -593,4 +593,6 @@ export const errors: Widen<typeof E> = {
   marking_csv_invalid: "Comprueba el formato del archivo CSV.",
   marking_csv_limit: "El archivo CSV puede contener hasta 5000 filas.",
   marking_qty_not_integer: "Indica una cantidad entera en unidades base para el producto marcado.",
+  marking_sync_disabled: "El marcado está desactivado: selecciona al menos un grupo de productos en la configuración del marcado.",
+  marking_sync_running: "Ya hay una sincronización de marcado en curso para esta organización.",
 };

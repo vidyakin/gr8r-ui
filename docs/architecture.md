@@ -62,6 +62,7 @@
 - [Планирование загрузки ресурсов](architecture/resource-planning.md)
 - [План производства и пополнение](architecture/replenishment.md)
 - [Отчёты производства](architecture/production-reports.md)
+- [Маркировка «Честный ЗНАК»](architecture/marking.md) — группы ЧЗ, реестр кодов и событий, подключение True API, ночная синхронизация статусов
 
 ## Услуги
 

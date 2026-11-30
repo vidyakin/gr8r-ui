@@ -14,7 +14,17 @@ export const MARKING_CODE_STATUSES = ['received', 'printed', 'applied', 'introdu
 export type MarkingCodeStatus = (typeof MARKING_CODE_STATUSES)[number];
 export const MARKING_TERMINAL_STATUSES = ['retired', 'rejected'] as const;
 export const MARKING_DOCUMENT_TYPES = ['utilisation', 'introduce', 'retire'] as const;
+export type MarkingDocumentType = (typeof MARKING_DOCUMENT_TYPES)[number];
 export const MARKING_DOCUMENT_STATUSES = ['draft', 'sent', 'processing', 'accepted', 'rejected'] as const;
+export type MarkingDocumentStatus = (typeof MARKING_DOCUMENT_STATUSES)[number];
+/** Коды, которые ночная синхронизация спрашивает у ГИС МТ: остальные статусы конечны или ещё не в ЧЗ. */
+export const MARKING_SYNCABLE_STATUSES = ['introduced', 'transferred'] as const;
+/** Сколько кодов уходит в один запрос сведений о кодах (`cises/info`): ЧЗ ограничивает размер пакета. */
+export const MARKING_SYNC_BATCH_SIZE = 500;
+export const MARKING_SYNC_TRIGGERS = ['nightly', 'manual'] as const;
+export type MarkingSyncTrigger = (typeof MARKING_SYNC_TRIGGERS)[number];
+export const MARKING_SYNC_STATUSES = ['running', 'ok', 'token_expired', 'error'] as const;
+export type MarkingSyncStatus = (typeof MARKING_SYNC_STATUSES)[number];
 export const CRPT_SECRET_PREFIX = 'crpt.';
 export const MARKING_SECRET_FIELDS = ['omsId', 'omsConnection', 'omsToken', 'apiKey'] as const;
 

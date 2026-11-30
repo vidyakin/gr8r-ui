@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidGtin, MARKING_CODE_STATUSES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS } from '../marking';
+import { isValidGtin, MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS, MARKING_SYNC_STATUSES } from '../marking';
 import { uuid } from './common';
 
 export const markingGroup = z.enum(MARKING_GROUP_IDS);
@@ -53,3 +53,31 @@ export const markingCodesQuery = z.object({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 export type MarkingCodesQuery = z.infer<typeof markingCodesQuery>;
+
+/* ---------------- ночная синхронизация и экраны реестра (задача 1380) ---------------- */
+
+/** Обзор раздела: счётчики по статусам, ошибки и последняя синхронизация; организация — необязательный фильтр. */
+export const markingOverviewQuery = z.object({ organizationId: uuid.optional() });
+export type MarkingOverviewQuery = z.infer<typeof markingOverviewQuery>;
+
+/** Журнал синхронизаций: фильтры по организации и статусу прохода. */
+export const markingSyncRunsQuery = z.object({
+  organizationId: uuid.optional(),
+  status: z.enum(MARKING_SYNC_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type MarkingSyncRunsQuery = z.infer<typeof markingSyncRunsQuery>;
+
+/** Реестр документов ЧЗ: фильтры по организации, виду и статусу документа. */
+export const markingDocumentsQuery = z.object({
+  organizationId: uuid.optional(),
+  docType: z.enum(MARKING_DOCUMENT_TYPES).optional(),
+  status: z.enum(MARKING_DOCUMENT_STATUSES).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type MarkingDocumentsQuery = z.infer<typeof markingDocumentsQuery>;
+
+/** Параметр маршрута истории событий кода. */
+export const markingCodeEventsParams = z.object({ id: uuid });
