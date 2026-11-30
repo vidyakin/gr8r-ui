@@ -10,6 +10,7 @@ import { useSession } from '../data/session';
 import { useLicense, useModuleReady } from '../licensing/data';
 import { call, useWsId } from '../meta/data';
 import { aiKey, useAiEmployees, type AiEmployee, type AiEmployeeConfig, type EmployeeChatMessage, type EmployeeChatReply } from './data';
+import { EmployeeArtifacts, employeeArtifactsKey, type EmployeeArtifact } from './EmployeeArtifacts';
 import { EmployeeEditor } from './EmployeeEditor';
 
 function MessageText({ message }: { message: EmployeeChatMessage }) {
@@ -29,6 +30,7 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
   const ready = useModuleReady('ai_employees');
   const qc = useQueryClient();
   const [question, setQuestion] = useState('');
+  const [revision, setRevision] = useState<EmployeeArtifact>();
   const [sessionId, setSessionId] = useState<string>();
   const base = '/ai-employees/' + employee.id + '/chat';
   const messages = useQuery({
@@ -36,38 +38,47 @@ export function EmployeeChat({ employee, writable }: { employee: AiEmployee; wri
     queryFn: () => call<EmployeeChatMessage[]>(ws, 'GET', base + '/' + sessionId),
   });
   const send = useMutation({
-    mutationFn: (prompt: string) => call<EmployeeChatReply>(ws, 'POST', base, { question: prompt, sessionId }),
+    mutationFn: (prompt: string) => call<EmployeeChatReply>(ws, 'POST', base, { question: prompt, sessionId, artifactId: revision?.id }),
     onSuccess: reply => {
       setSessionId(reply.sessionId);
       setQuestion('');
+      if (!reply.errorCode) setRevision(undefined);
+      if (reply.artifactId) void qc.invalidateQueries({ queryKey: employeeArtifactsKey(ws, employee.id) });
       void qc.invalidateQueries({ queryKey: [...aiKey(ws, 'chat'), employee.id, reply.sessionId] });
     },
     onError: error => toast.error(errorMessage(error)),
   });
   return (
-    <Panel title={employee.name} actions={sessionId && (
-      <Button size="sm" variant="ghost" disabled={send.isPending}
-        onClick={() => { setSessionId(undefined); setQuestion(''); }}>{t('aiEmployees.newChat')}</Button>
-    )}>
-      <div className="grid gap-3">
-        {send.isPending && <Skeleton w="100%" h={48} />}
-        {messages.isError && <Alert tone="warn">{errorMessage(messages.error)}</Alert>}
-        {messages.data?.map(message => (
-          <div key={message.id}>
-            <strong>{message.role === 'user' ? t('aiEmployees.you') : employee.name}</strong>
-            <MessageText message={message} />
-          </div>
-        ))}
-        {employee.isActive && writable && (
-          <form className="grid gap-2" onSubmit={event => { event.preventDefault(); if (question.trim()) send.mutate(question.trim()); }}>
-            <Field label={t('aiEmployees.question')}>{props => (
-              <Textarea {...props} value={question} rows={3} required maxLength={4000} onChange={event => setQuestion(event.target.value)} />
-            )}</Field>
-            <Button type="submit" disabled={send.isPending || !question.trim()}>{t('aiEmployees.ask')}</Button>
-          </form>
-        )}
-      </div>
-    </Panel>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel title={employee.name} actions={sessionId && (
+        <Button size="sm" variant="ghost" disabled={send.isPending}
+          onClick={() => { setSessionId(undefined); setQuestion(''); setRevision(undefined); }}>{t('aiEmployees.newChat')}</Button>
+      )}>
+        <div className="grid gap-3">
+          {send.isPending && <Skeleton w="100%" h={48} />}
+          {messages.isError && <Alert tone="warn">{errorMessage(messages.error)}</Alert>}
+          {messages.data?.map(message => (
+            <div key={message.id}>
+              <strong>{message.role === 'user' ? t('aiEmployees.you') : employee.name}</strong>
+              <MessageText message={message} />
+            </div>
+          ))}
+          {employee.isActive && writable && (
+            <form className="grid gap-2" onSubmit={event => { event.preventDefault(); if (question.trim()) send.mutate(question.trim()); }}>
+              {revision && <div className="flex items-center gap-2">
+                <span>{t('aiEmployees.revising', { title: revision.title })}</span>
+                <Button variant="ghost" size="sm" onClick={() => setRevision(undefined)}>{t('common.cancel')}</Button>
+              </div>}
+              <Field label={t('aiEmployees.question')}>{props => (
+                <Textarea {...props} value={question} rows={3} required maxLength={4000} onChange={event => setQuestion(event.target.value)} />
+              )}</Field>
+              <Button type="submit" disabled={send.isPending || !question.trim()}>{t('aiEmployees.ask')}</Button>
+            </form>
+          )}
+        </div>
+      </Panel>
+      <EmployeeArtifacts id={employee.id} writable={writable && employee.isActive} revise={setRevision} />
+    </div>
   );
 }
 
@@ -109,7 +120,7 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
           </ul>
         ) : <EmptyState title={t('aiEmployees.empty')} />}
       </Panel>
-      {selected && <EmployeeChat key={selected.id} employee={selected} writable={!!canWrite && active?.role !== 'guest'} />}
+      {selected && active?.role !== 'guest' && <EmployeeChat key={selected.id} employee={selected} writable={!!canWrite && active?.role !== 'guest'} />}
       {isAdmin && config !== undefined && <EmployeeEditor key={config?.id ?? 'new'} employee={config} write={!!canWrite} close={() => setEditing(undefined)} />}
     </div>
   );

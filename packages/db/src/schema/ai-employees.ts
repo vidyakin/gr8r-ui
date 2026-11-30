@@ -1,10 +1,11 @@
 import { check, foreignKey, index, integer, numeric, pgTable, text, unique, uuid, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS } from '@erp/shared';
-import { archivedAt, createdAt, pk, updatedAt } from './columns';
+import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS, AI_EMPLOYEE_ARTIFACT_KINDS, type AiEmployeeArtifactResult } from '@erp/shared';
+import { archivedAt, createdAt, pk, ts, updatedAt } from './columns';
 import { companies } from './crm';
 import { projects } from './work';
 import { aiAgentSessions } from './ai-agent';
+import { kbFolders, kbItems } from './kb';
 import { wsCol } from './tenant';
 
 const aiMoney = (name: string) => numeric(name, { precision: 18, scale: 6 });
@@ -13,7 +14,7 @@ export const aiAdapters = pgTable('ai_adapters', {
   id: pk(),
   workspaceId: wsCol(),
   name: text('name').notNull(),
-  provider: text('provider', { enum: AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS }).notNull(),
+  provider: text('provider', { enum: AI_ADAPTER_PROVIDERS }).notNull(),
   baseUrl: text('base_url').notNull(),
   secretName: text('secret_name'),
   isActive: boolean('is_active').notNull().default(true),
@@ -107,7 +108,7 @@ export const aiEmployeeVersions = pgTable('ai_employee_versions', {
   employeeId: uuid('employee_id').notNull(),
   versionNum: integer('version_num').notNull(),
   systemPrompt: text('system_prompt').notNull(),
-  outputSchemaKind: text('output_schema_kind', { enum: AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS }).notNull(),
+  outputSchemaKind: text('output_schema_kind', { enum: AI_EMPLOYEE_OUTPUTS }).notNull(),
   styleProfileJson: jsonb('style_profile_json'),
   createdBy: uuid('created_by').notNull(),
   createdAt: createdAt(),
@@ -132,4 +133,43 @@ export const aiEmployeeSamples = pgTable('ai_employee_samples', {
   foreignKey({ columns: [t.workspaceId, t.employeeId], foreignColumns: [aiEmployees.workspaceId, aiEmployees.id], name: 'ai_employee_samples_workspace_id_employee_id_fkey' }).onDelete('cascade'),
   index('ai_employee_samples_employee_idx').on(t.workspaceId, t.employeeId, t.createdAt.desc()),
   check('ai_employee_samples_kind_check', sql`${t.kind} in ('tz','reply','protocol','spec')`),
+]);
+
+export const aiEmployeeArtifacts = pgTable('ai_employee_artifacts', {
+  id: pk(),
+  workspaceId: wsCol(),
+  employeeId: uuid('employee_id').notNull(),
+  runId: uuid('run_id').notNull(),
+  rootId: uuid('root_id').notNull(),
+  title: text('title').notNull(),
+  kind: text('kind', { enum: AI_EMPLOYEE_ARTIFACT_KINDS }).notNull(),
+  contentMd: text('content_md').notNull(),
+  structuredJson: jsonb('structured_json').$type<AiEmployeeArtifactResult>().notNull(),
+  sourceItemIds: uuid('source_item_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  companyId: uuid('company_id'),
+  projectId: uuid('project_id'),
+  targetFolderId: uuid('target_folder_id'),
+  kbItemId: uuid('kb_item_id'),
+  kbItemVersion: integer('kb_item_version'),
+  versionNum: integer('version_num').notNull(),
+  status: text('status', { enum: ['draft', 'pending_approval', 'approved', 'rejected'] }).notNull().default('draft'),
+  approvalProcessId: uuid('approval_process_id'),
+  createdTaskIds: uuid('created_task_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  createdBy: uuid('created_by').notNull(),
+  decidedBy: uuid('decided_by'),
+  decidedAt: ts('decided_at'),
+  createdAt: createdAt(),
+}, t => [
+  unique('ai_employee_artifacts_workspace_id_id_key').on(t.workspaceId, t.id),
+  unique('ai_employee_artifacts_workspace_id_run_id_key').on(t.workspaceId, t.runId),
+  unique('ai_employee_artifacts_workspace_id_root_id_version_num_key').on(t.workspaceId, t.rootId, t.versionNum),
+  foreignKey({ columns: [t.workspaceId, t.employeeId], foreignColumns: [aiEmployees.workspaceId, aiEmployees.id], name: 'ai_employee_artifacts_workspace_id_employee_id_fkey' }).onDelete('cascade'),
+  foreignKey({ columns: [t.workspaceId, t.runId], foreignColumns: [aiEmployeeRuns.workspaceId, aiEmployeeRuns.id], name: 'ai_employee_artifacts_workspace_id_run_id_fkey' }).onDelete('cascade'),
+  foreignKey({ columns: [t.workspaceId, t.rootId], foreignColumns: [t.workspaceId, t.id], name: 'ai_employee_artifacts_workspace_id_root_id_fkey' }).onDelete('cascade'),
+  foreignKey({ columns: [t.workspaceId, t.targetFolderId], foreignColumns: [kbFolders.workspaceId, kbFolders.id], name: 'ai_employee_artifacts_workspace_id_target_folder_id_fkey' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.kbItemId], foreignColumns: [kbItems.workspaceId, kbItems.id], name: 'ai_employee_artifacts_workspace_id_kb_item_id_fkey' }).onDelete('set null'),
+  index('ai_employee_artifacts_employee_idx').on(t.workspaceId, t.employeeId, t.createdAt.desc()),
+  check('ai_employee_artifacts_kind_check', sql`${t.kind} in ('tz','protocol','tasks_proposal','client_reply','analysis')`),
+  check('ai_employee_artifacts_version_num_check', sql`${t.versionNum} > 0`),
+  check('ai_employee_artifacts_status_check', sql`${t.status} in ('draft','pending_approval','approved','rejected')`),
 ]);

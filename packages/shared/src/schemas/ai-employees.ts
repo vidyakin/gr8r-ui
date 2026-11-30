@@ -16,7 +16,7 @@ export const aiAdapterInput = z.object({
   name: z.string().trim().min(1).max(120),
   provider: z.enum(AI_ADAPTER_PROVIDERS),
   baseUrl: z.string().trim().url().max(500),
-  apiKey: z.string().trim().min(1).max(8192).regex(/^[!-~]+$/).nullable().optional(),
+  apiKey: z.string().trim().min(1).max(8192).regex(/^[a-zA-Z0-9._~+/=:-]+$/).nullable().optional(),
   isActive: z.boolean().default(true),
 });
 
@@ -76,6 +76,7 @@ export const aiEmployeeCreate = aiEmployeeDetails.extend({ version: aiEmployeeVe
 export const aiEmployeeChat = z.object({
   question: z.string().trim().min(1).max(4000),
   sessionId: z.string().uuid().optional(),
+  artifactId: z.string().uuid().optional(),
 });
 
 export type AiEmployeeDetails = z.infer<typeof aiEmployeeDetails>;
@@ -116,3 +117,26 @@ export const aiEmployeeVersionSave = aiEmployeeVersionInput.extend({
 export type AiEmployeeStyleProfile = z.infer<typeof aiEmployeeStyleProfile>;
 export type AiEmployeeSampleInput = z.infer<typeof aiEmployeeSampleInput>;
 export type AiEmployeeSampleKind = z.infer<typeof sampleKind>;
+
+export const AI_EMPLOYEE_ARTIFACT_KINDS = ['tz', 'protocol', 'tasks_proposal', 'client_reply', 'analysis'] as const;
+
+const artifactText = z.string().transform(value => value.replaceAll('\0', ''));
+
+export const aiEmployeeArtifactResult = z.object({
+  title: artifactText.pipe(z.string().trim().min(1).max(300)),
+  contentMd: artifactText.pipe(z.string().trim().min(1).max(40_000)),
+  tasks: z.array(z.object({
+    title: artifactText.pipe(z.string().trim().min(1).max(250)),
+    description: artifactText.pipe(z.string().max(4000)).default(''),
+  })).max(20).default([]),
+});
+
+export const aiEmployeeArtifactDecision = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('submit') }),
+  z.object({ action: z.literal('reject') }),
+  z.object({ action: z.literal('save_document'), folderId: z.string().uuid() }),
+  z.object({ action: z.literal('create_tasks') }),
+]);
+
+export type AiEmployeeArtifactResult = z.infer<typeof aiEmployeeArtifactResult>;
+export type AiEmployeeArtifactDecision = z.infer<typeof aiEmployeeArtifactDecision>;

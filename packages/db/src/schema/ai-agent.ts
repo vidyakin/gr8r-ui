@@ -31,6 +31,7 @@ export const aiAgentMessages = pgTable('ai_agent_messages', {
   role: text('role', { enum: ['user', 'assistant'] }).notNull(),
   content: text('content').notNull(),
   plan: jsonb('plan'),
+  employeeSourceItemIds: uuid('employee_source_item_ids').array(),
   employeeSources: jsonb('employee_sources').$type<AiEmployeeCitation[]>(),
   confirmedAt: ts('confirmed_at'),
   discardedAt: ts('discarded_at'),

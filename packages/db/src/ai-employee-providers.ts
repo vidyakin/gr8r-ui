@@ -170,7 +170,7 @@ export async function runAiCompletion(
       ...(options.json ? { response_format: { type: 'json_object' } } : {}),
     }, async (response, token) => {
       const payload = aiCompletionResponse.parse(await response.json());
-      const answer = payload.choices[0]!.message.content;
+      const answer = payload.choices[0]!.message.content.replaceAll('\0', '');
       return { content: token ? answer.replaceAll(token, '[redacted]') : answer, usage: payload.usage };
     }, options.fetchImpl ?? fetch);
     content = completion.content;

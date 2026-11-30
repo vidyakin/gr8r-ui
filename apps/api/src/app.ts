@@ -193,7 +193,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/ad-report', adReportRoutes)
     .route('/lead-forms', leadFormRoutes)
     .route('/ai-chats', aiChatRoutes)
-    .route('/ai-employees', aiEmployeeRoutes)
+    .route('/ai-employees', aiEmployeeRoutes(getApp))
     .route('/ai-adapters', aiAdapterRoutes)
     .route('/ai-model-profiles', aiModelProfileRoutes)
     .route('/ai-agent', aiAgentRoutes(getApp, complete))

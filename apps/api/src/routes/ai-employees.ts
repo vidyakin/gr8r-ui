@@ -1,14 +1,16 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import {
   activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
   getAiEmployee, getAiEmployeeChat, listAiEmployees, listAiEmployeeVersions, updateAiEmployee,
-  addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
+  decideAiEmployeeArtifact, listAiEmployeeArtifacts, addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
 } from '@erp/db';
-import { aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
+import { aiEmployeeArtifactDecision, aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
+import { AppError } from '../errors';
+import { callApi, type WriteMethod } from '../mcp/call';
 import { ctxOf, validationHook } from '../crud';
-import { requireRole } from '../middleware';
+import { hasRole, requireRole } from '../middleware';
 import type { AppEnv } from '../types';
 
 const admin = requireRole('admin');
@@ -23,7 +25,23 @@ const publicEmployee = <T extends { id: string; name: string; roleTitle: string;
     id: employee.id, name: employee.name, roleTitle: employee.roleTitle, avatar: employee.avatar, isActive: employee.isActive,
   };
 
-export const aiEmployeeRoutes = new Hono<AppEnv>()
+const artifactPath = idParam.extend({ artifactId: z.string().uuid() });
+const writeResponse = z.object({ id: z.string().uuid(), version: z.number().int().positive() });
+const taskResponse = z.object({ id: z.string().uuid() });
+
+function writer(c: Context<AppEnv>, app: Hono<AppEnv>) {
+  const { user, sessionId, workspaceId, memberId, role, ip, db, tx } = c.var;
+  return async (method: WriteMethod, path: string, body: unknown) => {
+    const result = await callApi(app, path, {
+      workspaceId, ip, method, body, userAgent: c.req.header('user-agent'),
+      tenant: { user, sessionId, workspaceId, memberId, role, tx, db },
+    });
+    if (!result.ok) throw new AppError(result.status as AppError['status'], result.code, result.message);
+    return result.data;
+  };
+}
+
+export const aiEmployeeRoutes = (getApp: () => Hono<AppEnv>) => new Hono<AppEnv>()
   .get('/', zValidator('query', filter, validationHook), async c => {
     const ctx = ctxOf(c);
     const rows = await listAiEmployees(ctx.db, ctx, c.req.valid('query'));
@@ -84,4 +102,21 @@ export const aiEmployeeRoutes = new Hono<AppEnv>()
   .post('/:id/test-run', admin, byId, zValidator('json', aiEmployeeChat.pick({ question: true }), validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await testAiEmployee(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json').question));
+  })
+  .get('/:id/artifacts', member, byId, async c => {
+    const ctx = ctxOf(c);
+    return c.json(await listAiEmployeeArtifacts(ctx.db, ctx, c.req.valid('param').id));
+  })
+  .post('/:id/artifacts/:artifactId/decision', member, zValidator('param', artifactPath, validationHook), zValidator('json', aiEmployeeArtifactDecision, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id, artifactId } = c.req.valid('param');
+    const input = c.req.valid('json');
+    if (input.action !== 'submit' && !hasRole(c, 'admin')) throw new AppError(403, 'forbidden', 'Administrator approval is required');
+    const write = writer(c, getApp());
+    return c.json(await decideAiEmployeeArtifact(ctx.db, ctx, id, artifactId, input, {
+      note: async (itemId, body) => writeResponse.parse(await write(itemId ? 'PATCH' : 'POST', '/kb/items' + (itemId ? '/' + itemId : ''), body)),
+      task: async body => taskResponse.parse(await write('POST', '/tasks', {
+        ...body, description: body.description.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+      })),
+    }));
   });

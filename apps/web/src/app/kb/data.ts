@@ -92,10 +92,10 @@ export function isDescendantFolder(folders: readonly KbFolder[], candidateId: st
   return false;
 }
 
-export function getFolderPath(folders: readonly KbFolder[], folderId: string | null): KbFolder[] {
+export function getFolderPath<T extends { id: string; parentId: string | null }>(folders: readonly T[], folderId: string | null): T[] {
   if (!folderId) return [];
   const byId = new Map(folders.map(f => [f.id, f]));
-  const chain: KbFolder[] = [];
+  const chain: T[] = [];
   let cur: string | null = folderId;
   const seen = new Set<string>();
   while (cur && !seen.has(cur)) {

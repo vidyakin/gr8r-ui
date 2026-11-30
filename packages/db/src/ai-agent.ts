@@ -53,7 +53,7 @@ export async function getAiAgentMessage(db: Db, sessionId: string, id: string) {
 }
 
 export async function appendAiAgentTurn(db: Db, session: typeof aiAgentSessions.$inferSelect, prompt: string, reply: {
-  content: string; plan?: unknown; employeeSources?: AiEmployeeCitation[]; errorCode?: string; promptTokens: number; completionTokens: number;
+  content: string; plan?: unknown; employeeSources?: AiEmployeeCitation[]; employeeSourceItemIds?: string[]; errorCode?: string; promptTokens: number; completionTokens: number;
 }) {
   await db.update(aiAgentMessages).set({ discardedAt: new Date() }).where(and(
     eq(aiAgentMessages.sessionId, session.id), isNotNull(aiAgentMessages.plan), isNull(aiAgentMessages.confirmedAt), isNull(aiAgentMessages.discardedAt),

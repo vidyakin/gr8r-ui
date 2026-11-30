@@ -33,6 +33,7 @@ export interface EmployeeChatMessage {
 }
 export interface EmployeeChatReply {
   sessionId: string;
+  artifactId: string | null;
   answer: string | null;
   citations: AiEmployeeCitation[];
   errorCode: string | null;

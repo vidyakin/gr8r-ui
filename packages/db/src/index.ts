@@ -143,3 +143,5 @@ export * from './telephony';
 export * from './ai-employee-providers';
 export * from './ai-employees';
 export * from './ai-employee-samples';
+export * from './ai-employee-artifacts';
+export * from './ai-employee-chat';
