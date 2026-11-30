@@ -1,4 +1,5 @@
 /* Личные диалоги и расход токенов по воркспейсу за текущие сутки UTC. */
+import type { AiEmployeeCitation } from '@erp/shared';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Db } from './client';
 import { DomainError } from './errors';
@@ -21,18 +22,19 @@ export async function saveAiAgentSettings(db: Db, workspaceId: string, settings:
 
 export function listAiAgentSessions(db: Db, ctx: AgentCtx) {
   return db.select().from(aiAgentSessions)
-    .where(and(eq(aiAgentSessions.workspaceId, ctx.workspaceId), eq(aiAgentSessions.memberId, ctx.memberId)))
+    .where(and(eq(aiAgentSessions.workspaceId, ctx.workspaceId), eq(aiAgentSessions.memberId, ctx.memberId), isNull(aiAgentSessions.employeeId)))
     .orderBy(desc(aiAgentSessions.updatedAt), desc(aiAgentSessions.id)).limit(50);
 }
 
-export async function createAiAgentSession(db: Db, ctx: AgentCtx) {
-  const [session] = await db.insert(aiAgentSessions).values({ workspaceId: ctx.workspaceId, memberId: ctx.memberId }).returning();
+export async function createAiAgentSession(db: Db, ctx: AgentCtx, employee?: { employeeId: string; employeeVersionId: string }) {
+  const [session] = await db.insert(aiAgentSessions).values({ workspaceId: ctx.workspaceId, memberId: ctx.memberId, ...employee }).returning();
   return session!;
 }
 
-export async function getAiAgentSession(db: Db, ctx: AgentCtx, id: string, lock = false) {
+export async function getAiAgentSession(db: Db, ctx: AgentCtx, id: string, lock = false, employeeId?: string) {
   const query = db.select().from(aiAgentSessions).where(and(
     eq(aiAgentSessions.workspaceId, ctx.workspaceId), eq(aiAgentSessions.memberId, ctx.memberId), eq(aiAgentSessions.id, id),
+    employeeId ? eq(aiAgentSessions.employeeId, employeeId) : isNull(aiAgentSessions.employeeId),
   ));
   const [session] = await (lock ? query.for('update') : query);
   if (!session) throw new DomainError(404, 'not_found', 'Chat not found');
@@ -51,7 +53,7 @@ export async function getAiAgentMessage(db: Db, sessionId: string, id: string) {
 }
 
 export async function appendAiAgentTurn(db: Db, session: typeof aiAgentSessions.$inferSelect, prompt: string, reply: {
-  content: string; plan?: unknown; errorCode?: string; promptTokens: number; completionTokens: number;
+  content: string; plan?: unknown; employeeSources?: AiEmployeeCitation[]; errorCode?: string; promptTokens: number; completionTokens: number;
 }) {
   await db.update(aiAgentMessages).set({ discardedAt: new Date() }).where(and(
     eq(aiAgentMessages.sessionId, session.id), isNotNull(aiAgentMessages.plan), isNull(aiAgentMessages.confirmedAt), isNull(aiAgentMessages.discardedAt),
@@ -79,7 +81,7 @@ export async function aiAgentDailyUsage(db: Db, ctx: AgentCtx) {
   }).from(aiAgentMessages).innerJoin(aiAgentSessions, and(
     eq(aiAgentMessages.workspaceId, aiAgentSessions.workspaceId), eq(aiAgentMessages.sessionId, aiAgentSessions.id),
   )).where(and(
-    eq(aiAgentMessages.workspaceId, ctx.workspaceId), eq(aiAgentMessages.role, 'assistant'),
+    eq(aiAgentMessages.workspaceId, ctx.workspaceId), eq(aiAgentMessages.role, 'assistant'), isNull(aiAgentSessions.employeeId),
     sql`${aiAgentMessages.createdAt} >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC'`,
   ));
   return {

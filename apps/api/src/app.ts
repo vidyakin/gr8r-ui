@@ -84,7 +84,8 @@ import { flowRoutes, flowRunRoutes } from './routes/flows';
 import { hookRoutes } from './routes/hooks';
 import { telephonyHookRoutes, telephonyRoutes } from './routes/telephony';
 import { completeAiAgent, type AiAgentComplete } from './ai-agent/provider';
-import { aiAdapterRoutes, aiModelProfileRoutes, aiEmployeeRoutes } from './routes/ai-employee-providers';
+import { aiAdapterRoutes, aiModelProfileRoutes } from './routes/ai-employee-providers';
+import { aiEmployeeRoutes } from './routes/ai-employees';
 import { aiAgentRoutes, limitAiAgentTurns } from './routes/ai-agent';
 import { aiChatRoutes } from './routes/ai-chats';
 import { leadFormRoutes, leadRoutes, leadStatusRoutes } from './routes/leads';
@@ -140,6 +141,9 @@ export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/
 function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   const guarded = new Hono<AppEnv>();
   guarded.post('/ai-agent/sessions/:id/messages', requireSession, limitAiAgentTurns());
+  const limitEmployeeTurn = limitAiAgentTurns();
+  guarded.post('/ai-employees/:id/chat', requireSession, limitEmployeeTurn);
+  guarded.post('/ai-adapters/:id/check', requireSession, limitEmployeeTurn);
   for (const p of TENANT_PATHS) {
     // каждый корневой путь принадлежит модулю (@erp/shared licensing): путь без модуля — ошибка сборки, а не дыра в запрете
     const module = MODULE_OF_PATH.get(p);

@@ -52,3 +52,37 @@ export const aiCompletionResponse = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string().max(500_000) }) })).min(1),
   usage: usageSchema,
 });
+
+export const AI_EMPLOYEE_OUTPUTS = ['answer', 'tz', 'protocol', 'tasks_proposal', 'client_reply', 'analysis'] as const;
+
+export const aiEmployeeDetails = z.object({
+  name: z.string().trim().min(1).max(120),
+  roleTitle: z.string().trim().min(1).max(120),
+  avatar: z.string().trim().max(24).default(''),
+  modelProfileId: z.string().uuid(),
+  companyId: z.string().uuid().nullable().default(null),
+  projectId: z.string().uuid().nullable().default(null),
+  departmentIds: z.array(z.string().uuid()).max(50).default([]),
+  kbFolderIds: z.array(z.string().uuid()).max(50).default([]),
+  isActive: z.boolean().default(true),
+});
+
+export const aiEmployeeVersionInput = z.object({
+  systemPrompt: z.string().trim().min(1).max(20_000),
+  outputSchemaKind: z.enum(AI_EMPLOYEE_OUTPUTS).default('answer'),
+});
+
+export const aiEmployeeCreate = aiEmployeeDetails.extend({ version: aiEmployeeVersionInput });
+export const aiEmployeeChat = z.object({
+  question: z.string().trim().min(1).max(4000),
+  sessionId: z.string().uuid().optional(),
+});
+
+export type AiEmployeeDetails = z.infer<typeof aiEmployeeDetails>;
+export type AiEmployeeVersionInput = z.infer<typeof aiEmployeeVersionInput>;
+export interface AiEmployeeCitation {
+  index: number;
+  itemId: string;
+  title: string;
+  folderId: string | null;
+}

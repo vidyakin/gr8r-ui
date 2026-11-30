@@ -44,6 +44,7 @@ export const errors: Widen<typeof E> = {
   field_forbidden: 'No tienes acceso a un campo necesario para esta operación',
   invalid_field_permission: 'El permiso hace referencia a un campo desconocido o duplicado',
   section_forbidden: 'Esta sección está oculta según tus cargos. Pide acceso al administrador',
+  ai_employee_scope: "El modelo, carpeta, departamento, empresa o proyecto seleccionado no está disponible.",
   ai_provider_origin: "La dirección del proveedor no está autorizada.",
   ai_provider_inactive: "El proveedor está desactivado.",
   ai_provider_secret_missing: "Introduzca una clave de API para este proveedor.",

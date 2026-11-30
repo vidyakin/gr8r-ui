@@ -51,5 +51,3 @@ export const aiModelProfileRoutes = new Hono<AppEnv>()
     await archiveAiProfile(ctx.db, ctx, c.req.valid('param').id);
     return c.json({ ok: true });
   });
-
-export const aiEmployeeRoutes = new Hono<AppEnv>().get('/', c => c.json([]));

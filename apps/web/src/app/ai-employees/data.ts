@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AiAdapterInput, AiModelProfileInput } from '@erp/shared';
+import type { AiAdapterInput, AiModelProfileInput, AiEmployeeDetails, AiEmployeeVersionInput, AiEmployeeCitation } from '@erp/shared';
 import { useModuleReady } from '../licensing/data';
 import { call, useWsId } from '../meta/data';
 
@@ -16,4 +16,44 @@ export function useAiProviders(admin: boolean) {
   const adapters = useQuery({ queryKey: aiKey(ws, 'adapters'), enabled, queryFn: () => call<AiAdapter[]>(ws, 'GET', '/ai-adapters') });
   const models = useQuery({ queryKey: aiKey(ws, 'profiles'), enabled, queryFn: () => call<AiModelProfile[]>(ws, 'GET', '/ai-model-profiles') });
   return { ws, ready, adapters, models };
+}
+
+export type AiEmployeeSummary = Pick<AiEmployeeDetails, 'name' | 'roleTitle' | 'avatar' | 'isActive'> & { id: string };
+export type AiEmployeeConfig = AiEmployeeSummary & AiEmployeeDetails & { currentVersionId: string };
+export type AiEmployee = AiEmployeeSummary | AiEmployeeConfig;
+export type AiEmployeeVersion = AiEmployeeVersionInput & {
+  id: string; versionNum: number; createdAt: string; styleProfileJson: unknown;
+};
+export interface EmployeeChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  citations: AiEmployeeCitation[];
+  errorCode: string | null;
+}
+export interface EmployeeChatReply {
+  sessionId: string;
+  answer: string | null;
+  citations: AiEmployeeCitation[];
+  errorCode: string | null;
+}
+
+export function useAiEmployees(filter: { companyId?: string; projectId?: string } = {}) {
+  const ws = useWsId();
+  const ready = useModuleReady('ai_employees');
+  const params = new URLSearchParams(filter);
+  const query = params.toString();
+  return useQuery({
+    queryKey: [...aiKey(ws, 'list'), query], enabled: ready,
+    queryFn: () => call<AiEmployee[]>(ws, 'GET', '/ai-employees' + (query ? '?' + query : '')),
+  });
+}
+
+export function useEmployeeVersions(id: string) {
+  const ws = useWsId();
+  const ready = useModuleReady('ai_employees');
+  return useQuery({
+    queryKey: [...aiKey(ws, 'versions'), id], enabled: ready,
+    queryFn: () => call<AiEmployeeVersion[]>(ws, 'GET', '/ai-employees/' + id + '/versions'),
+  });
 }
