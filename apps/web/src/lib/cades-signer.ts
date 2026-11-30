@@ -132,3 +132,20 @@ export class FakeBrowserSigner implements BrowserSigner {
     return dataBase64;
   }
 }
+
+/** Демо-подписант документов ЧЗ (вывод из оборота): в песочнице FakeCrpt подписью считает само тело документа.
+    Отдельный класс, а не FakeBrowserSigner: там содержимое проверяется как строка авторизации, здесь — любой документ. */
+export class FakeDocumentSigner implements BrowserSigner {
+  constructor(env: MarkingEnv, simulated: boolean) {
+    if (env !== 'sandbox' || !simulated) throw new Error('Fake signing requires a simulated sandbox');
+  }
+
+  async listCertificates(): Promise<SigningCertificate[]> {
+    return [{ id: 'demo', subject: '' }];
+  }
+
+  async signDetached(dataBase64: string, certificateId: string): Promise<string> {
+    if (certificateId !== 'demo' || !dataBase64) throw new Error('Invalid demo document');
+    return dataBase64;
+  }
+}

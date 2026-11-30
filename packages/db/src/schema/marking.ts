@@ -93,6 +93,9 @@ export const markingCodes = pgTable('marking_codes', {
   ownerChangedAt: ts('owner_changed_at'),
   retiredAt: ts('retired_at'),
   retireReason: text('retire_reason'),
+  /** Списание, по которому код выводится из оборота (п. 10 плана, задача 1381): привязка до отправки в ЧЗ,
+      откатывается отменой проведения. Составной внешний ключ — миграция 0174 */
+  retireDocId: uuid('retire_doc_id'),
   lastCheckedAt: ts('last_checked_at'),
   lastError: text('last_error'),
   createdAt: createdAt(),
@@ -106,6 +109,7 @@ export const markingCodes = pgTable('marking_codes', {
   foreignKey({ columns: [t.workspaceId, t.batchId], foreignColumns: [stockBatches.workspaceId, stockBatches.id], name: 'marking_codes_batch_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.productionDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_production_doc_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.productionLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'marking_codes_production_line_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.retireDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_retire_doc_fk' }).onDelete('set null'),
   check('marking_codes_kind_chk', sql`${t.markingKind} in ('unit','set')`),
   check('marking_codes_status_chk', sql`${t.status} in ('received','printed','applied','introduced','transferred','retired','rejected')`),
   index('marking_codes_group_status_idx').on(t.workspaceId, t.organizationId, t.markingGroup, t.status),
@@ -113,6 +117,7 @@ export const markingCodes = pgTable('marking_codes', {
   index('marking_codes_batch_idx').on(t.workspaceId, t.batchId),
   // Коды строки выпуска: блок маркировки в документе и отчёт «Не введено в оборот» (задача 1379)
   index('marking_codes_production_idx').on(t.workspaceId, t.productionDocId),
+  index('marking_codes_retire_doc_idx').on(t.workspaceId, t.retireDocId),
 ]);
 
 export const markingEvents = pgTable('marking_events', {
@@ -159,6 +164,9 @@ export const markingDocuments = pgTable('marking_documents', {
   check('marking_documents_type_chk', sql`${t.docType} in ('utilisation','introduce','retire')`),
   check('marking_documents_status_chk', sql`${t.status} in ('draft','sent','processing','accepted','rejected')`),
   index('marking_documents_source_idx').on(t.workspaceId, t.sourceDocId),
+  // Один документ вывода из оборота на списание и товарную группу: ЧЗ принимает документы отдельно по каждой группе,
+  // а повторная подготовка того же списания обновляет ту же строку (миграция 0174)
+  uniqueIndex('marking_documents_source_group_uq').on(t.workspaceId, t.sourceDocId, t.docType, t.markingGroup).where(sql`${t.sourceDocId} is not null`),
 ]);
 
 /** Журнал ночной (и ручной) синхронизации статусов кодов с ГИС МТ (задача 1380, plan п. 11).

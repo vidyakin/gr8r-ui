@@ -39,6 +39,8 @@ import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
 import { ProductionMarkingTab } from './ProductionMarkingTab';
 import { QcTab } from './QcTab';
+import { MarkingWriteoffTab } from './MarkingWriteoffTab';
+import { useModuleReady } from '../licensing/data';
 import { DocTabs, type DocTab } from './doc-tabs';
 import { DocLoyaltyFields } from './DocLoyalty';
 import { DISCOUNT_DOC_TYPES } from '../loyalty/data';
@@ -258,8 +260,9 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const ws = useWsId();
   // Отраслевая опция «Пищевое производство» (задача 1258): без неё поля партии в строках нет (колонки таблицы не меняются)
   const foodIndustry = useIndustry('food');
-  /** Блок маркировки в выпуске — только при модуле `marking` в тарифе (задача 1379) */
+  /** Блок маркировки в выпуске и вывод из оборота при списании — только при модуле `marking` в тарифе */
   const markingReady = useModuleReady('marking');
+  const markingModule = markingReady;
   const rawApi = useDocsApi();
   /** Ответ сервера (карточка документа) сразу попадает в кэш: форма видит новый статус и номер без ожидания повторного запроса */
   const api = React.useCallback(
@@ -1138,6 +1141,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
       label: t('production.qc.tab'),
       count: items.filter(i => Number(i.defectQty) > 0).length,
       content: <QcTab doc={doc} editable={editable} canWrite={canWrite} onSave={qc => saveAccounting({ qc })} onRework={reworkItem} />,
+    },
+    doc.type === 'write_off' && markingModule && {
+      id: 'marking',
+      label: t('marking.writeoff.tab'),
+      content: <MarkingWriteoffTab doc={doc} canWrite={canWrite} />,
     },
     approvalTabVisible(approval.data) && { id: 'approval', label: t('approvals.panel.tab'), content: <ApprovalPanel targetKind="document" objectId={doc.id} /> },
     // вложения документа (docs/architecture/attachments.md)

@@ -1142,6 +1142,13 @@
       "when": 1798081200000,
       "tag": "0173_marking_production",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798167600000,
+      "tag": "0174_marking_writeoff",
+      "breakpoints": true
     }
   ]
 }

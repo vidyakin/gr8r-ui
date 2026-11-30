@@ -2,7 +2,8 @@ import { z } from 'zod';
 import {
   isValidGtin, MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_EXPORT_FORMATS,
   MARKING_EXPORT_MAX_CODES, MARKING_GROUP_IDS, MARKING_KINDS, MARKING_LABEL_FORMATS, MARKING_ORDER_MAX_QUANTITY,
-  MARKING_ORDER_STATUSES, MARKING_PRINT_MAX_CODES, MARKING_SERIAL_METHODS, MARKING_SYNC_STATUSES,
+  MARKING_ORDER_STATUSES, MARKING_PRINT_MAX_CODES, MARKING_RETIRE_REASON_IDS, MARKING_SERIAL_METHODS, MARKING_SYNC_STATUSES,
+  MARKING_WRITEOFF_MAX_CODES,
 } from '../marking';
 import { uuid } from './common';
 
@@ -176,3 +177,26 @@ export const markingCodeExport = z.object({
   markPrinted: z.boolean().default(true),
 }).strict().refine(exactSelection, selectionError);
 export type MarkingCodeExport = z.infer<typeof markingCodeExport>;
+
+/* ---------- вывод из оборота при списании (п. 10 плана, задача 1381) ---------- */
+
+export const markingRetireReason = z.enum(MARKING_RETIRE_REASON_IDS);
+/** Параметр маршрутов вкладки маркировки в документе списания */
+export const markingWriteoffParams = z.object({ docId: uuid });
+export type MarkingWriteoffParams = z.infer<typeof markingWriteoffParams>;
+
+/** Привязка кодов к списанию: причина вывода из оборота и коды (отсканированы или подобраны).
+    `autoPick` добирает недостающие коды сам — по товару, самые старые в обороте первыми. */
+export const markingWriteoffAttach = z.object({
+  reason: markingRetireReason,
+  codes: z.array(z.string().trim().min(1).max(256)).max(MARKING_WRITEOFF_MAX_CODES).default([]),
+  autoPick: z.boolean().default(false),
+}).strict().refine(v => v.autoPick || v.codes.length > 0, { path: ['codes'], message: 'Enter marking codes or enable automatic selection' });
+export type MarkingWriteoffAttach = z.infer<typeof markingWriteoffAttach>;
+
+/** Отправка подписанного документа вывода из оборота: подпись УКЭП из браузера и группа (если групп в списании несколько) */
+export const markingWriteoffSend = z.object({
+  signature: z.string().min(1).max(256_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  markingGroup: markingGroup.optional(),
+}).strict();
+export type MarkingWriteoffSend = z.infer<typeof markingWriteoffSend>;

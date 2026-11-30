@@ -71,6 +71,15 @@
       "task": "#1379"
     },
     {
+      "id": "marking-writeoff-retire",
+      "title": "Вывод из оборота при списании и браке ОТК",
+      "summary": "В документе списания — причина вывода из оборота (брак, порча, образцы, собственные нужды, утрата) и коды маркировки по количеству строк: сканирование, подбор автоматически, откат привязки при отмене проведения. После проведения — подпись УКЭП в браузере и отправка документа вывода в ЧЗ, коды переходят в «Выведен из оборота».",
+      "aiSummary": "Marked-goods write-off (including QC defects) links marking codes to write-off lines with a withdrawal reason such as defect or spoilage, auto-picks or scans codes, rolls the links back when posting is cancelled, and sends the browser-signed withdrawal document to Chestny ZNAK so the codes become retired.",
+      "uiRoute": "/documents",
+      "status": "live",
+      "task": "#1381"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -175,7 +184,9 @@
     "packages/db/src/marking-production.ts",
     "apps/worker/src/marking-docs.ts",
     "apps/web/src/app/docs/ProductionMarkingTab.tsx",
-    "apps/web/src/app/marking/MarkingUnintroducedTab.tsx"
+    "apps/web/src/app/marking/MarkingUnintroducedTab.tsx",
+    "packages/db/src/marking-writeoff.ts",
+    "apps/web/src/app/docs/MarkingWriteoffTab.tsx"
   ],
   "verified": "77ad5da3ce"
 }
