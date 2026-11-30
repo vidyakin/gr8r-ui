@@ -18,6 +18,7 @@ import { useWsId } from '../meta/data';
 import { downloadTransportWaybillPdf, openTransportWaybill } from '../trips/data';
 import { useCanSeeCost, useDocsApi, typeLabel, type DocDetail } from './data';
 import { useDeliveryMethods, useDocumentDelivery, type DeliveryItem } from './delivery-data';
+import { DeliveryCarrierPanel } from './DeliveryCarrierPanel';
 import { DeliveryTrackingPanel } from './DeliveryTrackingPanel';
 
 export const DELIVERY_TONE: Record<DeliveryStatus, Tone> = { new: 'neutral', assigned: 'accent', in_transit: 'amber', delivered: 'green', failed: 'red' };
@@ -239,6 +240,11 @@ export function DeliveryTab({ doc }: { doc: DocDetail }) {
         </div>
       )}
       <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>{t('delivery.tab.lineHint')}</p>
+      <DeliveryCarrierPanel
+        item={item}
+        canWrite={canWrite}
+        onPickQuote={q => set({ ...(seeCost ? { ourCost: q.price } : {}), price: q.price })}
+      />
       <DeliveryTrackingPanel item={item} canWrite={canWrite} />
       <ConfirmDialog
         open={confirmDel}

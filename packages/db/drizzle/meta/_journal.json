@@ -1156,6 +1156,13 @@
       "when": 1798254000000,
       "tag": "0175_marking_shipment",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798340400000,
+      "tag": "0176_delivery_carriers",
+      "breakpoints": true
     }
   ]
 }

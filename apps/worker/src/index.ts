@@ -12,6 +12,7 @@ import { runDealOverdueOnce } from './deal-overdue';
 import { runNextContactsOnce } from './next-contacts';
 import { runObjectReportsOnce } from './object-reports';
 import { runAppointmentsOnce } from './appointments';
+import { runCarrierSyncOnce } from './delivery-carriers';
 import { runFleetOnce } from './fleet';
 import { runMarkingSyncOnce } from './marking-sync';
 import { runMrpOnce } from './mrp';
@@ -131,6 +132,9 @@ while (!stopping) {
       // автопарк: сроки документов машин и водителей (ОСАГО, права, техосмотр…)
       const fleet = await runFleetOnce(sql);
       if (fleet) o.log(`fleet documents: ${fleet} reminder(s)`);
+      // трекинг отправлений ТК (задача 1215): безопасный пропуск, если ключей нет
+      const carrierTracks = await runCarrierSyncOnce(sql);
+      if (carrierTracks) o.log(`queued ${carrierTracks} carrier track job(s)`);
       // фоновый MRP-прогон: расчёт сигналов и уведомления по критичным дефицитам/срывам
       const mrpCritical = await runMrpOnce(sql);
       if (mrpCritical) o.log(`mrp: ${mrpCritical} critical signal(s)`);

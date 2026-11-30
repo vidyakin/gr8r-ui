@@ -3,8 +3,9 @@
    и выполнение запусков автоматизаций (flow.run). */
 import { and, eq, inArray } from 'drizzle-orm';
 import { BANK_SYNC_JOB, EMAIL_SEND_JOB, syncMailbox, sendQueuedEmail, buildPrintData, OBJECT_REPORT_JOB, runScheduledObjectReport, renderContractDocxFile, renderContractHtml, renderDocumentHtml, settlementActHtml, transportWaybillPrintData, DISTRIBUTE_JOB, GEOCODE_JOB, OPTIMIZE_JOB, executeRoutingRun, runGeocode, createFieldIndex, integrationRuntime, processYooPayment, syncConnection, YOOKASSA_PAYMENT_JOB, addVersion, createAttachment, contractFiles, documentExports, documentFiles, documents, dropFieldIndex, entities, events, fields, getEstimateImport, isUuid, jobs, processDeliveryNotification, saveEstimateImportAi, withContext, type Db, type Sql } from '@erp/db';
-import { DELIVERY_NOTIFY_JOB, FIELD_TYPES, renderPrintForm, renderTransportWaybill, TransientError, type EstimatePdfRegion, type EstimateTableFile, type FieldType, type PrintForm } from '@erp/shared';
+import { DELIVERY_CARRIER_TRACK_JOB, DELIVERY_NOTIFY_JOB, FIELD_TYPES, renderPrintForm, renderTransportWaybill, TransientError, type EstimatePdfRegion, type EstimateTableFile, type FieldType, type PrintForm } from '@erp/shared';
 import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent, MARKING_POLL_DOCUMENT_JOB, MARKING_POLL_ORDER_JOB } from '@erp/db';
+import { runCarrierTrackJob } from './delivery-carriers';
 import { extractEstimateRegions, extractEstimateRows } from './ai/estimate-extract';
 import { llmRuntime } from './ai/llm';
 import { sync1cChannel } from './integrations-1c-sync';
@@ -121,6 +122,12 @@ export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise
     const notificationId = (job.payload as { notificationId?: unknown }).notificationId;
     if (!isUuid(notificationId)) throw new Error('delivery.notify job: payload.notificationId must be a uuid');
     await processDeliveryNotification(h.sql, job.workspaceId, notificationId, { attempts: job.attempts, maxAttempts: job.maxAttempts });
+  },
+  /** Синхронизация трекинга отправления ТК (задача 1215) */
+  [DELIVERY_CARRIER_TRACK_JOB]: async (job, h) => {
+    const deliveryId = (job.payload as { deliveryId?: unknown }).deliveryId;
+    if (!isUuid(deliveryId)) throw new Error('delivery.carrier_track job: payload.deliveryId must be a uuid');
+    await runCarrierTrackJob(h.sql, job.workspaceId, deliveryId);
   },
   /** Заявка арендатора на модули → лид в вебхук лидов оператора. Адрес не задан — ничего не делает; не 2xx или сбой сети — ошибка, задача повторится */
   'module_request.notify': async (job, h) => {

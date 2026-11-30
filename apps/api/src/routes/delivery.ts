@@ -10,23 +10,53 @@ import {
   assignCourier,
   changeDeliveryStatus,
   courierScope,
+  createCarrierShipment,
   createDeliveryMethod,
   deleteDelivery,
   deliveryNotificationsOf,
   deliveryOfDocument,
   deliveryReport,
+  getCarrierLabel,
   getDeliveryView,
+  listCarrierPickupPoints,
+  listCarrierProviders,
+  listCarrierReconciliations,
   listCouriers,
   listDeliveries,
   listDeliveryMethods,
   myDeliveries,
+  quoteCarrier,
+  reconcileCarrierInvoices,
   routeSheet,
+  saveCarrierSettings,
   saveDelivery,
   sendDeliveryManualNotification,
+  trackCarrierShipment,
   updateDeliveryMethod,
   updateDeliveryTracking,
 } from '@erp/db';
-import { deliveryAssign, deliveryMethodQuery, deliveryMethodSave, deliveryMethodUpdate, deliveryNotifySend, deliveryQuery, deliveryReportQuery, deliverySave, deliveryStatusChange, deliveryTrackingUpdate, idParam, isoDate, renderRouteSheet } from '@erp/shared';
+import {
+  carrierCreateShipmentRequest,
+  carrierPickupPointsRequest,
+  carrierProviderParam,
+  carrierQuoteRequest,
+  carrierReconcileRequest,
+  carrierReconciliationsQuery,
+  carrierSettingsSave,
+  deliveryAssign,
+  deliveryMethodQuery,
+  deliveryMethodSave,
+  deliveryMethodUpdate,
+  deliveryNotifySend,
+  deliveryQuery,
+  deliveryReportQuery,
+  deliverySave,
+  deliveryStatusChange,
+  deliveryTrackingUpdate,
+  idParam,
+  isoDate,
+  renderRouteSheet,
+} from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { forbidden } from '../errors';
 import { requireRole } from '../middleware';
@@ -96,6 +126,33 @@ export const deliveryRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     return c.json(await deliveryOfDocument(ctx.db, docCtx(ctx), c.req.valid('param').id));
   })
+  // интеграция ТК и перевозчиков (задача 1215): настройки, тарифы, ПВЗ, сверка счетов
+  .get('/carriers', async c => {
+    const ctx = ctxOf(c);
+    return c.json({ items: await listCarrierProviders(ctx.db, ctx.workspaceId) });
+  })
+  .get('/carriers/reconciliations', admin, zValidator('query', carrierReconciliationsQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await listCarrierReconciliations(ctx.db, c.req.valid('query')));
+  })
+  .put('/carriers/:provider/settings', admin, zValidator('param', carrierProviderParam, validationHook), zValidator('json', carrierSettingsSave, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await saveCarrierSettings(ctx.db, docCtx(ctx), c.req.valid('param').provider, c.req.valid('json')));
+  })
+  .post('/carriers/:provider/quote', write, zValidator('param', carrierProviderParam, validationHook), zValidator('json', carrierQuoteRequest, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await notCourier(ctx);
+    return c.json({ items: await quoteCarrier(ctx.db, ctx.workspaceId, c.req.valid('param').provider, c.req.valid('json')) });
+  })
+  .post('/carriers/:provider/pickup-points', write, zValidator('param', carrierProviderParam, validationHook), zValidator('json', carrierPickupPointsRequest, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await notCourier(ctx);
+    return c.json({ items: await listCarrierPickupPoints(ctx.db, ctx.workspaceId, c.req.valid('param').provider, c.req.valid('json')) });
+  })
+  .post('/carriers/:provider/reconcile', admin, zValidator('param', carrierProviderParam, validationHook), zValidator('json', carrierReconcileRequest, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await reconcileCarrierInvoices(ctx.db, docCtx(ctx), c.req.valid('param').provider, c.req.valid('json')));
+  })
   .put('/by-document/:id', write, zValidator('param', idParam, validationHook), zValidator('json', deliverySave, validationHook), async c => {
     const ctx = ctxOf(c);
     await notCourier(ctx);
@@ -151,4 +208,35 @@ export const deliveryRoutes = new Hono<AppEnv>()
     const { id } = c.req.valid('param');
     const items = await sendDeliveryManualNotification(ctx.db, docCtx(ctx), id, c.req.valid('json'));
     return c.json({ items }, 201);
+  })
+  .post('/:id/carrier/shipment', write, zValidator('param', idParam, validationHook), zValidator('json', carrierCreateShipmentRequest, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await notCourier(ctx);
+    const { id } = c.req.valid('param');
+    const shipment = await createCarrierShipment(ctx.db, docCtx(ctx), id, c.req.valid('json'));
+    return c.json({ shipment, delivery: await getDeliveryView(ctx.db, docCtx(ctx), id) }, 201);
+  })
+  .get('/:id/carrier/label', zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const label = await getCarrierLabel(ctx.db, docCtx(ctx), c.req.valid('param').id);
+    if (c.req.query('format') === 'json') return c.json(label);
+    if (label.dataBase64) {
+      c.header('Content-Type', label.mime || 'application/pdf');
+      c.header('Content-Disposition', 'inline; filename="carrier-label.pdf"');
+      c.header('X-Content-Type-Options', 'nosniff');
+      return c.body(Buffer.from(label.dataBase64, 'base64'));
+    }
+    if (label.html) {
+      c.header('Content-Security-Policy', "default-src 'none'; img-src * data:; style-src 'unsafe-inline'");
+      c.header('X-Content-Type-Options', 'nosniff');
+      return c.html(label.html);
+    }
+    return c.json(label);
+  })
+  .post('/:id/carrier/track', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    await notCourier(ctx);
+    const { id } = c.req.valid('param');
+    const shipment = await trackCarrierShipment(ctx.db, docCtx(ctx), id);
+    return c.json({ shipment, delivery: await getDeliveryView(ctx.db, docCtx(ctx), id) });
   });

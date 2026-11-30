@@ -29,6 +29,8 @@ export * from './traceability';
 export * from './sales-plan';
 export * from './appointments';
 export * from './delivery';
+export * from './delivery-carriers';
+export * from './delivery-carriers-adapters';
 export * from './positions';
 export * from './field-mask';
 export * from './field-level-security';

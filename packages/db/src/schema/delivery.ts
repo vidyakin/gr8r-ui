@@ -3,7 +3,12 @@
    к реализации (document_id меняется), у заказа остаётся ссылка origin_document_id. */
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, jsonb, numeric, pgTable, text, time, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { DELIVERY_NOTIFICATION_CHANNELS, DELIVERY_NOTIFICATION_EVENTS, DELIVERY_NOTIFICATION_STATUSES } from '@erp/shared';
+import {
+  DELIVERY_NOTIFICATION_CHANNELS,
+  DELIVERY_NOTIFICATION_EVENTS,
+  DELIVERY_NOTIFICATION_STATUSES,
+  type CarrierTrackingEvent,
+} from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products } from './catalog';
 import { companies } from './crm';
@@ -29,6 +34,10 @@ export const deliveryMethods = pgTable(
     productId: uuid('product_id'),
     /** Перевозчик (компания) — для службы и стороннего */
     carrierCompanyId: uuid('carrier_company_id'),
+    /** Провайдер интеграции ТК (задача 1215): cdek, yandex_delivery, … */
+    carrierProvider: text('carrier_provider'),
+    /** Код тарифа провайдера по умолчанию */
+    carrierTariffCode: text('carrier_tariff_code'),
     /** Тариф для клиента */
     clientRate: jsonb('client_rate').$type<DeliveryRate>().notNull().default({ base: '0', perKm: '0', perKg: '0', min: '0' }),
     /** Тариф себестоимости */
@@ -139,5 +148,69 @@ export const deliveryNotifications = pgTable(
     check('delivery_notifications_event_chk', sql`${t.eventKind} in ('tracking_enabled','window_updated','status_assigned','status_in_transit','status_delivered','status_failed')`),
     check('delivery_notifications_status_chk', sql`${t.status} in ('queued','sent','logged','failed','skipped')`),
     index('delivery_notifications_delivery_idx').on(t.workspaceId, t.deliveryId, t.createdAt),
+  ],
+);
+
+/** Отправление во внешней транспортной компании (задача 1215): трек-номер, ПВЗ, этикетка, история и сверка */
+export const deliveryShipments = pgTable(
+  'delivery_shipments',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    deliveryId: uuid('delivery_id').notNull(),
+    provider: text('provider').notNull(),
+    externalId: text('external_id').notNull().default(''),
+    trackingNumber: text('tracking_number').notNull().default(''),
+    tariffCode: text('tariff_code'),
+    pickupPointCode: text('pickup_point_code'),
+    pickupPointAddress: text('pickup_point_address'),
+    carrierStatus: text('carrier_status').notNull().default(''),
+    quotedPrice: money('quoted_price'),
+    billedAmount: money('billed_amount'),
+    reconcileStatus: text('reconcile_status', { enum: ['pending', 'matched', 'mismatch'] }).notNull().default('pending'),
+    reconcileDiff: money('reconcile_diff'),
+    labelMime: text('label_mime'),
+    labelData: text('label_data'),
+    trackingHistory: jsonb('tracking_history').$type<CarrierTrackingEvent[]>().notNull().default([]),
+    lastSyncedAt: ts('last_synced_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('delivery_shipments_ws_id_uq').on(t.workspaceId, t.id),
+    unique('delivery_shipments_delivery_uq').on(t.workspaceId, t.deliveryId),
+    foreignKey({ columns: [t.workspaceId, t.deliveryId], foreignColumns: [deliveries.workspaceId, deliveries.id], name: 'delivery_shipments_delivery_fk' }).onDelete('cascade'),
+    check('delivery_shipments_reconcile_chk', sql`${t.reconcileStatus} in ('pending','matched','mismatch')`),
+    index('delivery_shipments_tracking_idx').on(t.workspaceId, t.trackingNumber),
+    index('delivery_shipments_provider_sync_idx').on(t.workspaceId, t.provider, t.lastSyncedAt),
+  ],
+);
+
+/** Строки сверки счетов транспортных компаний (задача 1215) */
+export const deliveryCarrierReconciliations = pgTable(
+  'delivery_carrier_reconciliations',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    provider: text('provider').notNull(),
+    invoiceNumber: text('invoice_number').notNull().default(''),
+    periodFrom: date('period_from', { mode: 'string' }).notNull(),
+    periodTo: date('period_to', { mode: 'string' }).notNull(),
+    trackingNumber: text('tracking_number').notNull().default(''),
+    externalId: text('external_id'),
+    shipmentId: uuid('shipment_id'),
+    expectedAmount: money('expected_amount'),
+    billedAmount: money('billed_amount').notNull(),
+    diffAmount: money('diff_amount').notNull().default('0'),
+    status: text('status', { enum: ['matched', 'mismatch', 'unmatched'] }).notNull(),
+    raw: jsonb('raw').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('delivery_carrier_reconciliations_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.shipmentId], foreignColumns: [deliveryShipments.workspaceId, deliveryShipments.id], name: 'delivery_carrier_reconciliations_shipment_fk' }).onDelete('set null'),
+    check('delivery_carrier_reconciliations_status_chk', sql`${t.status} in ('matched','mismatch','unmatched')`),
+    index('delivery_carrier_rec_provider_idx').on(t.workspaceId, t.provider, t.createdAt),
+    index('delivery_carrier_rec_shipment_idx').on(t.workspaceId, t.shipmentId),
   ],
 );
