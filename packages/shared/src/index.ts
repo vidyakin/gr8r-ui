@@ -87,5 +87,6 @@ export * from './ai-employee-markdown';
 export * from './ai-employee-templates';
 
 export * from './marking';
+export * from './upd-xml';
 export * from './schemas/marking';
 export * from './csv';

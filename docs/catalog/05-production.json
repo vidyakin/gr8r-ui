@@ -62,6 +62,15 @@
       "task": "#1378"
     },
     {
+      "id": "marking-shipment-upd",
+      "title": "Отгрузка маркированного товара: подбор кодов и УПД XML",
+      "summary": "В реализации коды подбираются по количеству строки (сканер или свободные коды реестра), проведение требует полный набор, отмена проведения освобождает коды. Выгрузка УПД формата ФНС 5.03 со сведениями о маркировке: коды экземпляров для молочной продукции, GTIN и количество для косметики и бытовой химии.",
+      "aiSummary": "Shipments attach marking codes per line (scan or pick free in-circulation codes), posting enforces the full set, unposting releases them, and a UPD XML file (FNS format 5.03) carries unit identification codes for instance tracking or GTIN plus quantity for volume tracking.",
+      "uiRoute": "/documents",
+      "status": "live",
+      "task": "#1382"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -163,5 +172,5 @@
     "apps/worker/src/marking-sync.ts",
     "apps/web/src/app/marking/MarkingPage.tsx"
   ],
-  "verified": "d180ca1d7f"
+  "verified": "77ad5da3ce"
 }

@@ -142,3 +142,26 @@ export const markingCodeExport = z.object({
   markPrinted: z.boolean().default(true),
 }).strict().refine(exactSelection, selectionError);
 export type MarkingCodeExport = z.infer<typeof markingCodeExport>;
+
+/* ---------- отгрузка покупателю: подбор кодов и УПД (задача 1382, п. 12 плана) ---------- */
+
+/** Предел кодов на строку реализации: больше физически не отгружают одним документом */
+export const MARKING_SHIPMENT_MAX_CODES = 10_000;
+
+/** Параметр маршрутов отгрузки: документ реализации */
+export const markingShipmentParams = z.object({ docId: uuid });
+
+/** Подбор кодов строки реализации: сканированный список заменяет набор, `pick` добирает свободные из реестра */
+export const markingShipmentAttach = z.object({
+  lineId: uuid,
+  codes: z.array(z.string().trim().min(1).max(255)).max(MARKING_SHIPMENT_MAX_CODES).optional(),
+  pick: z.literal(true).optional(),
+}).strict().refine(v => (v.codes !== undefined) !== (v.pick === true), {
+  path: ['codes'],
+  message: 'Pass either the codes or pick=true',
+});
+export type MarkingShipmentAttach = z.infer<typeof markingShipmentAttach>;
+
+/** Как передавать объёмно-сортовой учёт: количество (ГТИН + КолВедМарк) или упаковка (НомУпак) */
+export const markingShipmentUpdQuery = z.object({ volumeForm: z.enum(['count', 'package']).optional() });
+export type MarkingShipmentUpdQuery = z.infer<typeof markingShipmentUpdQuery>;

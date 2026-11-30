@@ -1,15 +1,16 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
-  bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes, importMarkingGtin,
-  listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns,
-  markingOrderBasis, markingOverview, pollMarkingOrder, printMarkingCodes, submitMarkingOrder, syncOrganizationMarkingCodes,
-  updateMarkingSettings, verifyAuthSignature,
+  attachShipmentCodes, bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes,
+  exportShipmentUpdXml, importMarkingGtin, listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings,
+  listMarkingSyncRuns, markingOrderBasis, markingOverview, pollMarkingOrder, printMarkingCodes, shipmentMarkingView, submitMarkingOrder,
+  syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature,
 } from '@erp/db';
 import {
   idParam, markingAuthVerify, markingCodeEventsParams, markingCodeExport, markingCodePrint, markingCodesQuery,
   markingDocumentsQuery, markingImportGtin, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery,
-  markingOrganization, markingOverviewQuery, markingProductsBulk, markingSettingsUpdate, markingSyncRunsQuery,
+  markingOrganization, markingOverviewQuery, markingProductsBulk, markingSettingsUpdate, markingShipmentAttach, markingShipmentParams,
+  markingShipmentUpdQuery, markingSyncRunsQuery,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
@@ -82,4 +83,18 @@ export const markingRoutes = new Hono<AppEnv>()
     c.header('Content-Disposition', `attachment; filename="${file.filename}"`);
     c.header('X-Content-Type-Options', 'nosniff');
     return c.body(file.body);
+  })
+  /* ---------- отгрузка: подбор кодов в реализации и УПД XML (задача 1382, п. 12) ---------- */
+  .get('/shipment/:docId', zValidator('param', markingShipmentParams, validationHook), async c =>
+    c.json(await shipmentMarkingView(c.var.db, c.var.workspaceId, c.req.valid('param').docId)))
+  // подбор и сканирование кодов строки: возвращает состояние подбора всего документа
+  .post('/shipment/:docId/attach', write, zValidator('param', markingShipmentParams, validationHook), zValidator('json', markingShipmentAttach, validationHook), async c =>
+    c.json(await attachShipmentCodes(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))))
+  // УПД XML (формат ФНС 5.03) — файл в windows-1251: коды уходят через оператора ЭДО клиента
+  .get('/shipment/:docId/upd-xml', zValidator('param', markingShipmentParams, validationHook), zValidator('query', markingShipmentUpdQuery, validationHook), async c => {
+    const file = await exportShipmentUpdXml(c.var.db, ctxOf(c), c.req.valid('param').docId, { volumeForm: c.req.valid('query').volumeForm });
+    c.header('Content-Type', file.contentType);
+    c.header('Content-Disposition', `attachment; filename="${file.filename}"`);
+    c.header('X-Content-Type-Options', 'nosniff');
+    return c.body(file.bytes);
   });
