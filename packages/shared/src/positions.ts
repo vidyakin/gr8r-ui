@@ -7,7 +7,7 @@ export const POSITION_FUNCTIONS = ['appointments_specialist', 'courier', 'produc
 export type PositionFunction = (typeof POSITION_FUNCTIONS)[number];
 
 /** Разделы меню, доступные должности (группы навигации). Всегда видны: главная, входящие, уведомления, поиск, участники, настройки */
-export const POSITION_SECTIONS = ['crm', 'trade', 'stock', 'services', 'deliveries', 'production', 'finance', 'projects', 'catalog', 'automations', 'transport'] as const;
+export const POSITION_SECTIONS = ['crm', 'trade', 'stock', 'services', 'deliveries', 'production', 'finance', 'projects', 'catalog', 'automations', 'transport', 'marking'] as const;
 export type PositionSection = (typeof POSITION_SECTIONS)[number];
 
 /** Корневые пути API, которые принадлежат только одному разделу (их не вызывают экраны других разделов). Сервер закрывает их
@@ -38,6 +38,7 @@ export const SECTION_OF_API_PATH: ReadonlyMap<string, PositionSection> = new Map
   ['/production-plans', 'production'],
   ['/bom-lines', 'production'],
   ['/plm', 'production'],
+  ['/marking', 'marking'],
   ['/whiteboards', 'projects'],
   ['/chats', 'projects'],
   ['/kb', 'projects'],

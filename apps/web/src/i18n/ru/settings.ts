@@ -46,6 +46,7 @@ export const settings: Widen<typeof S> = {
       permissions: 'Права',
       agentAccess: 'Доступ для агентов',
       dataModel: 'Модель данных',
+      marking: "Маркировка",
       plm: 'PLM',
       production: 'Производство',
       organizations: 'Организации',

@@ -23,6 +23,8 @@ id из `SECTIONS`), пункты настроек (`settings`, id из `SET_NAV
 Функция `app_license_of` передаёт настройку API и воркеру. Изменение сбрасывает кэш доступа через `erp_access_changed`, а событие
 `workspace.plm_changed` обновляет клиентскую лицензию. [Сохранённые спецификации](production.md) доступны через модуль производства при любом состоянии PLM.
 
+**Маркировка** (`marking`, #1377, #1384) зависит от `production`. Реестр доступен в `/marking`, настройки организации — в `/settings/marking`. См. [архитектуру маркировки](marking.md).
+
 ## Хранение (миграции `0057_licensing`, `0058`–`0061`)
 - `license_plans` — справочник тарифов: `key`, `name`, `modules text[]`, `all_modules` («Полный», включает и будущие модули), `limits`, `trial_days`, `is_default` (не более одного).
 - `workspace_licenses` (на арендатора) — `plan_id`, `plan_expires_at`, персональные `limits`, `updated_by`.

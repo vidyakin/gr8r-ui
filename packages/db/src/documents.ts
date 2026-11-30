@@ -49,6 +49,7 @@ import { DOCUMENT_HOOKS, DOCUMENT_CREATED_HOOKS, STATE_HOOKS, STATE_PROVIDERS, t
 import { recordEvent } from './events';
 import { counterpartyCodeFor, partnerArticlesFor } from './partner-articles';
 import { assertSameWarehouseTransfer, resolveWarehouseBins } from './warehouse-bins';
+import { assertMarkingQuantities } from './marking';
 import { applyStockMoves, defaultPostingCost, documentCosts, documentLineCosts, loadInventorySettings, revertStockMoves, sourceMoveCosts, sourceMoveProductCosts, syncReservations, type MoveRequest } from './stock';
 import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, sourceKitComponentsOf, type DocumentLineKitItemView, type ExpandedKitComponent } from './product-kits';
 import { syncWorkOrderResources } from './planning';
@@ -360,6 +361,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   // заказ покупателя: комбинация значений параметров с флажком «разрез склада» даёт вариант товара.
   // Вариант создаётся лениво (первый заказ комбинации) и заменяет товар в строке: склад, резервы и документы работают по нему
   if (type === 'customer_order') await resolveLineVariants(db, ctx, resolved);
+  await assertMarkingQuantities(db, ctx.workspaceId, doc.organizationId, resolved.map(l => ({ productId: l.productId, qty: dec(l.qty) })));
   await assertRefs(db, { costItemId: resolved.find(l => l.costItemId)?.costItemId ?? null, workCenterId: resolved.find(l => l.workCenterId)?.workCenterId ?? null });
   if (type === 'stock_transfer') await assertTransferComponents(db, resolved.filter(l => l.productionComponentId));
   const keep = new Set(resolved.map(l => l.id));
@@ -1106,6 +1108,7 @@ export async function postDocument(db: Db, ctx: DocCtx, id: string): Promise<str
     if (base && base.status !== 'posted' && base.type !== 'work_order') throw new DomainError(422, 'base_not_posted', `Post the basis document${base.number ? ` ${base.number}` : ''} first`);
   }
   const lines = await recalcLines(db, doc);
+  await assertMarkingQuantities(db, ctx.workspaceId, doc.organizationId, lines.map(l => ({ productId: l.productId, qty: dec(l.qty) })));
   // статью затрат несут только строки-услуги поступления — товар двигает склад, услуга становится косвенной затратой
   await assertServiceCostItems(db, type, lines);
   const hook = DOCUMENT_HOOKS[type];

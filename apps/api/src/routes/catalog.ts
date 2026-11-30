@@ -4,11 +4,11 @@ import { zValidator } from '@hono/zod-validator';
 import { asc, eq, inArray, max, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { generateProductBarcodes, assertProductKind, listProductKitItems, listProductUnits, saveProductKitItems, saveProductUnits, attributeDefs, attachments, companies, generateVariants, listVariants, productCategories, products, recordEvent, recordProductPrice, specParamsOfProduct, units, uuidv7, workspaceVatDefaults } from '@erp/db';
-import { attributeCreate, attributeUpdate, categoryCreate, categoryQuery, categoryUpdate, destroyQuery, idParam, keyFromName, productCreate, productKitItemsBody, productQuery, productUnitsBody, productUpdate, unitCreate, unitQuery, unitUpdate, type RecordData } from '@erp/shared';
+import { assertMarkableProduct, enabledMarkingGroups, requireEnabledMarkingGroup, generateProductBarcodes, assertProductKind, listProductKitItems, listProductUnits, saveProductKitItems, saveProductUnits, attributeDefs, attachments, companies, generateVariants, listVariants, productCategories, products, recordEvent, recordProductPrice, specParamsOfProduct, units, uuidv7, workspaceVatDefaults } from '@erp/db';
+import { MARKING_GROUPS, attributeCreate, attributeUpdate, categoryCreate, categoryQuery, categoryUpdate, destroyQuery, idParam, keyFromName, productCreate, productKitItemsBody, productQuery, productUnitsBody, productUpdate, unitCreate, unitQuery, unitUpdate, type RecordData } from '@erp/shared';
 import { crud, ctxOf, validationHook, type Ctx, escapeLike } from '../crud';
 import { AppError, notFound } from '../errors';
-import { requireRole } from '../middleware';
+import { accessOf, requireRole } from '../middleware';
 import { assertAttributeKeyFree, assertUnit, chainIds, effectiveAttributes, loadCategory, subtreeWhere, validateAttrs } from '../catalog/service';
 import { customForCreate, customForUpdate, mergeData } from '../meta/service';
 import type { AppEnv } from '../types';
@@ -191,6 +191,31 @@ async function catalogVatRate(ctx: Ctx, rate?: string): Promise<string> {
   return rate;
 }
 
+const markingKeys = ['markingEnabled', 'markingGroup', 'markingKind', 'gtin'] as const;
+type ProductMarkingPatch = Partial<Pick<typeof products.$inferSelect, (typeof markingKeys)[number] | 'trackBatches' | 'kind' | 'isKit'>>;
+
+async function prepareProductMarking(ctx: Ctx, patch: ProductMarkingPatch, before?: typeof products.$inferSelect) {
+  const changed = markingKeys.some(key => patch[key] !== undefined && patch[key] !== (before?.[key] ??
+    (key === 'markingEnabled' ? false : key === 'markingKind' ? 'unit' : null)));
+  if (changed) {
+    const access = await accessOf(ctx.c);
+    if (!access.active.has('marking')) {
+      const code = access.readable.has('marking') ? 'module_expired' : 'module_disabled';
+      throw new AppError(403, code, 'The marking module must be active', { module: 'marking' });
+    }
+  }
+  const enabled = patch.markingEnabled ?? before?.markingEnabled;
+  const group = patch.markingGroup !== undefined ? patch.markingGroup : before?.markingGroup;
+  if (enabled) {
+    assertMarkableProduct(patch.kind ?? before?.kind ?? 'goods', patch.isKit ?? before?.isKit ?? false);
+    if (changed) await requireEnabledMarkingGroup(ctx.db, ctx.workspaceId, group);
+    if (group && MARKING_GROUPS[group].requiresBatch) return { trackBatches: true };
+  } else if (group && patch.markingGroup !== before?.markingGroup && patch.markingGroup !== undefined) {
+    await requireEnabledMarkingGroup(ctx.db, ctx.workspaceId, group);
+  }
+  return {};
+}
+
 export const productRoutes = crud({
   entity: 'product',
   table: products,
@@ -224,7 +249,7 @@ export const productRoutes = crud({
     if (body.parentProductId) await assertVariantParent(ctx, body.parentProductId);
     const cat = body.categoryId ? await loadCategory(ctx, body.categoryId) : null;
     const attrs = validateAttrs(cat ? await effectiveAttributes(ctx, cat) : [], body.attrs, 'create');
-    return { attrs, vatRate: await catalogVatRate(ctx, body.vatRate), ...(await customForCreate(ctx, 'product', body.custom)) };
+    return { attrs, vatRate: await catalogVatRate(ctx, body.vatRate), ...(await prepareProductMarking(ctx, body)), ...(await customForCreate(ctx, 'product', body.custom)) };
   },
   prepareUpdate: async (ctx, existing, body) => {
     const nextKind = body.kind ?? existing.kind;
@@ -241,6 +266,7 @@ export const productRoutes = crud({
     const out: Record<string, unknown> = {
       ...(await customForUpdate(ctx, 'product', existing.custom, body.custom, existing.id)),
       ...(nextIsKit && !existing.isKit ? { trackSerials: false, trackBatches: false } : {}),
+      ...(await prepareProductMarking(ctx, body, existing)),
     };
     const categoryChanged = body.categoryId !== undefined && (body.categoryId ?? null) !== existing.categoryId;
     if (categoryChanged || body.attrs !== undefined) {
@@ -273,6 +299,9 @@ export const productRoutes = crud({
     const [{ n }] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(products).where(eq(products.parentProductId, row.id));
     if (n) throw new AppError(422, 'variants_exist', `“${row.name}” has ${n} variant${n === 1 ? '' : 's'}: remove them first`);
   },
+}).get('/marking/groups', async c => {
+  const groups = (await accessOf(c)).readable.has('marking') ? await enabledMarkingGroups(c.var.db, c.var.workspaceId) : [];
+  return c.json(groups);
 });
 
 /** Основная картинка: живое image-вложение этого же товара */

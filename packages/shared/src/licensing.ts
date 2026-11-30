@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'marking', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -87,6 +87,14 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/plm'],
     sections: ['plm'],
     settings: ['plm'],
+  }),
+  def({
+    id: 'marking',
+    requires: ['production'],
+    paths: ['/marking'],
+    sections: ['marking', 'markingOrders', 'markingCodes', 'markingDocs', 'markingSync'],
+    settings: ['marking'],
+    jobs: ['marking.poll_order', 'marking.poll_document'],
   }),
   // Добыча — подмодуль производства: взвешивания (весовая), плотность, моточасы
   def({

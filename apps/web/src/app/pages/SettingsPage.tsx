@@ -6,6 +6,7 @@ import { SECTIONS } from '../routes';
 import { DEFAULT_SECTION, SET_NAV } from '../settings/nav';
 import { AppearanceSection, DateTimeSection, LanguageSection, MembersSection, PermissionsSection, ProjectsSection, TeamsSection, WorkspaceSection } from '../settings/general';
 import { DataModelSection } from '../settings/data-model';
+import { MarkingSettingsSection } from '../settings/marking-settings';
 import { PlmSection, ProductionSection } from '../settings/production';
 import { CostItemsSection, OrganizationsSection, WarehousesSection } from '../settings/documents';
 import { WorkOrderKindsSection } from '../settings/work-orders';
@@ -59,6 +60,8 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <DataModelSection title={title} />;
     case 'production':
       return <ProductionSection title={title} />;
+    case 'marking':
+      return <MarkingSettingsSection title={title} />;
     case 'plm':
       return <PlmSection title={title} />;
     case 'organizations':
@@ -143,7 +146,7 @@ export function SettingsPage() {
     const m = MODULE_OF_SETTING.get(k);
     return !m || (modules?.includes(m) ?? m !== 'plm');
   };
-  const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => moduleOn(k) && (k !== 'workspace-security' || canManageSecurity))] as (typeof SET_NAV)[number]);
+  const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => moduleOn(k) && (!['workspace-security', 'marking'].includes(k) || canManageSecurity))] as (typeof SET_NAV)[number]);
   if (!section) return <Navigate to={`${SECTIONS.settings.path}/${DEFAULT_SECTION}`} replace />;
   const cur = nav.flatMap(g => g[1]).find(x => x[0] === section);
   if (!cur) return <NotFoundPage />;

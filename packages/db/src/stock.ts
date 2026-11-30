@@ -4,6 +4,7 @@
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { dec, div, fmt, mul, pctOf, stockIn, stockOut, weightedAvgCost, DOCUMENT_META, DOCUMENT_TYPES, type Dec, type DocumentType, type InventorySettings, type StockState } from '@erp/shared';
 import type { Db } from './client';
+import { assertMarkingQuantities } from './marking';
 import { DomainError } from './errors';
 import { applySerialMoves, revertSerialEvents } from './serials';
 import { assignBatches, revertBatches, type BatchLineInput } from './batches';
@@ -110,6 +111,11 @@ function replayBatchMoves(moves: { qty: string; cost: string; lineId: string | n
     разбивает расходы товаров с track_batches по партиям FEFO и привязывает приходы к партиям строк */
 export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: string; date: string }, reqs: MoveRequest[], settings: InventorySettings, opts?: { inCost?: (lineId: string | null, outCost: Map<string, Dec>) => Dec | undefined; lineBatches?: Map<string, BatchLineInput> }): Promise<Map<string, Dec>> {
   if (!reqs.length) return new Map();
+  if (reqs.some(r => r.qty % 1_000_000n !== 0n)) {
+    const [head] = await db.select({ organizationId: documents.organizationId }).from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, doc.id)));
+    await assertMarkingQuantities(db, workspaceId, head?.organizationId ?? null, reqs);
+  }
   // карантин (задача 1186): с карантинного склада нельзя списывать товар; перемещение из карантина разрешено и снимает карантин
   await assertNoQuarantineOut(db, workspaceId, reqs);
   const { warehouseIds: addressable, binIds } = await resolveWarehouseBins(db, workspaceId, reqs, true);

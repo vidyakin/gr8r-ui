@@ -2,7 +2,7 @@
    Таблицы арендатора (workspace_id + RLS); связи — составные внешние ключи (workspace_id, id). */
 import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, integer, jsonb, numeric, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import type { FieldOptions } from '@erp/shared';
+import { MARKING_GROUP_IDS, MARKING_KINDS, type FieldOptions } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, updatedAt } from './columns';
 import { companies } from './crm';
 import { wsCol } from './people';
@@ -103,6 +103,10 @@ export const products = pgTable(
     /** Учёт по серийным номерам (задача 1099): складские документы требуют номера по количеству */
     trackSerials: boolean('track_serials').notNull().default(false),
     /** Партионный учёт (задача 1187): расходные движения списываются по партиям FEFO, у строки — срок годности */
+    markingEnabled: boolean('marking_enabled').notNull().default(false),
+    markingGroup: text('marking_group', { enum: MARKING_GROUP_IDS }),
+    gtin: text('gtin'),
+    markingKind: text('marking_kind', { enum: MARKING_KINDS }).notNull().default('unit'),
     trackBatches: boolean('track_batches').notNull().default(false),
     /** Срок годности, дней (задача 1187): при выпуске дата истечения = дата документа + срок; пусто — без срока */
     shelfLifeDays: integer('shelf_life_days'),
@@ -124,6 +128,8 @@ export const products = pgTable(
     archivedAt: archivedAt(),
   },
   t => [
+    index('products_ws_gtin_idx').on(t.workspaceId, t.gtin).where(sql`${t.gtin} is not null`),
+    check('products_marking_kind_chk', sql`${t.markingKind} in ('unit','set')`),
     unique('products_ws_id_uq').on(t.workspaceId, t.id),
     foreignKey({ columns: [t.workspaceId, t.categoryId], foreignColumns: [productCategories.workspaceId, productCategories.id], name: 'products_category_fk' }),
     foreignKey({ columns: [t.workspaceId, t.unitCode], foreignColumns: [units.workspaceId, units.code], name: 'products_unit_fk' }),

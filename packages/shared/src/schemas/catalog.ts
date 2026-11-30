@@ -4,6 +4,7 @@ import { countryVatRate } from './countries';
 import { PRODUCT_KINDS } from '../constants';
 import { FIELD_KEY_RE, FIELD_TYPES, type FieldType } from '../fields';
 import { clientId, decimal, listQuery, queryBool, shortText, toPatch, uuid } from './common';
+import { productMarkingFields } from './marking';
 import { checkFieldOptions, customData, fieldOptions } from './meta';
 
 const money = decimal.refine(v => Number(v) >= 0 && Number(v) < 1e15, 'Must be a non-negative amount');
@@ -60,6 +61,7 @@ export const attributeUpdate = z
 /* ---------------- товары и услуги ---------------- */
 
 export const productCreate = z.object({
+  ...productMarkingFields,
   id: clientId,
   kind: z.enum(PRODUCT_KINDS).default('goods'),
   sku: z.string().trim().max(64).default(''),

@@ -60,5 +60,7 @@ import { icExport } from './ic-export';
 import { icExchange } from './ic-exchange';
 import { icSync } from './ic-sync';
 
-export const ru = { icLinks, icExport, icExchange, icSync, aiAgent, aiEmployees, telephony, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };
+import { marking } from './marking';
+
+export const ru = { marking, icLinks, icExport, icExchange, icSync, aiAgent, aiEmployees, telephony, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };
 

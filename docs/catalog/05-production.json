@@ -35,6 +35,15 @@
       "task": "#1491"
     },
     {
+      "id": "marking-foundation",
+      "title": "Основа маркировки «Честный ЗНАК»",
+      "summary": "Настройки по организациям, проверка подключения через УКЭП, группы для молочной продукции и косметики, импорт GTIN и реестр кодов.",
+      "aiSummary": "Chestny ZNAK marking configuration per organization, certificate-based connection checks, dairy and cosmetics groups, GTIN import, and a marking-code register.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1377, #1384"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -84,7 +93,8 @@
       "docs/architecture/resource-planning.md",
       "docs/architecture/production-materials.md",
       "docs/architecture/production-stages.md",
-      "docs/architecture/construction.md"
+      "docs/architecture/construction.md",
+      "docs/architecture/marking.md"
     ],
     "tables": [
       "manufactured_items",
@@ -98,7 +108,11 @@
       "work_centers",
       "production_cost_closings",
       "objects",
-      "brigades"
+      "brigades",
+      "marking_settings",
+      "marking_codes",
+      "marking_events",
+      "marking_documents"
     ],
     "workers": [
       "mrp",
@@ -117,7 +131,10 @@
     "packages/db/src/mrp-signals.ts",
     "packages/db/src/planning.ts",
     "apps/api/src/routes/production.ts",
-    "apps/worker/src/mrp.ts"
+    "apps/worker/src/mrp.ts",
+    "apps/api/src/routes/marking.ts",
+    "packages/db/src/marking.ts",
+    "apps/web/src/app/settings/marking-settings.tsx"
   ],
-  "verified": "f4dbd6b3e2"
+  "verified": "b2279daf43"
 }

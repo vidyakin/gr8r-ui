@@ -41,6 +41,8 @@ export const sections: Widen<typeof S> = {
   crmQuoteTemplates: 'Plantillas de propuestas',
   catalog: 'Catálogo',
   production: 'Productos',
+  marking: "Marcado de productos",
+  markingCodes: "Códigos de marcado",
   plm: 'PLM',
   suppliers: 'Proveedores',
   productionOrders: 'Órdenes de producción',

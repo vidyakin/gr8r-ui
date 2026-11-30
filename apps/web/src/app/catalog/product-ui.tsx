@@ -5,16 +5,17 @@ import { ProductPricesBlock } from '../pricing/ProductPrices';
 import { useProductKinds } from '../positions/data';
 import { useIndustry } from '../industry/data';
 import { Barcode, Building2, Factory, CircleAlert, CircleDollarSign, FolderTree, Hash, Layers, Package, Percent, Power, Repeat, Ruler, Scale, ScanBarcode, Shapes, Star, Tag, Tags, Timer, Trash2, Truck, Upload, Wrench, type LucideIcon } from 'lucide-react';
-import { getCountryPack, PRODUCT_KINDS, validateRecord, type CountryPack, type ProductKind } from '@erp/shared';
+import { MARKING_GROUPS, MARKING_KINDS, isValidGtin, getCountryPack, type MarkingGroup, PRODUCT_KINDS, validateRecord, type CountryPack, type ProductKind } from '@erp/shared';
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
-import { Button, ConfirmDialog, Dialog, DialogClose, DialogContent, Field, Input, IconButton, MenuItem, Segmented, Switch, toast, Badge } from '@/components/ui';
+import { Button, ConfirmDialog, Dialog, DialogClose, DialogContent, Field, Input, IconButton, MenuItem, Segmented, Select, Switch, toast, Badge } from '@/components/ui';
 import { DrawerSection, EntityDrawer } from '@/components/erp/entity-drawer';
 import { fmtDate } from '../lib/dates';
-import { useHasModule } from '../licensing/data';
+import { useHasModule, useLicense } from '../licensing/data';
 import { useCanWrite, useCustomRows } from '../meta/custom-fields';
 import { FieldInput, FieldValue } from '../meta/field-ui';
 import type { MetaField } from '../meta/data';
 import { attributeAsField, flattenTree, useAttributes, useCatalogApi, useSuppliers, useIsAdmin, useGenerateVariants, useProductMutations, useSaveWorkNorm, useUnits, useVariants, useWorkCenters, useWorkNorms, type CategoryNode, type Product } from './data';
+import { useMarkingGroups } from '../marking/data';
 import { StockLevelsTab } from './stock-levels';
 import { ProductUnitsSection } from './product-units';
 import { ProductKitSection } from './product-kits';
@@ -50,6 +51,7 @@ const col = (key: string, name: string, type: MetaField['type']): MetaField => (
 
 const F = {
   get sku() { return col('sku', t('catalog.product.sku'), 'text'); },
+  get gtin() { return col('gtin', t('marking.gtin'), 'text'); },
   get barcode() { return col('barcode', t('catalog.product.barcode'), 'text'); },
   get price() { return col('price', t('catalog.col.price'), 'number'); },
   get purchasePrice() { return col('purchasePrice', t('catalog.product.purchasePrice'), 'number'); },
@@ -262,6 +264,12 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
   // у товара с уже включённым учётом переключатель остаётся, чтобы его можно было выключить
   const batchUi = useIndustry('food') || p.trackBatches;
   const hasMining = useHasModule('mining');
+  const markingGroups = useMarkingGroups().data ?? [];
+  const markingState = useLicense().data?.states.marking.state;
+  const canMark = canWrite && markingState === 'active';
+  const group = p.markingGroup && markingGroups.includes(p.markingGroup) ? p.markingGroup : undefined;
+  const groupToEnable = group ?? (markingGroups.length === 1 ? markingGroups[0] : undefined);
+  const requiresBatch = !!(p.markingEnabled && p.markingGroup && MARKING_GROUPS[p.markingGroup].requiresBatch);
   const m = useProductMutations();
   const { organization, isPending: orgPending } = useDefaultOrganization();
   const pack = getCountryPack(organization?.country);
@@ -390,10 +398,26 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
                 row(Layers, t('catalog.product.isKit'), <Switch checked={p.isKit} aria-label={t('catalog.product.isKit')} onChange={e => save({ isKit: e.target.checked })} />, p.isKit ? t('common.yes') : t('common.no')),
                 ...(!p.isKit
                   ? [
+                      ...(markingGroups.length ? [
+                        row(ScanBarcode, t('marking.enabled'), <Switch checked={!!p.markingEnabled} disabled={!canMark || (!p.markingEnabled && !groupToEnable)} aria-label={t('marking.enabled')} onChange={e => {
+                          save(e.target.checked ? { markingEnabled: true, markingGroup: groupToEnable } : { markingEnabled: false });
+                        }} />, p.markingEnabled ? t('common.yes') : t('common.no')),
+                        row(Tags, t('marking.groupLabel'), <Select value={group ?? ''} disabled={!canMark} aria-label={t('marking.groupLabel')}
+                          placeholder={t('marking.pickGroup')} onValueChange={v => save({ markingGroup: v as MarkingGroup })}
+                          options={markingGroups.map(value => ({ value, label: t(`marking.groups.${value}`) }))} />, p.markingGroup ? t(`marking.groups.${p.markingGroup}`) : '—'),
+                        row(Barcode, t('marking.gtin'), canMark ? <FieldInput field={F.gtin} value={p.gtin ?? ''} onChange={value => {
+                          const gtin = String(value ?? '').trim();
+                          if (gtin && !isValidGtin(gtin)) return void toast.error(t('marking.csvError.invalid_gtin'));
+                          save({ gtin: gtin || null });
+                        }} /> : p.gtin ?? '—', p.gtin ?? '—'),
+                        row(Package, t('marking.kindLabel'), <Select value={p.markingKind ?? 'unit'} disabled={!canMark} aria-label={t('marking.kindLabel')}
+                          onValueChange={markingKind => save({ markingKind })}
+                          options={MARKING_KINDS.map(value => ({ value, label: t(`marking.kind.${value}`) }))} />, t(`marking.kind.${p.markingKind ?? 'unit'}`)),
+                      ] : []),
                       row(ScanBarcode, t('serials.product.track'), <Switch checked={p.trackSerials} aria-label={t('serials.product.track')} onChange={e => save({ trackSerials: e.target.checked })} />, p.trackSerials ? t('common.yes') : t('common.no')),
                       ...(batchUi
                         ? [
-                            row(Package, t('serials.product.trackBatches'), <Switch checked={p.trackBatches} aria-label={t('serials.product.trackBatches')} onChange={e => save({ trackBatches: e.target.checked })} />, p.trackBatches ? t('common.yes') : t('common.no')),
+                            row(Package, t('serials.product.trackBatches'), <Switch checked={p.trackBatches} disabled={requiresBatch} aria-label={t('serials.product.trackBatches')} onChange={e => save({ trackBatches: e.target.checked })} />, p.trackBatches ? t('common.yes') : t('common.no')),
                             ...(p.trackBatches ? [row(Timer, t('serials.product.shelfLifeDays'), <FieldInput field={F.shelfLifeDays} value={p.shelfLifeDays ?? 0} onChange={v => save({ shelfLifeDays: Number(v) > 0 ? Math.round(Number(v)) : null })} />, String(p.shelfLifeDays ?? '—'))] : []),
                           ]
                         : []),

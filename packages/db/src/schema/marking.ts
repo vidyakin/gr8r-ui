@@ -1,0 +1,119 @@
+import { sql } from 'drizzle-orm';
+import { bigint, check, foreignKey, index, integer, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS } from '@erp/shared';
+import { products } from './catalog';
+import { createdAt, pk, ts, updatedAt } from './columns';
+import { documentLines, documents, organizations, stockBatches } from './documents';
+import { members, wsCol } from './people';
+
+export const markingSettings = pgTable('marking_settings', {
+  id: pk(),
+  workspaceId: wsCol(),
+  organizationId: uuid('organization_id').notNull(),
+  enabledGroups: text('enabled_groups', { enum: MARKING_GROUP_IDS }).array().notNull().default(sql`'{}'`),
+  env: text('env', { enum: MARKING_ENVS }).notNull().default('sandbox'),
+  orderReservePct: integer('order_reserve_pct').notNull().default(5),
+  syncHour: integer('sync_hour').notNull().default(3),
+  omsIdSecret: text('oms_id_secret'),
+  omsConnectionSecret: text('oms_connection_secret'),
+  omsTokenSecret: text('oms_token_secret'),
+  apiKeySecret: text('api_key_secret'),
+  trueTokenSecret: text('true_token_secret'),
+  trueTokenExpiresAt: ts('true_token_expires_at'),
+  lastSyncAt: ts('last_sync_at'),
+  lastSyncSummary: jsonb('last_sync_summary').$type<Record<string, unknown>>(),
+  lastError: text('last_error'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [
+  unique('marking_settings_ws_org_uq').on(t.workspaceId, t.organizationId),
+  foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_settings_org_fk' }).onDelete('cascade'),
+  check('marking_settings_env_chk', sql`${t.env} in ('sandbox','prod')`),
+  check('marking_settings_reserve_chk', sql`${t.orderReservePct} between 0 and 100`),
+  check('marking_settings_hour_chk', sql`${t.syncHour} between 0 and 23`),
+]);
+
+export const markingCodes = pgTable('marking_codes', {
+  id: pk(),
+  workspaceId: wsCol(),
+  organizationId: uuid('organization_id').notNull(),
+  productId: uuid('product_id').notNull(),
+  gtin: text('gtin').notNull(),
+  fullCode: text('full_code').notNull(),
+  shortCode: text('short_code').notNull(),
+  markingGroup: text('marking_group', { enum: MARKING_GROUP_IDS }).notNull(),
+  markingKind: text('marking_kind', { enum: MARKING_KINDS }).notNull().default('unit'),
+  orderId: uuid('order_id'),
+  batchId: uuid('batch_id'),
+  productionDocId: uuid('production_doc_id'),
+  productionLineId: uuid('production_line_id'),
+  status: text('status', { enum: MARKING_CODE_STATUSES }).notNull().default('received'),
+  ownerInn: text('owner_inn'),
+  ownerChangedAt: ts('owner_changed_at'),
+  retiredAt: ts('retired_at'),
+  retireReason: text('retire_reason'),
+  lastCheckedAt: ts('last_checked_at'),
+  lastError: text('last_error'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [
+  unique('marking_codes_ws_id_uq').on(t.workspaceId, t.id),
+  unique('marking_codes_ws_short_code_uq').on(t.workspaceId, t.shortCode),
+  foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_codes_org_fk' }),
+  foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'marking_codes_product_fk' }),
+  foreignKey({ columns: [t.workspaceId, t.orderId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_order_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.batchId], foreignColumns: [stockBatches.workspaceId, stockBatches.id], name: 'marking_codes_batch_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.productionDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_production_doc_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.productionLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'marking_codes_production_line_fk' }).onDelete('set null'),
+  check('marking_codes_kind_chk', sql`${t.markingKind} in ('unit','set')`),
+  check('marking_codes_status_chk', sql`${t.status} in ('received','printed','applied','introduced','transferred','retired','rejected')`),
+  index('marking_codes_group_status_idx').on(t.workspaceId, t.organizationId, t.markingGroup, t.status),
+  index('marking_codes_product_idx').on(t.workspaceId, t.productId),
+  index('marking_codes_batch_idx').on(t.workspaceId, t.batchId),
+]);
+
+export const markingEvents = pgTable('marking_events', {
+  id: pk(),
+  workspaceId: wsCol(),
+  codeId: uuid('code_id').notNull(),
+  seq: bigint('seq', { mode: 'bigint' }).generatedAlwaysAsIdentity().notNull(),
+  eventType: text('event_type').notNull(),
+  fromStatus: text('from_status', { enum: MARKING_CODE_STATUSES }),
+  toStatus: text('to_status', { enum: MARKING_CODE_STATUSES }).notNull(),
+  documentId: uuid('document_id'),
+  actorId: uuid('actor_id'),
+  payload: jsonb('payload').$type<Record<string, unknown>>(),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({ columns: [t.workspaceId, t.codeId], foreignColumns: [markingCodes.workspaceId, markingCodes.id], name: 'marking_events_code_fk' }).onDelete('cascade'),
+  foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_events_document_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.actorId], foreignColumns: [members.workspaceId, members.id], name: 'marking_events_actor_fk' }).onDelete('set null'),
+  index('marking_events_code_seq_idx').on(t.workspaceId, t.codeId, t.seq),
+  index('marking_events_document_idx').on(t.workspaceId, t.documentId),
+]);
+
+export const markingDocuments = pgTable('marking_documents', {
+  id: pk(),
+  workspaceId: wsCol(),
+  organizationId: uuid('organization_id').notNull(),
+  docType: text('doc_type', { enum: MARKING_DOCUMENT_TYPES }).notNull(),
+  markingGroup: text('marking_group', { enum: MARKING_GROUP_IDS }).notNull(),
+  sourceDocId: uuid('source_doc_id'),
+  externalDocId: text('external_doc_id'),
+  status: text('status', { enum: MARKING_DOCUMENT_STATUSES }).notNull().default('draft'),
+  payload: jsonb('payload').$type<Record<string, unknown>>(),
+  signatureHash: text('signature_hash'),
+  errorMessage: text('error_message'),
+  codesCount: integer('codes_count').notNull().default(0),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [
+  unique('marking_documents_ws_id_uq').on(t.workspaceId, t.id),
+  foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_documents_org_fk' }),
+  foreignKey({ columns: [t.workspaceId, t.sourceDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_documents_source_doc_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'marking_documents_created_by_fk' }).onDelete('set null'),
+  check('marking_documents_type_chk', sql`${t.docType} in ('utilisation','introduce','retire')`),
+  check('marking_documents_status_chk', sql`${t.status} in ('draft','sent','processing','accepted','rejected')`),
+  index('marking_documents_source_idx').on(t.workspaceId, t.sourceDocId),
+]);

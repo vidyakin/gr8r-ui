@@ -45,6 +45,7 @@ export const settings = {
       permissions: 'Permissions',
       agentAccess: 'Agent access',
       dataModel: 'Data model',
+      marking: "Product marking",
       plm: 'PLM',
       production: 'Production',
       organizations: 'Organizations',

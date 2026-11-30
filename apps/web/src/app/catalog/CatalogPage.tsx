@@ -18,6 +18,9 @@ import { ProductDrawer, ProductFormDialog, attachmentImageUrl } from './product-
 import { useProductKinds } from '../positions/data';
 import { buildCategoryTree, categoryPath, flattenTree, money, unitSymbol, useCategories, useIsAdmin, useProduct, useProductPages, useProductTotal, useUnits, type CategoryNode, type Product } from './data';
 import { useWsId } from '../meta/data';
+import { useMarkingGroups } from '../marking/data';
+import { useLicense } from '../licensing/data';
+import { MarkingBulkDialog } from './MarkingBulkDialog';
 import { LabelDialog } from './LabelDialog';
 import { useDefaultOrganization } from '../docs/data';
 import { vatLabel } from '../docs/vat';
@@ -40,6 +43,9 @@ export function CatalogPage() {
   const pack = getCountryPack(organization?.country);
   const units = useUnits();
   const [labelIds, setLabelIds] = React.useState<string[]>([]);
+  const [markingIds, setMarkingIds] = React.useState<string[]>();
+  const groups = useMarkingGroups().data ?? [];
+  const markingState = useLicense().data?.states.marking.state;
   const [labelsOpen, setLabelsOpen] = React.useState(false);
   const [dialog, setDialog] = React.useState<Dialog>(null);
   const filters = useFilterState();
@@ -179,7 +185,9 @@ export function CatalogPage() {
             {t(filters.count || q ? 'catalog.summaryMatch' : 'catalog.summary', { count: clientFiltered ? rows.length : list.total })}
           </p>
         </div>
-        <div className="acts"><Button disabled={!labelIds.length} onClick={() => setLabelsOpen(true)}>{t('catalog.labels.title')}</Button>{newProduct}</div>
+        <div className="acts">
+          {isAdmin && markingState === 'active' && groups.length > 0 && <Button disabled={!labelIds.length} onClick={() => setMarkingIds(labelIds)}>{t('marking.bulkTitle')}</Button>}
+          <Button disabled={!labelIds.length} onClick={() => setLabelsOpen(true)}>{t('catalog.labels.title')}</Button>{newProduct}</div>
       </div>
       <div className="cat-layout">
         <aside className="cat-side">
@@ -254,6 +262,7 @@ export function CatalogPage() {
         </section>
       </div>
 
+      {markingIds && <MarkingBulkDialog ids={markingIds} groups={groups} onClose={() => setMarkingIds(undefined)} />}
       {labelsOpen && <LabelDialog ids={labelIds} onClose={() => setLabelsOpen(false)} />}
       {dialog?.type === 'category' && <CategoryDialog tree={tree} edit={dialog.edit} parent={dialog.parent} onClose={() => setDialog(null)} onSaved={c => !dialog.edit && setSelected(c.id)} />}
       {dialog?.type === 'attributes' && <AttributesDialog category={dialog.category} onClose={() => setDialog(null)} />}
