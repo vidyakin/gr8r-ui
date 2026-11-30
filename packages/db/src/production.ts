@@ -24,6 +24,11 @@ import { uuidv7 } from './uuid';
 
 export type ItemRow = typeof manufacturedItems.$inferSelect;
 
+/** Запись и проверка циклов графа спецификаций идут под одной блокировкой воркспейса. */
+export async function lockBomGraph(db: Db, workspaceId: string): Promise<void> {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${workspaceId}::text, 4))`);
+}
+
 /** Вид операции производственного документа: сборка или разборка */
 export type ProductionOperation = 'assembly' | 'disassembly';
 

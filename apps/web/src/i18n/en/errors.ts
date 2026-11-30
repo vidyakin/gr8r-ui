@@ -337,6 +337,8 @@ export const errors = {
   base_not_posted: 'Post the base document first',
   base_unit: 'Base OKEI units cannot be deleted',
   bom_cycle: 'A product cannot include itself, directly or through its semi-finished products',
+  plm_unit_conflict: 'The PLM unit needs a conversion factor',
+  plm_preview_changed: 'The PLM preview has changed. Refresh the mappings before applying the batch',
   invalid_date_range: 'Valid to date must be on or after valid from date',
   substitute_self: 'A product cannot be a substitute for itself',
   invalid_substitute: 'Only goods can be used as a substitute',

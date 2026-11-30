@@ -30,6 +30,7 @@ import { Hub, coalesceEvents, eventMessage } from './realtime';
 import { attributeRoutes, barcodeRoutes, categoryRoutes, productRoutes, unitRoutes, variantRoutes } from './routes/catalog';
 import { bomLineRoutes, itemRoutes, productionRoutes, workCenterRoutes } from './routes/production';
 import { productionOrderRoutes } from './routes/production-orders';
+import { plmRoutes } from './routes/plm';
 import { productionPlanRoutes } from './routes/production-plans';
 import { stockLevelRoutes } from './routes/stock-levels';
 import { landedCostRoutes } from './routes/landed-costs';
@@ -214,7 +215,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/work-centers', workCenterRoutes)
     .route('/manufactured-items', itemRoutes)
     .route('/bom-lines', bomLineRoutes)
-    .get('/plm', c => c.json({ enabled: true as const }))
+    .route('/plm', plmRoutes)
     .route('/production', productionRoutes)
     .route('/production', productionWorkbenchRoutes)
     .route('/production', productionStageRoutes)

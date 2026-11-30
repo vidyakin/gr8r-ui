@@ -335,6 +335,8 @@ export const errors: Widen<typeof E> = {
   base_not_posted: 'Contabiliza primero el documento base',
   base_unit: 'No se pueden eliminar las unidades base OKEI',
   bom_cycle: 'Un producto no puede incluirse a sí mismo, ni directamente ni a través de sus semielaborados',
+  plm_unit_conflict: 'Indica un factor de conversión para la unidad de PLM',
+  plm_preview_changed: 'La vista previa de PLM ha cambiado. Actualiza las correspondencias antes de aplicar el paquete',
   invalid_date_range: 'La fecha de fin debe ser igual o posterior a la fecha de inicio',
   substitute_self: 'Un producto no puede ser sustituto de sí mismo',
   invalid_substitute: 'Solo se pueden usar bienes como sustitutos',

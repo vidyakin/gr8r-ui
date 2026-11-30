@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./demo": "./src/demo/index.ts",
+    "./plm-upload": "./src/plm-upload.ts",
     "./spreadsheet-export": "./src/spreadsheet-export.ts"
   },
   "scripts": {
@@ -16,6 +17,7 @@
     "zod": "^4.1.0",
     "@xmldom/xmldom": "0.9.12",
     "docxtemplater": "^3.71.1",
-    "pizzip": "^3.3.0"
+    "pizzip": "^3.3.0",
+    "xlsx": "^0.18.5"
   }
 }

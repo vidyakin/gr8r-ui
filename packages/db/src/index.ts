@@ -26,6 +26,7 @@ export * from './cost';
 export * from './modules';
 export * from './automations';
 export * from './production';
+export * from './plm-import';
 export * from './tolling';
 export * from './specs';
 export * from './variants';

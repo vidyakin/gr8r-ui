@@ -57,7 +57,7 @@ import { crud, ctxOf, validationHook, type Ctx } from '../crud';
 import { AppError, notFound } from '../errors';
 import { requireRole } from '../middleware';
 import { assertUnit, effectiveAttributes } from '../catalog/service';
-import { loadSpecParams, readMyLicense } from '@erp/db';
+import { loadSpecParams, lockBomGraph, readMyLicense } from '@erp/db';
 import type { AppEnv } from '../types';
 
 const admin = requireRole('admin');
@@ -197,8 +197,6 @@ async function checkLine(ctx: Ctx, itemId: string, l: Pick<LineRow, 'kind' | 'pr
   if (l.kind === 'semi') {
     const [child] = await ctx.db.select({ unitCode: manufacturedItems.unitCode, archivedAt: manufacturedItems.archivedAt }).from(manufacturedItems).where(eq(manufacturedItems.id, l.childItemId ?? '')).limit(1);
     if (!child || child.archivedAt) throw new AppError(422, 'invalid_reference', 'The included product does not exist', { issues: [{ path: 'childItemId', message: 'Product not found' }] });
-    // Граф меняется параллельно: проверка цикла и запись идут под одной рекомендательной блокировкой воркспейса
-    await ctx.db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ctx.workspaceId}::text, 4))`);
     const edges = new Map<string, string[]>();
     for (const e of await ctx.db.select({ item: bomLines.itemId, child: bomLines.childItemId }).from(bomLines).where(eq(bomLines.kind, 'semi'))) {
       if (e.child) edges.set(e.item, [...(edges.get(e.item) ?? []), e.child]);
@@ -351,6 +349,7 @@ export const itemRoutes = crud({
   })
   .post('/:id/lines', write, zValidator('param', idParam, validationHook), zValidator('json', bomLineCreate, validationHook), async c => {
     const ctx = ctxOf(c);
+    await lockBomGraph(ctx.db, ctx.workspaceId);
     const body = c.req.valid('json');
     const item = await loadItem(ctx, c.req.valid('param').id);
     const base = { kind: body.kind, productId: body.kind === 'material' || body.kind === 'expense' || body.kind === 'output' || body.kind === 'waste' ? (body.productId ?? null) : body.kind === 'work' ? (body.productId ?? null) : null, childItemId: body.kind === 'semi' ? (body.childItemId ?? null) : null, semiMode: body.kind === 'semi' ? (body.semiMode ?? 'stock') : null, workCenterId: body.kind === 'work' ? (body.workCenterId ?? null) : null, operation: body.operation ?? '', stageId: body.stageId ?? null };
@@ -387,6 +386,7 @@ export const itemRoutes = crud({
   // порядок строк: перетаскивание присылает полный список id
   .post('/:id/lines/reorder', write, zValidator('param', idParam, validationHook), zValidator('json', bomReorder, validationHook), async c => {
     const ctx = ctxOf(c);
+    await lockBomGraph(ctx.db, ctx.workspaceId);
     const item = await loadItem(ctx, c.req.valid('param').id);
     const { ids } = c.req.valid('json');
     const current = await ctx.db.select({ id: bomLines.id }).from(bomLines).where(eq(bomLines.itemId, item.id)).orderBy(asc(bomLines.sortOrder), asc(bomLines.createdAt));
@@ -559,6 +559,7 @@ const touchItem = (ctx: Ctx, id: string) => ctx.db.update(manufacturedItems).set
 export const bomLineRoutes = new Hono<AppEnv>()
   .patch('/:id', write, zValidator('param', lineParam, validationHook), zValidator('json', bomLineUpdate, validationHook), async c => {
     const ctx = ctxOf(c);
+    await lockBomGraph(ctx.db, ctx.workspaceId);
     const body = c.req.valid('json');
     const [line] = await ctx.db.select().from(bomLines).where(eq(bomLines.id, c.req.valid('param').id)).limit(1).for('update');
     if (!line) throw notFound('bom_line');
@@ -588,6 +589,7 @@ export const bomLineRoutes = new Hono<AppEnv>()
   })
   .delete('/:id', write, zValidator('param', lineParam, validationHook), async c => {
     const ctx = ctxOf(c);
+    await lockBomGraph(ctx.db, ctx.workspaceId);
     const [line] = await ctx.db.delete(bomLines).where(eq(bomLines.id, c.req.valid('param').id)).returning();
     if (!line) throw notFound('bom_line');
     await touchItem(ctx, line.itemId);
