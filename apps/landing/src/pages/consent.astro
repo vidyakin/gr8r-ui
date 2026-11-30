@@ -8,8 +8,8 @@ import { operator } from '../legal';
 <LegalPage title="Согласие на обработку персональных данных" description="Согласие посетителя сайта FutureERP на обработку персональных данных при отправке заявки.">
   <p>
     Отправляя заявку на сайте <Req v={operator.site} /> и отмечая согласие в форме, я свободно, своей волей и в своём интересе
-    даю согласие <strong><Req v={operator.name} /></strong> (ИНН <Req v={operator.inn} />, ОГРН <Req v={operator.ogrn} />,
-    адрес: <Req v={operator.address} />; далее — Оператор) на обработку моих персональных данных на следующих условиях.
+    даю согласие <strong><Req v={operator.name} /></strong> (ИНН <Req v={operator.inn} />, {operator.ogrnLabel} <Req v={operator.ogrn} />{operator.address && <>,
+    адрес: <Req v={operator.address} /></>}; далее — Оператор) на обработку моих персональных данных на следующих условиях.
   </p>
 
   <h2>Какие данные</h2>

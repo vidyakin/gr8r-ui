@@ -71,6 +71,8 @@ export const telephony = {
     direction: 'Направление',
     manager: 'Менеджер',
     search: 'Поиск по номеру или клиенту',
+    client: 'Клиент',
+    companyDeal: 'Компания и сделка',
     phone: 'Номер и клиент',
     startedAt: 'Начало звонка',
     duration: 'Длительность',

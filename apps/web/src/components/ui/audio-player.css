@@ -1,0 +1,125 @@
+/* Кастомный аудио-плеер FutureERP (default + compact) */
+.erp-audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  max-width: 420px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  user-select: none;
+}
+
+.erp-audio--compact {
+  max-width: 340px;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.erp-audio-play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--text-inv);
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.erp-audio-play:hover { opacity: 0.88; }
+.erp-audio-play:active { transform: scale(0.95); }
+.erp-audio-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.erp-audio--compact .erp-audio-play {
+  width: 26px;
+  height: 26px;
+}
+
+.erp-audio-time {
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  min-width: 32px;
+}
+.erp-audio-time--rem {
+  text-align: right;
+  min-width: 36px;
+}
+
+.erp-audio-track {
+  position: relative;
+  flex: 1;
+  min-width: 64px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+.erp-audio-track:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 4px;
+}
+.erp-audio-rail {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.erp-audio-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--text);
+  transition: width 0.06s linear;
+}
+
+.erp-audio-rate {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 5px;
+  border-radius: 6px;
+  cursor: pointer;
+  min-width: 32px;
+  text-align: center;
+}
+.erp-audio-rate:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.erp-audio-dl {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--text-3);
+  text-decoration: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.erp-audio-dl:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
