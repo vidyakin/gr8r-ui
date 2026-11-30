@@ -29,6 +29,15 @@ export interface WbSnapGuide {
   pos: number;
 }
 
+export interface WbRemotePeer {
+  clientId: string;
+  userId: string;
+  name: string;
+  color: string;
+  cursor: { x: number; y: number } | null;
+  selectedIds: string[];
+}
+
 export interface WbSticky {
   id: string;
   type: 'sticky';

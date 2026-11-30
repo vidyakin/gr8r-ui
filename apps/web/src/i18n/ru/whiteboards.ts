@@ -46,4 +46,13 @@ export const whiteboards: Widen<typeof E> = {
     deleted: 'Доска удалена',
     created: 'Доска создана',
   },
+  collab: {
+    connected: 'В сети',
+    connecting: 'Подключение…',
+    reconnecting: 'Переподключение…',
+    offline: 'Офлайн',
+    onlyYou: 'Только вы',
+    readOnly: 'Только просмотр',
+    participants: 'Участники на доске',
+  },
 };

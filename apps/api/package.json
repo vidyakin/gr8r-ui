@@ -13,13 +13,14 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@firecrawl/pdf-inspector": "^1.25.2",
     "@erp/db": "workspace:*",
     "@erp/shared": "workspace:*",
+    "@firecrawl/pdf-inspector": "^1.25.2",
     "@hono/zod-validator": "^0.7.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.9.0",
+    "yjs": "^13.6.33",
     "zod": "^4.1.0"
   },
   "devDependencies": {

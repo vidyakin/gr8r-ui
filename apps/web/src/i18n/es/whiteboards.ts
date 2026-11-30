@@ -46,4 +46,13 @@ export const whiteboards: Widen<typeof E> = {
     deleted: 'Pizarra eliminada',
     created: 'Pizarra creada',
   },
+  collab: {
+    connected: 'En vivo',
+    connecting: 'Conectando…',
+    reconnecting: 'Reconectando…',
+    offline: 'Sin conexión',
+    onlyYou: 'Solo tú',
+    readOnly: 'Solo lectura',
+    participants: 'Participantes activos',
+  },
 };

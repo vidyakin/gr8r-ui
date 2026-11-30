@@ -88,6 +88,8 @@ export interface AppEnv {
     tx: Tx;
     db: Db;
     wsCrmAccess: { visibleOwners: string[] | null } | null;
+    wsRole?: Role;
+    wsUserName?: string;
     workspaceId: string;
     memberId: string;
     role: Role;

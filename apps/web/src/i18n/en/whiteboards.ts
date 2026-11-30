@@ -43,4 +43,13 @@ export const whiteboards = {
     deleted: 'Whiteboard deleted',
     created: 'Whiteboard created',
   },
+  collab: {
+    connected: 'Live',
+    connecting: 'Connecting…',
+    reconnecting: 'Reconnecting…',
+    offline: 'Offline',
+    onlyYou: 'Only you',
+    readOnly: 'View only',
+    participants: 'Active participants',
+  },
 };
