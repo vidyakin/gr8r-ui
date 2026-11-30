@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Дни 4–5: GAP, Роли, Миграция (НЗП), Смета и Защита — FutureERP</title>
+  <style>
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --line-soft: #e2e8f0;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --accent: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --warn-bg: #fffbeb;
+  --warn-line: #f59e0b;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm 13mm 15mm 13mm;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+}
+.toolbar a { color: #93c5fd; text-decoration: none; font-weight: 500; }
+.toolbar a:hover { text-decoration: underline; }
+.toolbar-actions { display: flex; gap: 10px; align-items: center; }
+.btn-print {
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-print:hover { background: #1d4ed8; }
+
+.sheet {
+  max-width: 210mm;
+  margin: 18px auto 36px;
+  padding: 16mm 15mm;
+  background: var(--surface);
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
+  border-radius: 6px;
+}
+
+.doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 14px;
+}
+.doc-brand {
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.doc-title {
+  margin: 0;
+  font-size: 17pt;
+  line-height: 1.2;
+}
+.doc-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 9.5pt;
+}
+.doc-badge {
+  white-space: nowrap;
+  font-size: 8.5pt;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+}
+
+.meta-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 18px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 9.5pt;
+}
+.meta-field { display: flex; gap: 6px; align-items: baseline; }
+.meta-field span { color: var(--muted); white-space: nowrap; }
+.meta-line { flex: 1; border-bottom: 1px solid #94a3b8; min-height: 14px; }
+
+h2 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  font-size: 13pt;
+  border-bottom: 1.5px solid var(--line);
+  break-after: avoid;
+}
+h3 {
+  margin: 14px 0 6px;
+  font-size: 11pt;
+  color: #1e3a8a;
+  break-after: avoid;
+}
+p { margin: 6px 0; }
+ul, ol { margin: 6px 0 10px; padding-left: 20px; }
+li { margin: 3px 0; }
+
+ul.checklist { list-style: none; padding-left: 2px; }
+ul.checklist li { display: flex; align-items: flex-start; gap: 8px; margin: 5px 0; }
+.chk {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  margin-top: 2px;
+  border: 1.4px solid #334155;
+  border-radius: 2px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+  font-size: 9pt;
+}
+th, td {
+  border: 1px solid var(--line);
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #f1f5f9;
+  font-weight: 600;
+  color: var(--ink);
+}
+tr { break-inside: avoid; }
+table.survey-table td.notes-col {
+  min-width: 34%;
+  height: 30px;
+  background: #ffffff;
+}
+table.blank-form td { height: 28px; }
+
+blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  border-left: 3px solid var(--warn-line);
+  font-size: 9.5pt;
+  break-inside: avoid;
+}
+pre {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+hr { border: 0; border-top: 1px solid var(--line-soft); margin: 14px 0; }
+
+.notes-box {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  break-inside: avoid;
+}
+.notes-box-title { font-weight: 600; font-size: 9.5pt; color: var(--muted); margin-bottom: 6px; }
+.notes-lines { display: flex; flex-direction: column; gap: 18px; margin-top: 10px; }
+.notes-lines div { border-bottom: 1px dotted #94a3b8; height: 1px; }
+
+.page-break { break-before: page; }
+
+/* Карточки оглавления */
+.kit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+.kit-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kit-card h3 { margin: 4px 0; font-size: 11.5pt; color: var(--ink); }
+.kit-card p { margin: 0; font-size: 9.3pt; color: var(--muted); }
+.kit-tag {
+  display: inline-block;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.kit-link {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+.kit-link:hover { background: #dbeafe; }
+
+@media print {
+  body { background: #fff; font-size: 9.5pt; }
+  .no-print { display: none !important; }
+  .sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div><a href="index.html">← К оглавлению комплекта</a></div>
+    <div class="toolbar-actions">
+      <button class="btn-print" onclick="window.print()">Печать / Сохранить в PDF</button>
+    </div>
+  </div>
+  <main class="sheet">
+    <header class="doc-header">
+      <div>
+        <div class="doc-brand">FutureERP · Предпродажное обследование</div>
+        <h1 class="doc-title">Дни 4–5: GAP, Роли, Миграция (НЗП), Смета и Защита</h1>
+        <p class="doc-sub">Карта возможностей FutureERP, рабочие бланки для заполнения, чек-листы закрытия и качества отчёта</p>
+      </div>
+      <div class="doc-badge">Синтез и защита</div>
+    </header>
+    <div class="meta-strip">
+  <div class="meta-field"><span>Клиент / завод:</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Дата:</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Участники (ФИО, роль):</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Консультант FutureERP:</span><div class="meta-line"></div></div>
+</div>
+    <h3>7.2. Карта возможностей FutureERP (для честного GAP)</h3>
+<table><thead><tr><th>Домен</th><th>Стандарт</th><th>Настройка</th><th>Доработка / интеграция</th><th>Вне продукта</th></tr></thead><tbody><tr><td><strong>CRM</strong></td><td>Лиды, множественные воронки, сделки, контакты, обращения с SLA, ROMI/UTM, план продаж, встраиваемый ИИ-виджет</td><td>Статусы, обязательные поля, маршруты согласования, скрипты ИИ-виджета</td><td>Телефония, маркетплейсы, внешние формы</td><td>—</td></tr><tr><td><strong>Документы и продажи</strong></td><td>Каталог, виды цен, прайсы, скидки/лояльность, заказы, счета, многовариантные КП, договоры, реализации, акты, возвраты, <strong>кабинет поставщика</strong>, Country Packs (RU/KZ/AE)</td><td>Виды цен, шаблоны КП и PDF/DOCX, маршруты согласования</td><td>ЭДО (Диадок/СБИС), маркетплейсы, отраслевые калькуляторы</td><td>—</td></tr><tr><td><strong>Производство и объекты</strong></td><td>Многоуровневые и параметрические спецификации, <strong>версии BOM по датам</strong>, <strong>аналоги материалов</strong>, сквозной <strong>MRP I</strong> (LLC, MOQ, Pegging), <strong>Closed-Loop «Сигналы MRP»</strong> + ночной воркер, <strong>базовый APS</strong> (конечная мощность, переналадка, альтернативные участки, CTP), этапы, выпуск, НЗП, ОТК/брак, сдельщина, закрытие месяца, подмодуль «Строительство/Объекты» (сметы, бригады, КС-2)</td><td>Виды производства, участки, рабочие центры, статьи затрат, базы распределения</td><td>Продвинутый APS/оптимизация раскроя, MES/ЧПУ, PLM/ECN, <strong>встречный выпуск через СЛАУ</strong></td><td>—</td></tr><tr><td><strong>Склад</strong></td><td>Склады, адресные ячейки (зона/стеллаж/полка/ячейка), партии, серии, ГТД, инвентаризация, перемещения, доп. расходы, таможня, упаковки, штрихкоды/этикетки</td><td>Виды складов, правила партий, шаблоны этикеток</td><td>ТСД/мобильное сканирование, весовое оборудование, «Честный ЗНАК»</td><td>—</td></tr><tr><td><strong>Логистика и автопарк</strong></td><td>Доставки по заказам, диспетчер рейсов (drag-and-drop), маршрутизация OSRM/VROOM, путевые листы, контроль ОСАГО/ТО/ГСМ/штрафов, экономика рейсов</td><td>Автопарк, водители, тарифы, уведомления</td><td>GPS/ГЛОНАСС-трекеры, интеграция с ТК</td><td>—</td></tr><tr><td><strong>Деньги</strong></td><td>Платежи, кассы, расчётные счета, ДДС, взаиморасчёты, платёжный календарь, заявки на оплату, P&amp;L и ABC-анализ, инвестпроекты</td><td>Статьи ДДС, лимиты, маршруты заявок</td><td>Кастомные банковские API, эквайринг вне списка</td><td>Регламентированный бухучёт и сдача налоговой отчётности</td></tr><tr><td><strong>Персонал и зарплата</strong></td><td>Подразделения, должности, функции, недельный табель, начисления по табелю/сдельщине/рейсам/% продаж, НДФЛ и взносы, ведомости, расчётные листки</td><td>Роли, <code>record_scope</code>, скрытые/read-only поля (FLS), схемы начислений</td><td>Сложные графики сменности, КЭДО</td><td>Полноценный кадровый учёт по ТК РФ</td></tr><tr><td><strong>Платформа и ИИ</strong></td><td>Конструктор сущностей, визуальные автоматизации (вкл. <code>trigger.mrp_signal</code> и рассылку остатков CSV/XLSX), <strong>встроенный ИИ-агент с подтверждением плана (BYOK)</strong>, База знаний с <strong>AI RAG</strong>, мультиязычные чаты с автопереводом, Whiteboards, i18n</td><td>Поля, статусы, сценарии, шаблоны, промпты</td><td>SSO/SAML, сложные кастомные сценарии</td><td>—</td></tr><tr><td><strong>Интеграции</strong></td><td><strong>1С EnterpriseData 1.15/1.17</strong> (XML + двусторонний HTTP + сверка), Т-Банк, Точка, Сбер, ЮKassa, REST API v1 (OpenAPI), вебхуки HMAC-SHA256, почта IMAP/SMTP, S3</td><td>Маппинг справочников 1С, расписание обмена, ключи API</td><td>Нетиповые/сильно переписанные 1С, EDI, ЭДО, маркетплейсы</td><td>—</td></tr><tr><td><strong>Безопасность</strong></td><td>PostgreSQL RLS, должности, <code>record_scope</code>, полные права на поля (<strong>FLS</strong>), 2FA, белый список IPv4/IPv6/CIDR, журнал входов и аудит</td><td>Политики доступа, обязательная 2FA</td><td>SSO/SAML, SCIM</td><td>—</td></tr></tbody></table>
+<blockquote><strong>Правило сверки перед встречей:</strong> единый источник истины по возможностям продукта — <a href="../features-matrix.md">docs/features-matrix.md</a> (генерируется из <code>docs/catalog/*.json</code>). Перед защитой КП или демо всегда сверять спорные пункты по нему, чтобы не продавать будущие планы как готовый стандарт.</blockquote>
+<div class="page-break"></div>
+<h3>Рабочий бланк: Реестр GAP</h3>
+<table class="blank-form">
+  <thead><tr><th>ID</th><th>Процесс</th><th>Требование</th><th>Класс (A–F)</th><th>Приоритет</th><th>Оценка, ч</th><th>Критерий приёмки</th></tr></thead>
+  <tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+</table>
+<h3>Рабочий бланк: Матрица ролей и прав (RLS / FLS)</h3>
+<table class="blank-form">
+  <thead><tr><th>Должность</th><th>Кол-во</th><th>Разделы</th><th>record_scope</th><th>Скрытые поля (FLS)</th><th>Лимит согласования</th></tr></thead>
+  <tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+</table>
+<div class="page-break"></div>
+<h3>Рабочий бланк: План миграции данных и НЗП</h3>
+<table class="blank-form">
+  <thead><tr><th>Объект</th><th>Источник</th><th>Объём</th><th>Качество / дубли</th><th>Правило cutover / НЗП</th><th>Ответственный</th></tr></thead>
+  <tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+</table>
+<h3>12.2. Три варианта КП</h3>
+<table><thead><tr><th>Вариант</th><th>Для кого</th><th>Состав</th><th>Срок</th><th>Ориентир, ч</th><th>Цена</th></tr></thead><tbody><tr><td><strong>Fast start</strong></td><td>Малый бизнес, проверка гипотезы</td><td>1 сквозной процесс, базовые справочники, обучение</td><td>4–6 недель</td><td>40–80 ч</td><td>Фиксированная</td></tr><tr><td><strong>Standard</strong></td><td>Средний бизнес, производство</td><td>Продажи + производство (MRP/этапы/себестоимость) + склад + деньги + обмен 1С</td><td>3–4 месяца</td><td>150–300 ч</td><td>По смете</td></tr><tr><td><strong>Extended</strong></td><td>Сложное производство, интеграции</td><td>Всё + логистика/автопарк, оборудование, кастомные интеграции, сложные роли/FLS</td><td>4–6 месяцев</td><td>400–800 ч</td><td>По смете</td></tr></tbody></table>
+<h3>15.3. После обследования</h3>
+<ul class="checklist"><li><span class="chk"></span><span>AS-IS валидирован.</span></li><li><span class="chk"></span><span>Боли приоритизированы.</span></li><li><span class="chk"></span><span>GAP классифицирован.</span></li><li><span class="chk"></span><span>Оценка с диапазоном.</span></li><li><span class="chk"></span><span>Роли и права описаны.</span></li><li><span class="chk"></span><span>Обучение спланировано.</span></li><li><span class="chk"></span><span>Миграция оценена.</span></li><li><span class="chk"></span><span>Риски зафиксированы.</span></li><li><span class="chk"></span><span>Отчёт и КП готовы.</span></li><li><span class="chk"></span><span>Следующий шаг с датой.</span></li></ul>
+<h3>13.3. Чек-лист качества отчёта</h3>
+<ul class="checklist"><li><span class="chk"></span><span>Каждый вывод имеет источник.</span></li><li><span class="chk"></span><span>Боль измерена в деньгах или часах.</span></li><li><span class="chk"></span><span>Нет «воды» и общих фраз.</span></li><li><span class="chk"></span><span>Требования имеют критерии приёмки.</span></li><li><span class="chk"></span><span>GAP классифицирован.</span></li><li><span class="chk"></span><span>Оценка имеет диапазон и допущения.</span></li><li><span class="chk"></span><span>Риски описаны с мерами.</span></li><li><span class="chk"></span><span>Есть 3 варианта/этапа.</span></li><li><span class="chk"></span><span>Есть следующий шаг с датой.</span></li><li><span class="chk"></span><span>Отчёт можно прочитать за 15 минут (резюме).</span></li></ul>
+<hr />
+    <div class="notes-box">
+  <div class="notes-box-title">Заметки консультанта, договорённости и открытые вопросы</div>
+  <div class="notes-lines"><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+</div>
+  </main>
+</body>
+</html>

@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { bigint, check, foreignKey, index, integer, jsonb, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import {
-  MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS,
-  MARKING_SYNC_STATUSES, MARKING_SYNC_TRIGGERS,
+  MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS, MARKING_ORDER_STATUSES,
+  MARKING_SERIAL_METHODS, MARKING_SYNC_STATUSES, MARKING_SYNC_TRIGGERS,
 } from '@erp/shared';
 import { products } from './catalog';
 import { createdAt, pk, ts, updatedAt } from './columns';
@@ -36,6 +36,44 @@ export const markingSettings = pgTable('marking_settings', {
   check('marking_settings_hour_chk', sql`${t.syncHour} between 0 and 23`),
 ]);
 
+/** Заказ кодов маркировки (п. 7 плана): документ, по которому СУЗ выдаёт коды. Количество — в штуках кодов;
+    received_count — сколько кодов уже забрали в реестр (блоки приходят по частям). */
+export const markingOrders = pgTable('marking_orders', {
+  id: pk(),
+  workspaceId: wsCol(),
+  organizationId: uuid('organization_id').notNull(),
+  productId: uuid('product_id').notNull(),
+  markingGroup: text('marking_group', { enum: MARKING_GROUP_IDS }).notNull(),
+  gtin: text('gtin').notNull(),
+  quantity: integer('quantity').notNull(),
+  serialMethod: text('serial_method', { enum: MARKING_SERIAL_METHODS }).notNull().default('operator'),
+  /** Заказ на производство, на основании которого заказаны коды (выпуск плюс запас) */
+  productionOrderId: uuid('production_order_id'),
+  /** Идентификатор заказа в СУЗ (присваивает ЦРПТ при создании) */
+  externalOrderId: text('external_order_id'),
+  /** Статус обработки в СУЗ (как его называет СУЗ) */
+  bufferStatus: text('buffer_status'),
+  status: text('status', { enum: MARKING_ORDER_STATUSES }).notNull().default('draft'),
+  receivedCount: integer('received_count').notNull().default(0),
+  errorMessage: text('error_message'),
+  createdBy: uuid('created_by'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, t => [
+  unique('marking_orders_ws_id_uq').on(t.workspaceId, t.id),
+  foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_orders_org_fk' }),
+  foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'marking_orders_product_fk' }),
+  foreignKey({ columns: [t.workspaceId, t.productionOrderId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_orders_production_order_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'marking_orders_created_by_fk' }).onDelete('set null'),
+  check('marking_orders_status_chk', sql`${t.status} in ('draft','sent','polling','received','failed','cancelled')`),
+  check('marking_orders_serial_method_chk', sql`${t.serialMethod} in ('operator')`),
+  check('marking_orders_quantity_chk', sql`${t.quantity} > 0 and ${t.receivedCount} >= 0 and ${t.receivedCount} <= ${t.quantity}`),
+  // один заказ СУЗ — одна строка: повторная отправка не создаёт второй документ
+  uniqueIndex('marking_orders_external_uq').on(t.workspaceId, t.externalOrderId).where(sql`${t.externalOrderId} is not null`),
+  index('marking_orders_org_status_idx').on(t.workspaceId, t.organizationId, t.status),
+  index('marking_orders_product_idx').on(t.workspaceId, t.productId),
+]);
+
 export const markingCodes = pgTable('marking_codes', {
   id: pk(),
   workspaceId: wsCol(),
@@ -64,7 +102,7 @@ export const markingCodes = pgTable('marking_codes', {
   unique('marking_codes_ws_short_code_uq').on(t.workspaceId, t.shortCode),
   foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'marking_codes_org_fk' }),
   foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'marking_codes_product_fk' }),
-  foreignKey({ columns: [t.workspaceId, t.orderId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_order_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.orderId], foreignColumns: [markingOrders.workspaceId, markingOrders.id], name: 'marking_codes_order_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.batchId], foreignColumns: [stockBatches.workspaceId, stockBatches.id], name: 'marking_codes_batch_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.productionDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_production_doc_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.productionLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'marking_codes_production_line_fk' }).onDelete('set null'),

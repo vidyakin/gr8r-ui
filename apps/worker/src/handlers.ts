@@ -4,11 +4,12 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { BANK_SYNC_JOB, EMAIL_SEND_JOB, syncMailbox, sendQueuedEmail, buildPrintData, OBJECT_REPORT_JOB, runScheduledObjectReport, renderContractDocxFile, renderContractHtml, renderDocumentHtml, settlementActHtml, transportWaybillPrintData, DISTRIBUTE_JOB, GEOCODE_JOB, OPTIMIZE_JOB, executeRoutingRun, runGeocode, createFieldIndex, integrationRuntime, processYooPayment, syncConnection, YOOKASSA_PAYMENT_JOB, addVersion, createAttachment, contractFiles, documentExports, documentFiles, documents, dropFieldIndex, entities, events, fields, getEstimateImport, isUuid, jobs, processDeliveryNotification, saveEstimateImportAi, withContext, type Db, type Sql } from '@erp/db';
 import { DELIVERY_NOTIFY_JOB, FIELD_TYPES, renderPrintForm, renderTransportWaybill, TransientError, type EstimatePdfRegion, type EstimateTableFile, type FieldType, type PrintForm } from '@erp/shared';
-import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent } from '@erp/db';
+import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent, MARKING_POLL_ORDER_JOB } from '@erp/db';
 import { extractEstimateRegions, extractEstimateRows } from './ai/estimate-extract';
 import { llmRuntime } from './ai/llm';
 import { sync1cChannel } from './integrations-1c-sync';
 import { runClosePeriod } from './production-closing';
+import { MARKING_POLL_MAX_TRIES, runMarkingPollOrder, scheduleMarkingPoll } from './marking-orders';
 import { executeRun } from './flows/engine';
 import { startRunsForEvent } from './flows/triggers';
 import { enqueueWebhooksForEvent } from './webhooks';
@@ -191,6 +192,17 @@ export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise
     // окно проверяется на момент постановки задачи: задержка очереди не сдвигает день и время отправки
     const at = typeof p.at === 'string' && !Number.isNaN(Date.parse(p.at)) ? new Date(p.at) : new Date();
     await withContext(h.sql, { workspaceId: job.workspaceId, system: true }, db => runScheduledObjectReport(db, p.scheduleId as string, at));
+  },
+  /** Заказ кодов маркировки: СУЗ готовит его не сразу — незавершённый опрос переносим на минуту вперёд.
+      Готовые коды попадают в реестр (`marking_codes`) блоки по 1000, повторный опрос не дублирует их */
+  [MARKING_POLL_ORDER_JOB]: async (job, h) => {
+    const payload = job.payload as { orderId?: unknown; tries?: unknown };
+    if (!isUuid(payload.orderId)) throw new Error('marking.poll_order job: payload.orderId must be a uuid');
+    const tries = typeof payload.tries === 'number' && Number.isInteger(payload.tries) && payload.tries >= 0 ? payload.tries : 0;
+    const result = await runMarkingPollOrder(h.sql, job.workspaceId, payload.orderId);
+    if (result.status !== 'sent' && result.status !== 'polling') return;
+    if (tries >= MARKING_POLL_MAX_TRIES) throw new Error('marking.poll_order job: the CRPT order is still not ready');
+    await scheduleMarkingPoll(h.sql, job.workspaceId, payload.orderId, tries + 1);
   },
   /** Выполнение (или продолжение после задержки / повтора) запуска автоматизации */
   'flow.run': async (job, h) => {

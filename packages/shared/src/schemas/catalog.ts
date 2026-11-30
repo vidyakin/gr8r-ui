@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { countryVatRate } from './countries';
 import { PRODUCT_KINDS } from '../constants';
+import { MARKING_GROUP_IDS } from '../marking';
 import { FIELD_KEY_RE, FIELD_TYPES, type FieldType } from '../fields';
 import { clientId, decimal, listQuery, queryBool, shortText, toPatch, uuid } from './common';
 import { productMarkingFields } from './marking';
@@ -120,6 +121,9 @@ export const productQuery = listQuery.extend({
   productKindId: uuid.optional(),
   /** Контрагент документа: поиск ?q= находит и по артикулу контрагента, ответ дополняется его артикулом и наименованием */
   counterpartyId: uuid.optional(),
+  /** Маркировка: выбор маркируемых товаров и товаров товарной группы (заказ кодов, задача 1378) */
+  markingEnabled: queryBool.optional(),
+  markingGroup: z.enum(MARKING_GROUP_IDS).optional(),
 });
 
 /** Упаковки товара (единицы с коэффициентом, docs/plans/2026-11-14-product-packages.md): список заменяет прежний */

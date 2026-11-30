@@ -128,3 +128,6 @@ export function useRunMarkingSync() {
     onSettled: () => qc.invalidateQueries({ queryKey: markingKey(ws) }),
   });
 }
+export type MarkingOrder = JsonResult<MarkingApi['orders']['$get']>['items'][number];
+export type MarkingOrdersPage = JsonResult<MarkingApi['orders']['$get']>;
+export type MarkingOrderBasis = JsonResult<MarkingApi['orders']['basis']['$get']>;

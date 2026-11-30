@@ -25,6 +25,30 @@ export const MARKING_SYNC_TRIGGERS = ['nightly', 'manual'] as const;
 export type MarkingSyncTrigger = (typeof MARKING_SYNC_TRIGGERS)[number];
 export const MARKING_SYNC_STATUSES = ['running', 'ok', 'token_expired', 'error'] as const;
 export type MarkingSyncStatus = (typeof MARKING_SYNC_STATUSES)[number];
+/** Заказ кодов (п. 7 плана): черновик → отправлен в СУЗ → опрашивается → коды получены; failed — СУЗ вернул ошибку */
+export const MARKING_ORDER_STATUSES = ['draft', 'sent', 'polling', 'received', 'failed', 'cancelled'] as const;
+export type MarkingOrderStatus = (typeof MARKING_ORDER_STATUSES)[number];
+/** Статусы, из которых заказ можно отправить повторно (после ошибки) или отменить */
+export const MARKING_ORDER_EDITABLE_STATUSES = ['draft', 'failed'] as const;
+/** Способ серийного номера: сейчас только генерирует оператор ЦРПТ (свои серийники — позже) */
+export const MARKING_SERIAL_METHODS = ['operator'] as const;
+export type MarkingSerialMethod = (typeof MARKING_SERIAL_METHODS)[number];
+/** Форматы печати этикеток DataMatrix (мм; a4 — лист стикеров) */
+export const MARKING_LABEL_FORMATS = ['58x40', '43x25', 'a4'] as const;
+export type MarkingLabelFormat = (typeof MARKING_LABEL_FORMATS)[number];
+/** Форматы выгрузки кодов для принтеров этикеток и линий нанесения */
+export const MARKING_EXPORT_FORMATS = ['csv', 'txt'] as const;
+export type MarkingExportFormat = (typeof MARKING_EXPORT_FORMATS)[number];
+export const MARKING_ORDER_MAX_QUANTITY = 1_000_000;
+/** Этикетка — inline-SVG DataMatrix (~8 КБ): печать разом большего числа кодов раздувает страницу; остальное — выгрузкой */
+export const MARKING_PRINT_MAX_CODES = 500;
+export const MARKING_EXPORT_MAX_CODES = 10_000;
+
+/** Количество кодов заказа «на основании» заказа на производство: выпуск плюс запас, %.
+    Целочисленная арифметика: 100 × 1.05 во float даёт 105.00000000000001 и ceil — лишний код. */
+export function markingOrderQuantity(baseQty: number, reservePct: number): number {
+  return Math.ceil((baseQty * (100 + reservePct)) / 100);
+}
 export const CRPT_SECRET_PREFIX = 'crpt.';
 export const MARKING_SECRET_FIELDS = ['omsId', 'omsConnection', 'omsToken', 'apiKey'] as const;
 

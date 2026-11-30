@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { isValidGtin, MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_GROUP_IDS, MARKING_KINDS, MARKING_SYNC_STATUSES } from '../marking';
+import {
+  isValidGtin, MARKING_CODE_STATUSES, MARKING_DOCUMENT_STATUSES, MARKING_DOCUMENT_TYPES, MARKING_ENVS, MARKING_EXPORT_FORMATS,
+  MARKING_EXPORT_MAX_CODES, MARKING_GROUP_IDS, MARKING_KINDS, MARKING_LABEL_FORMATS, MARKING_ORDER_MAX_QUANTITY,
+  MARKING_ORDER_STATUSES, MARKING_PRINT_MAX_CODES, MARKING_SERIAL_METHODS, MARKING_SYNC_STATUSES,
+} from '../marking';
 import { uuid } from './common';
 
 export const markingGroup = z.enum(MARKING_GROUP_IDS);
@@ -43,6 +47,8 @@ export const markingImportGtin = z.object({ csv: z.string().min(1).max(1_000_000
 export const markingCodesQuery = z.object({
   organizationId: uuid.optional(),
   productId: uuid.optional(),
+  /** Коды конкретного заказа кодов: печать и сверка после выдачи */
+  orderId: uuid.optional(),
   batchId: uuid.optional(),
   ownerInn: z.string().regex(/^\d{10}(\d{2})?$/).optional(),
   markingGroup: markingGroup.optional(),
@@ -81,3 +87,58 @@ export type MarkingDocumentsQuery = z.infer<typeof markingDocumentsQuery>;
 
 /** Параметр маршрута истории событий кода. */
 export const markingCodeEventsParams = z.object({ id: uuid });
+/* ---------- заказы кодов (п. 7 плана) ---------- */
+
+export const markingOrderStatus = z.enum(MARKING_ORDER_STATUSES);
+export const markingSerialMethod = z.enum(MARKING_SERIAL_METHODS);
+export const markingLabelFormat = z.enum(MARKING_LABEL_FORMATS);
+export const markingExportFormat = z.enum(MARKING_EXPORT_FORMATS);
+
+/** Создание заказа кодов: количество обязательно, если заказ не «на основании» заказа на производство */
+export const markingOrderCreate = z.object({
+  organizationId: uuid,
+  productId: uuid,
+  /** Количество кодов; у заказа «на основании» не передаётся — считается по количеству выпуска и запасу, % */
+  quantity: z.number().int().min(1).max(MARKING_ORDER_MAX_QUANTITY).optional(),
+  /** Заказ на производство (`documents.type = production_order`), на основании которого заказываются коды */
+  productionOrderId: uuid.nullish(),
+  serialMethod: markingSerialMethod.optional(),
+}).strict();
+export type MarkingOrderCreate = z.infer<typeof markingOrderCreate>;
+
+/** Подсчёт количества кодов «на основании» заказа на производство — до создания заказа (форма показывает число) */
+export const markingOrderBasisQuery = z.object({
+  organizationId: uuid,
+  productId: uuid,
+  productionOrderId: uuid,
+});
+export type MarkingOrderBasisQuery = z.infer<typeof markingOrderBasisQuery>;
+
+export const markingOrdersQuery = z.object({
+  organizationId: uuid.optional(),
+  productId: uuid.optional(),
+  status: markingOrderStatus.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+export type MarkingOrdersQuery = z.infer<typeof markingOrdersQuery>;
+
+/** Что печатать или выгружать: заказ целиком или выбранные коды реестра (ровно одно из двух) */
+const exactSelection = (v: { orderId?: string; codeIds?: string[] }) => !!v.orderId !== !!v.codeIds;
+const selectionError = { path: ['orderId'], message: 'Specify either an order or a list of codes' };
+
+export const markingCodePrint = z.object({
+  format: markingLabelFormat,
+  orderId: uuid.optional(),
+  codeIds: z.array(uuid).min(1).max(MARKING_PRINT_MAX_CODES).optional(),
+}).strict().refine(exactSelection, selectionError);
+export type MarkingCodePrint = z.infer<typeof markingCodePrint>;
+
+export const markingCodeExport = z.object({
+  format: markingExportFormat,
+  orderId: uuid.optional(),
+  codeIds: z.array(uuid).min(1).max(MARKING_EXPORT_MAX_CODES).optional(),
+  /** Выгрузка для линии нанесения приравнивается к печати: коды переходят в «Напечатан» */
+  markPrinted: z.boolean().default(true),
+}).strict().refine(exactSelection, selectionError);
+export type MarkingCodeExport = z.infer<typeof markingCodeExport>;

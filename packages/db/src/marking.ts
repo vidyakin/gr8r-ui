@@ -117,7 +117,8 @@ export async function updateMarkingSettings(db: Db, ctx: DocCtx, organizationId:
   return settingsView(org, settings);
 }
 
-async function connectionOf(db: Db, ctx: DocCtx, organizationId: string) {
+/** Подключение организации к ЧЗ: настройки, секреты доступов и адаптер контура. Экспортируется для заказов кодов */
+export async function crptConnectionOf(db: Db, ctx: DocCtx, organizationId: string) {
   const org = await lockOrganization(db, ctx.workspaceId, organizationId);
   const [settings] = await db.select().from(markingSettings).where(settingsScope(ctx.workspaceId, org.id));
   if (!settings) throw new DomainError(422, 'marking_settings_required', 'Save marking settings first');
@@ -134,7 +135,7 @@ const CHALLENGE_TTL = 5 * 60 * 1000;
 type SavedChallenge = CrptChallenge & { memberId: DocCtx['memberId']; expiresAt: number; simulated: boolean; inn: string };
 
 export async function createAuthChallenge(db: Db, ctx: DocCtx, organizationId: string) {
-  const { client, connection, org } = await connectionOf(db, ctx, organizationId);
+  const { client, connection, org } = await crptConnectionOf(db, ctx, organizationId);
   const challenge = await callCrpt(() => client.createAuthChallenge(connection, uuidv7()));
   const saved: SavedChallenge = { ...challenge, memberId: ctx.memberId, expiresAt: Date.now() + CHALLENGE_TTL, simulated: !!client.simulated, inn: connection.inn };
   await setSecret(db, ctx, secretKey(org.id, 'challenge'), JSON.stringify(saved));
@@ -150,7 +151,7 @@ async function callCrpt<T>(action: () => Promise<T>): Promise<T> {
 }
 
 export async function verifyAuthSignature(db: Db, ctx: DocCtx, organizationId: string, challengeId: string, signature: string) {
-  const { client, org, connection, settings } = await connectionOf(db, ctx, organizationId);
+  const { client, org, connection, settings } = await crptConnectionOf(db, ctx, organizationId);
   const challengeKey = secretKey(org.id, 'challenge');
   const raw = await readSecret(db, ctx.workspaceId, challengeKey);
   const saved: SavedChallenge | null = raw ? JSON.parse(raw) : null;
@@ -279,12 +280,13 @@ export async function importMarkingGtin(db: Db, ctx: DocCtx, csv: string) {
 }
 
 export async function listMarkingCodes(db: Db, workspaceId: string, query: MarkingCodesQuery) {
-  const { organizationId, productId, batchId, ownerInn, markingGroup, status, gtin, q, limit, offset } = query;
+  const { organizationId, productId, orderId, batchId, ownerInn, markingGroup, status, gtin, q, limit, offset } = query;
   const term = q && (parseMarkingCode(q)?.shortCode ?? q);
   const where = and(
     eq(markingCodes.workspaceId, workspaceId),
     organizationId ? eq(markingCodes.organizationId, organizationId) : undefined,
     productId ? eq(markingCodes.productId, productId) : undefined,
+    orderId ? eq(markingCodes.orderId, orderId) : undefined,
     batchId ? eq(markingCodes.batchId, batchId) : undefined,
     ownerInn ? eq(markingCodes.ownerInn, ownerInn) : undefined,
     markingGroup ? eq(markingCodes.markingGroup, markingGroup) : undefined,

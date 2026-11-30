@@ -140,8 +140,8 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'license') batch.add(['ws', ws]);
       if (e.type === 'workspace.plm_changed') batch.add(['ws', ws, 'license']);
       if (e.entity === 'position' || e.entity === 'product_kind') batch.add(['ws', ws, 'catalog']);
-      // Маркировка: настройки, коды и итог ночной синхронизации — всё живёт в запросах ['ws', id, 'marking', …]
-      if (['marking_settings', 'marking_code', 'marking_sync', 'organization'].includes(e.entity)) batch.add(['ws', ws, 'marking']);
+      // Маркировка: настройки, коды, заказы и итог ночной синхронизации — всё живёт в запросах ['ws', id, 'marking', …]
+      if (['marking_settings', 'marking_code', 'marking_order', 'marking_sync', 'organization'].includes(e.entity)) batch.add(['ws', ws, 'marking']);
       if (e.entity === 'secret') batch.add(['ws', ws, 'secrets']);
       if (e.entity === 'secret' || e.entity === 'ai_agent') batch.add(['ws', ws, 'ai-agent']);
       // Почта (задача 1092): email.received/email.linked и mailbox.synced, ящики и письма — ['ws', id, 'email', …]; статус письма меняет ленту касаний лида (ключ 'leads')

@@ -233,6 +233,8 @@ export const productRoutes = crud({
   filters: q => [
     q.kind ? eq(products.kind, q.kind) : undefined,
     q.active !== undefined ? eq(products.isActive, q.active) : undefined,
+    q.markingEnabled !== undefined ? eq(products.markingEnabled, q.markingEnabled) : undefined,
+    q.markingGroup ? eq(products.markingGroup, q.markingGroup) : undefined,
     q.productKindId ? eq(products.productKindId, q.productKindId) : undefined,
     q.categoryId
       ? q.subtree === false

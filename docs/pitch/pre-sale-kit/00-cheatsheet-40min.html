@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Шпаргалка на первую встречу (40 минут) — FutureERP</title>
+  <style>
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --line-soft: #e2e8f0;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --accent: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --warn-bg: #fffbeb;
+  --warn-line: #f59e0b;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm 13mm 15mm 13mm;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+}
+.toolbar a { color: #93c5fd; text-decoration: none; font-weight: 500; }
+.toolbar a:hover { text-decoration: underline; }
+.toolbar-actions { display: flex; gap: 10px; align-items: center; }
+.btn-print {
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-print:hover { background: #1d4ed8; }
+
+.sheet {
+  max-width: 210mm;
+  margin: 18px auto 36px;
+  padding: 16mm 15mm;
+  background: var(--surface);
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
+  border-radius: 6px;
+}
+
+.doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 14px;
+}
+.doc-brand {
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.doc-title {
+  margin: 0;
+  font-size: 17pt;
+  line-height: 1.2;
+}
+.doc-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 9.5pt;
+}
+.doc-badge {
+  white-space: nowrap;
+  font-size: 8.5pt;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+}
+
+.meta-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 18px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 9.5pt;
+}
+.meta-field { display: flex; gap: 6px; align-items: baseline; }
+.meta-field span { color: var(--muted); white-space: nowrap; }
+.meta-line { flex: 1; border-bottom: 1px solid #94a3b8; min-height: 14px; }
+
+h2 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  font-size: 13pt;
+  border-bottom: 1.5px solid var(--line);
+  break-after: avoid;
+}
+h3 {
+  margin: 14px 0 6px;
+  font-size: 11pt;
+  color: #1e3a8a;
+  break-after: avoid;
+}
+p { margin: 6px 0; }
+ul, ol { margin: 6px 0 10px; padding-left: 20px; }
+li { margin: 3px 0; }
+
+ul.checklist { list-style: none; padding-left: 2px; }
+ul.checklist li { display: flex; align-items: flex-start; gap: 8px; margin: 5px 0; }
+.chk {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  margin-top: 2px;
+  border: 1.4px solid #334155;
+  border-radius: 2px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+  font-size: 9pt;
+}
+th, td {
+  border: 1px solid var(--line);
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #f1f5f9;
+  font-weight: 600;
+  color: var(--ink);
+}
+tr { break-inside: avoid; }
+table.survey-table td.notes-col {
+  min-width: 34%;
+  height: 30px;
+  background: #ffffff;
+}
+table.blank-form td { height: 28px; }
+
+blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  border-left: 3px solid var(--warn-line);
+  font-size: 9.5pt;
+  break-inside: avoid;
+}
+pre {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+hr { border: 0; border-top: 1px solid var(--line-soft); margin: 14px 0; }
+
+.notes-box {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  break-inside: avoid;
+}
+.notes-box-title { font-weight: 600; font-size: 9.5pt; color: var(--muted); margin-bottom: 6px; }
+.notes-lines { display: flex; flex-direction: column; gap: 18px; margin-top: 10px; }
+.notes-lines div { border-bottom: 1px dotted #94a3b8; height: 1px; }
+
+.page-break { break-before: page; }
+
+/* Карточки оглавления */
+.kit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+.kit-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kit-card h3 { margin: 4px 0; font-size: 11.5pt; color: var(--ink); }
+.kit-card p { margin: 0; font-size: 9.3pt; color: var(--muted); }
+.kit-tag {
+  display: inline-block;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.kit-link {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+.kit-link:hover { background: #dbeafe; }
+
+@media print {
+  body { background: #fff; font-size: 9.5pt; }
+  .no-print { display: none !important; }
+  .sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div><a href="index.html">← К оглавлению комплекта</a></div>
+    <div class="toolbar-actions">
+      <button class="btn-print" onclick="window.print()">Печать / Сохранить в PDF</button>
+    </div>
+  </div>
+  <main class="sheet">
+    <header class="doc-header">
+      <div>
+        <div class="doc-brand">FutureERP · Предпродажное обследование</div>
+        <h1 class="doc-title">Шпаргалка на первую встречу (40 минут)</h1>
+        <p class="doc-sub">Топ-10 вопросов, квалификация MEDDICC, цена бездействия и скрипты работы с возражениями</p>
+      </div>
+      <div class="doc-badge">Экспресс-диагностика</div>
+    </header>
+    <div class="meta-strip">
+  <div class="meta-field"><span>Клиент / завод:</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Дата:</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Участники (ФИО, роль):</span><div class="meta-line"></div></div>
+  <div class="meta-field"><span>Консультант FutureERP:</span><div class="meta-line"></div></div>
+</div>
+    <h2>0.1. Шпаргалка на 1 экран (40-минутная первая встреча)</h2>
+<p>Если времени мало, эти <strong>10 вопросов</strong> за 40 минут покажут масштаб завода, главную боль и все скрытые доработки:</p>
+<table><thead><tr><th>#</th><th>Вопрос на встрече</th><th>Что ищем (и почему это критично)</th></tr></thead><tbody><tr><td>1</td><td>Проведите по одному заказу: от заявки клиента до денег на счёте. Где заказ чаще всего застревает?</td><td>Главный разрыв O2C и ядро боли для демо.</td></tr><tr><td>2</td><td>Тип производства: серийное, позаказное или проектное? Сколько позиций номенклатуры и спецификаций, и кто их держит актуальными?</td><td>Готовность к MRP и объём очистки данных (если BOM в головах — это отдельный этап).</td></tr><tr><td>3</td><td>Есть ли многопередельные полуфабрикаты, <strong>встречный выпуск</strong> (цех А ↔ цех Б) или давальческое сырьё?</td><td><strong>Красный флаг по себестоимости:</strong> кольцевой/встречный выпуск требует СЛАУ-закрытия, а не простого распределения.</td></tr><tr><td>4</td><td>Как распределяете косвенные расходы (ОПР/ОХР) и учитываете возвратные отходы/брак?</td><td>Проверка, укладывается ли закрытие месяца в стандарт FutureERP.</td></tr><tr><td>5</td><td>Как сейчас планируете цех и закупки: Excel, 1С, «на планёрке»? Откуда берутся дефициты и срывы сроков?</td><td>Точка входа для MRP I, «Сигналов MRP» и APS-планировщика.</td></tr><tr><td>6</td><td>Есть ли адресный склад, партии/сроки годности, маркировка «Честный ЗНАК», своя доставка/автопарк?</td><td>Проверка отраслевых пробелов (Честный ЗНАК/весы/ТСД = GAP; свой автопарк = сильное УТП FutureERP).</td></tr><tr><td>7</td><td>Что должно остаться в 1С (регламентный учёт/налоги), а что переезжает в ERP? Конфигурация 1С типовая или переписанная?</td><td>Граница проекта и сложность обмена по 1С EnterpriseData.</td></tr><tr><td>8</td><td>Сколько пользователей, кому нужно скрывать себестоимость/закупочные цены/ЗП? Есть ли филиалы или иностранные сотрудники?</td><td>Проверка FLS, <code>record_scope</code> по подразделениям, Country Packs и чатов с автопереводом.</td></tr><tr><td>9</td><td>Что будет с открытыми заказами и НЗП в цехе на дату запуска — добиваете в старой системе или переносим?</td><td>Самый частый риск срыва cutover на производстве.</td></tr><tr><td>10</td><td>Сколько в деньгах или часах стоит текущая проблема за год, кто принимает решение и кто будет главным key user?</td><td>Цена бездействия + квалификация (MEDDICC) перед предложением платной диагностики.</td></tr></tbody></table>
+<hr />
+<div class="page-break"></div>
+<h3>2.3. MEDDICC-чеклист перед выездом</h3>
+<table><thead><tr><th>Элемент</th><th>Вопрос себе</th><th>Признак «идём»</th></tr></thead><tbody><tr><td><strong>M</strong>etrics</td><td>Какую метрику улучшит проект?</td><td>Клиент называет сроки, брак, маржу, оборачиваемость</td></tr><tr><td><strong>E</strong>conomic buyer</td><td>Кто подписывает деньги?</td><td>Собственник/гендиректор доступен</td></tr><tr><td><strong>D</strong>ecision criteria</td><td>По каким критериям выберут?</td><td>Цена, срок, отраслевой опыт, риски</td></tr><tr><td><strong>D</strong>ecision process</td><td>Как принимают решение?</td><td>Понятны этапы, участники, даты</td></tr><tr><td><strong>I</strong>dentify pain</td><td>Какая боль главная?</td><td>Названа самим клиентом и измерена</td></tr><tr><td><strong>C</strong>hampion</td><td>Кто внутри продвигает?</td><td>Есть заинтересованный руководитель</td></tr><tr><td><strong>C</strong>ompetition</td><td>С кем сравнивают?</td><td>1С, Odoo, самописная система, «ничего не делать»</td></tr></tbody></table>
+<h3>2.2. Красные флаги (не ехать или ехать только за деньги)</h3>
+<ul><li>«Пришлите презентацию, мы посмотрим» — нет боли и нет вовлечённости.</li><li>Бесплатный тест без срока и без ответственного.</li><li>Десять доработок, из которых ни одна не нужна другим компаниям ниши.</li><li>Нет доступа к собственнику или финансовому директору.</li><li>Все данные «в головах», отказываются показывать цифры и документы.</li><li>Тендер с неизвестным бюджетом и победителем-франчайзи.</li><li>«Нам надо как в 1С, только бесплатно».</li><li>Требуют подписать NDA до обсуждения самой задачи — допустимо, но проверяем адекватность.</li></ul>
+<h3>2.5. Цена бездействия</h3>
+<p>Формула для разговора с собственником:</p>
+<pre>Потери в год =
+  (часы ручной работы × стоимость часа × 52)
++ (потерянные заказы × средняя маржа)
++ (излишние запасы × стоимость хранения)
++ (штрафы и срывы сроков)
++ (ошибки в себестоимости × объём)
++ (упущенная скидка поставщика из-за поздних заказов)</pre>
+<p>Пример: 3 сотрудника × 6 ч/нед × 1 500 ₽ × 52 = <strong>1,4 млн ₽/год</strong> только на ручном переносе данных. Это якорь для пилота и первого этапа.</p>
+<hr />
+<div class="page-break"></div>
+<h3>14.1. Открытие встречи</h3>
+<blockquote>«Спасибо, что нашли время. Мы делаем ERP для производственных компаний: заказы, производство, склад, деньги и себестоимость в одной системе. Сегодня я хочу не столько показывать, сколько понять, как у вас устроена работа, — и честно сказать, где мы поможем, а где нет. Если будет смысл, в конце покажу на вашем примере и предложу следующий шаг. Договорились?»</blockquote>
+<h3>14.4. Закрытие на следующий шаг</h3>
+<blockquote>«Судя по тому, что вы рассказали, главная боль — [их слова]. Предлагаю платную диагностику за [срок]: мы посмотрим процессы, данные и права, покажем карту и смету. Стоимость зачитывается в пилот. Если решим не идти — отчёт останется у вас. Когда удобно начать?»</blockquote>
+<h3>14.5. Возражения</h3>
+<table><thead><tr><th>Возражение</th><th>Ответ</th></tr></thead><tbody><tr><td>«У нас уникальное производство»</td><td>«Уникальны продукты, а процессы похожи. Покажем на вашем примере; если чего-то нет — оценим доработку и срок».</td></tr><tr><td>«Дорого»</td><td>«Давайте посчитаем цену бездействия: [часы/потери]. Пилот стоит меньше, чем год ручной работы».</td></tr><tr><td>«У нас уже есть 1С»</td><td>«1С остаётся для регламентного учёта. Мы закрываем производство, склад и управление; обмен настроим».</td></tr><tr><td>«Сотрудники не будут пользоваться»</td><td>«Поэтому обучение и key users — часть плана. Покажем простые сценарии и соберём обратную связь до запуска».</td></tr><tr><td>«Нет времени на обследование»</td><td>«Есть формат 3 дня: минимум вашего времени, максимум вопросов. Дальше — по вашему решению».</td></tr><tr><td>«Дайте бесплатный тест»</td><td>«Бесплатно — экспресс-диагностика. Дальше платная диагностика или пилот: это проверка ценности, а не трата».</td></tr><tr><td>«Нужно подумать»</td><td>«Конечно. Что нужно, чтобы решить? Кого подключить? Давайте зафиксируем дату следующего шага».</td></tr><tr><td>«А если вы исчезнете?»</td><td>«Систему можно развернуть на вашем сервере (on-prem), все данные в открытом PostgreSQL и файлах S3 выгружаются целиком без привязки к вендору. Для Enterprise возможен договор эскроу исходного кода».</td></tr><tr><td>«Нужны доработки под нас»</td><td>«Проверим, что решается настройкой. Если нужна разработка — оценим отдельно и покажем, нужно ли это другим».</td></tr><tr><td>«Безопасность данных»</td><td>«RLS, роли, права на поля, 2FA, аудит, резервные копии. Можно развернуть в вашем контуре».</td></tr></tbody></table>
+    <div class="notes-box">
+  <div class="notes-box-title">Заметки консультанта, договорённости и открытые вопросы</div>
+  <div class="notes-lines"><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div>
+</div>
+  </main>
+</body>
+</html>
