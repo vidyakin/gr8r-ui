@@ -151,6 +151,13 @@ export interface WhiteboardUpdateInput {
   viewport?: WbViewport;
 }
 
+export interface WhiteboardAiGenerateInput {
+  entityType?: WhiteboardEntityType;
+  entityId?: string;
+  prompt?: string;
+  title?: string;
+}
+
 export function useWhiteboardsApi() {
   const ws = useWsId();
   const qc = useQueryClient();
@@ -173,6 +180,8 @@ export function useWhiteboardsApi() {
         const payload = { ...body, ...(body.elements ? { elements: body.elements.map(toApiElement) } : {}) };
         return normalizeDetail(await call<RawWhiteboardDetail>(ws, 'POST', '/whiteboards', payload));
       }),
+    aiGenerate: (body: WhiteboardAiGenerateInput) =>
+      run(async () => normalizeDetail(await call<RawWhiteboardDetail>(ws, 'POST', '/whiteboards/ai-generate', body))),
     update: (id: string, body: WhiteboardUpdateInput, quiet = false) =>
       run(async () => {
         const payload = { ...body, ...(body.elements ? { elements: body.elements.map(toApiElement) } : {}) };
