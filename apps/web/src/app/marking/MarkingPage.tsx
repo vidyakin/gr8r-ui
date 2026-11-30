@@ -16,8 +16,9 @@ import { MarkingDocsTab } from './MarkingDocsTab';
 import { MarkingOrdersTab } from './MarkingOrdersTab';
 import { MarkingOverviewTab } from './MarkingOverviewTab';
 import { MarkingSyncTab } from './MarkingSyncTab';
+import { MarkingUnintroducedTab } from './MarkingUnintroducedTab';
 
-const TABS = ['overview', 'orders', 'codes', 'documents', 'sync'] as const;
+const TABS = ['overview', 'orders', 'codes', 'documents', 'unintroduced', 'sync'] as const;
 type TabId = (typeof TABS)[number];
 
 function tabFromPath(pathname: string): TabId | null {
@@ -71,6 +72,7 @@ export function MarkingPage() {
                 <Tab value="orders">{t('marking.tabs.orders')}</Tab>
                 <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
                 <Tab value="documents">{t('marking.tabs.documents')}</Tab>
+                <Tab value="unintroduced">{t('marking.tabs.unintroduced')}</Tab>
                 <Tab value="sync">{t('marking.tabs.sync')}</Tab>
               </TabsList>
             </Tabs>
@@ -79,7 +81,8 @@ export function MarkingPage() {
             {tab === 'orders' ? <MarkingOrdersTab ws={ws} isAdmin={isAdmin} />
               : tab === 'codes' ? <MarkingCodesTab />
                 : tab === 'documents' ? <MarkingDocsTab />
-                  : tab === 'sync' ? <MarkingSyncTab />
+                  : tab === 'unintroduced' ? <MarkingUnintroducedTab />
+                    : tab === 'sync' ? <MarkingSyncTab />
                     : <MarkingOverviewTab />}
           </div>
         </>

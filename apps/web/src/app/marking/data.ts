@@ -131,3 +131,94 @@ export function useRunMarkingSync() {
 export type MarkingOrder = JsonResult<MarkingApi['orders']['$get']>['items'][number];
 export type MarkingOrdersPage = JsonResult<MarkingApi['orders']['$get']>;
 export type MarkingOrderBasis = JsonResult<MarkingApi['orders']['basis']['$get']>;
+
+/* ---------- выпуск: коды в строках, отчёт о нанесении и ввод в оборот (задача 1379, п. 9 плана) ---------- */
+
+export type ProductionMarking = JsonResult<MarkingApi['production'][':id']['$get']>;
+export type ProductionMarkingLine = ProductionMarking['lines'][number];
+export type ProductionMarkingDocument = ProductionMarking['documents'][number];
+export type ProductionMarkingPrepareResult = JsonResult<MarkingApi['production'][':id']['prepare']['$post']>;
+export type ProductionMarkingPrepared = ProductionMarkingPrepareResult['documents'][number];
+export type MarkingUnintroducedPage = JsonResult<MarkingApi['unintroduced']['$get']>;
+export type MarkingUnintroduced = MarkingUnintroducedPage['items'][number];
+
+/** Блок маркировки выпуска: строки с кодами, документы ЧЗ и проблемы, мешающие отправке */
+export function useProductionMarking(docId: string, enabled = true) {
+  const ws = useWsId();
+  const module = useModuleReady('marking');
+  return useQuery({
+    queryKey: [...markingKey(ws), 'production', docId],
+    enabled: module && enabled && !!docId,
+    queryFn: () => ok(apiFor(ws).marking.production[':id'].$get({ param: { id: docId } })),
+  });
+}
+
+const productionKey = (ws: string, docId: string) => [...markingKey(ws), 'production', docId] as const;
+
+/** Привязка кодов: список из сканера/файла, автоподбор из напечатанных или только номер ВСД */
+export function useAttachProductionCodes(docId: string) {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      lines: { lineId: string; auto?: boolean; codes?: string[]; vsdUuid?: string | null }[];
+    }) => ok(apiFor(ws).marking.production[':id'].attach.$post({ param: { id: docId }, json: body })),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: productionKey(ws, docId) });
+      await qc.invalidateQueries({ queryKey: [...markingKey(ws), 'codes'] });
+    },
+  });
+}
+
+/** Подготовка тела отчёта о нанесении и base64 для подписи УКЭП в браузере */
+export function usePrepareProductionMarking(docId: string) {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => ok(apiFor(ws).marking.production[':id'].prepare.$post({ param: { id: docId } })),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: productionKey(ws, docId) }); },
+  });
+}
+
+/** Отправка подписанного отчёта о нанесении; после принятия сервис сам отправляет ввод в оборот */
+export function useSendProductionMarking(docId: string) {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { documentId: string; signature?: string }) =>
+      ok(apiFor(ws).marking.production[':id'].send.$post({ param: { id: docId }, json: body })),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: productionKey(ws, docId) });
+      await qc.invalidateQueries({ queryKey: [...markingKey(ws), 'documents'] });
+      await qc.invalidateQueries({ queryKey: [...markingKey(ws), 'unintroduced'] });
+    },
+  });
+}
+
+/** Ручной опрос статуса документа ЧЗ (то же делает воркер) */
+export function usePollMarkingDocument() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (documentId: string) => ok(apiFor(ws).marking.documents[':id'].poll.$post({ param: { id: documentId } })),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: markingKey(ws) });
+    },
+  });
+}
+
+/** Отчёт «Не введено в оборот»: проведённые выпуски с кодами не в статусе `introduced` */
+export function useUnintroduced(filter: { organizationId?: string; limit: number; offset: number }) {
+  const ws = useWsId();
+  const enabled = useModuleReady('marking');
+  return useQuery({
+    queryKey: [...markingKey(ws), 'unintroduced', filter],
+    enabled,
+    queryFn: () => ok(apiFor(ws).marking.unintroduced.$get({ query: {
+      organizationId: filter.organizationId || undefined,
+      limit: String(filter.limit),
+      offset: String(filter.offset),
+    } })),
+    placeholderData: prev => prev,
+  });
+}

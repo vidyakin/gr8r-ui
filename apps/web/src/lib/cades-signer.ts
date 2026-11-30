@@ -126,7 +126,9 @@ export class FakeBrowserSigner implements BrowserSigner {
   }
 
   async signDetached(dataBase64: string, certificateId: string): Promise<string> {
-    if (certificateId !== 'demo' || !/^fake-crpt:[a-f0-9]{64}$/.test(atob(dataBase64))) throw new Error('Invalid demo challenge');
+    // Демо-подпись возвращает данные как есть: так же подписываются и строка авторизации, и тело документа ЧЗ.
+    // Проверяем только, что это непустой base64 — промышленный контур всегда идёт через КриптоПро.
+    if (certificateId !== 'demo' || !dataBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)) throw new Error('Invalid demo signature payload');
     return dataBase64;
   }
 }

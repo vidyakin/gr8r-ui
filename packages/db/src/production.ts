@@ -20,6 +20,7 @@ import { bomLines, companies, defectReasons, documentLines, documents, manufactu
 import { FINAL_STAGE, itemStagePlan, listProductionKinds, stageDef, stageKey, type StageDef } from './production-stages';
 import { checkParamValues, loadSpecParams, resolveSpecForProduct, specParamFields } from './specs';
 import { ensureVariant, isVariant } from './variants';
+import { assertProductionMarkingUnsent, releaseProductionMarking } from './marking-production';
 import { uuidv7 } from './uuid';
 
 export type ItemRow = typeof manufacturedItems.$inferSelect;
@@ -2451,8 +2452,10 @@ DOCUMENT_HOOKS.production = {
       await db.update(productionItems).set({ stageCost: fmt(cost), ...(dec(it.defectQty) > 0n ? { defectUnitCost: unit !== undefined ? fmt(unit, 4) : null } : {}) }).where(eq(productionItems.id, it.id));
     }
   },
-  /** Отмена проведения промежуточного этапа, если следующий этап уже выполнен, запрещена */
-  beforeUnpost: async (db, _ctx, doc) => {
+  /** Отмена проведения промежуточного этапа, если следующий этап уже выполнен, запрещена.
+      Отправленный в ЧЗ документ маркировки держит коды: сначала отзыв в ЧЗ (задача 1379) */
+  beforeUnpost: async (db, ctx, doc) => {
+    await assertProductionMarkingUnsent(db, ctx, doc.id);
     // выпуск вошёл в проведённое распределение материалов: сначала снимите с проведения распределение
     const allocs = await db
       .selectDistinct({ id: documents.id, type: documents.type, number: documents.number })
@@ -2511,8 +2514,10 @@ DOCUMENT_HOOKS.production = {
         .onConflictDoNothing();
     }
   },
-  /** После отмены проведения: резерв снимается, факт по составу обнуляется */
+  /** После отмены проведения: резерв снимается, факт по составу обнуляется; коды, ещё не ушедшие
+      в ЧЗ, отвязываются от строк выпуска (журнал `marking_events`, задача 1379) */
   afterUnpost: async (db, ctx, doc) => {
+    await releaseProductionMarking(db, ctx, doc.id);
     const { items, components } = await loadPlan(db, doc.id);
     // давальские движения выпуска откатываются (сырьё и продукция давальца)
     await revertCustomerStockMoves(db, ctx.workspaceId, doc.id);

@@ -21,6 +21,7 @@ import { SupplierStatusBadge } from '../portal/SupplierStatusBadge';
 import { vatLabel } from './vat';
 import { PayControls } from '../money/PayControls';
 import { useSnapshot } from '../production/data';
+import { useModuleReady } from '../licensing/data';
 import { MaterialModeField, WasteHeaderFields, WasteTab } from '../production/WasteTab';
 import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArticleMap, useCostItems, useDocsApi, useDocTemplates, useDocument, useOrganizations, useProcessingOrders, useWarehouseBins, useWarehouses, type WarehouseBin, type DocDetail, type DocLink } from './data';
 import { QuoteVariants } from './quote-variants';
@@ -36,6 +37,7 @@ import { SerialsButton } from './serials-ui';
 import { BatchButton } from './batch-ui';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
+import { ProductionMarkingTab } from './ProductionMarkingTab';
 import { QcTab } from './QcTab';
 import { DocTabs, type DocTab } from './doc-tabs';
 import { DocLoyaltyFields } from './DocLoyalty';
@@ -256,6 +258,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const ws = useWsId();
   // Отраслевая опция «Пищевое производство» (задача 1258): без неё поля партии в строках нет (колонки таблицы не меняются)
   const foodIndustry = useIndustry('food');
+  /** Блок маркировки в выпуске — только при модуле `marking` в тарифе (задача 1379) */
+  const markingReady = useModuleReady('marking');
   const rawApi = useDocsApi();
   /** Ответ сервера (карточка документа) сразу попадает в кэш: форма видит новый статус и номер без ожидания повторного запроса */
   const api = React.useCallback(
@@ -1112,6 +1116,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             </table>
           </section>
       ),
+    },
+    doc.type === 'production' && markingReady && {
+      id: 'marking',
+      label: t('marking.production.tab'),
+      content: <ProductionMarkingTab docId={doc.id} />,
     },
     (doc.type === 'customer_order' || doc.type === 'realization' || doc.type === 'work_order') && {
       id: 'delivery',

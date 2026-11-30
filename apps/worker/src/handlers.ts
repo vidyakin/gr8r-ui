@@ -4,12 +4,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { BANK_SYNC_JOB, EMAIL_SEND_JOB, syncMailbox, sendQueuedEmail, buildPrintData, OBJECT_REPORT_JOB, runScheduledObjectReport, renderContractDocxFile, renderContractHtml, renderDocumentHtml, settlementActHtml, transportWaybillPrintData, DISTRIBUTE_JOB, GEOCODE_JOB, OPTIMIZE_JOB, executeRoutingRun, runGeocode, createFieldIndex, integrationRuntime, processYooPayment, syncConnection, YOOKASSA_PAYMENT_JOB, addVersion, createAttachment, contractFiles, documentExports, documentFiles, documents, dropFieldIndex, entities, events, fields, getEstimateImport, isUuid, jobs, processDeliveryNotification, saveEstimateImportAi, withContext, type Db, type Sql } from '@erp/db';
 import { DELIVERY_NOTIFY_JOB, FIELD_TYPES, renderPrintForm, renderTransportWaybill, TransientError, type EstimatePdfRegion, type EstimateTableFile, type FieldType, type PrintForm } from '@erp/shared';
-import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent, MARKING_POLL_ORDER_JOB } from '@erp/db';
+import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent, MARKING_POLL_DOCUMENT_JOB, MARKING_POLL_ORDER_JOB } from '@erp/db';
 import { extractEstimateRegions, extractEstimateRows } from './ai/estimate-extract';
 import { llmRuntime } from './ai/llm';
 import { sync1cChannel } from './integrations-1c-sync';
 import { runClosePeriod } from './production-closing';
 import { MARKING_POLL_MAX_TRIES, runMarkingPollOrder, scheduleMarkingPoll } from './marking-orders';
+import { MARKING_DOCUMENT_POLL_MAX_TRIES, runMarkingPollDocument, scheduleMarkingDocumentPoll } from './marking-docs';
 import { executeRun } from './flows/engine';
 import { startRunsForEvent } from './flows/triggers';
 import { enqueueWebhooksForEvent } from './webhooks';
@@ -203,6 +204,18 @@ export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise
     if (result.status !== 'sent' && result.status !== 'polling') return;
     if (tries >= MARKING_POLL_MAX_TRIES) throw new Error('marking.poll_order job: the CRPT order is still not ready');
     await scheduleMarkingPoll(h.sql, job.workspaceId, payload.orderId, tries + 1);
+  },
+  /** Документ ЧЗ выпуска (отчёт о нанесении, ввод в оборот): пока ЧЗ его обрабатывает, опрос переносится на минуту.
+      Принятый отчёт переводит коды в `applied` и готовит ввод в оборот; принятый ввод — в `introduced` */
+  [MARKING_POLL_DOCUMENT_JOB]: async (job, h) => {
+    const payload = job.payload as { documentId?: unknown; tries?: unknown };
+    if (!isUuid(payload.documentId)) throw new Error('marking.poll_document job: payload.documentId must be a uuid');
+    const tries = typeof payload.tries === 'number' && Number.isInteger(payload.tries) && payload.tries >= 0 ? payload.tries : 0;
+    const state = await runMarkingPollDocument(h.sql, job.workspaceId, payload.documentId);
+    const document = state.documents.find(row => row.id === payload.documentId);
+    if (!document || (document.status !== 'sent' && document.status !== 'processing')) return;
+    if (tries >= MARKING_DOCUMENT_POLL_MAX_TRIES) throw new Error('marking.poll_document job: CRPT is still processing the document');
+    await scheduleMarkingDocumentPoll(h.sql, job.workspaceId, payload.documentId, tries + 1);
   },
   /** Выполнение (или продолжение после задержки / повтора) запуска автоматизации */
   'flow.run': async (job, h) => {

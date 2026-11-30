@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ContentInfo, EncapsulatedContent, id_data, id_signedData, SignedData } from '@peculiar/asn1-cms';
 import { AsnParser, AsnSerializer, OctetString } from '@peculiar/asn1-schema';
-import { isValidGtin, parseMarkingCode, type MarkingEnv, type MarkingGroup, type MarkingSerialMethod } from '@erp/shared';
+import { isValidGtin, parseMarkingCode, type MarkingDocumentType, type MarkingEnv, type MarkingGroup, type MarkingSerialMethod } from '@erp/shared';
 
 export interface CrptConnection {
   env: MarkingEnv;
@@ -42,6 +42,43 @@ export interface CrptOrderState {
   error?: string;
 }
 
+/** Позиция документа маркировки: GTIN, количество и коды. Для молочки — ВСД «Меркурия» и даты партии;
+    ЧЗ сверяет ВСД с «Меркурием» при вводе в оборот (план, п. 9). */
+export interface CrptDocumentItem {
+  gtin: string;
+  quantity: number;
+  codes: string[];
+  producedAt?: string | null;
+  expiresAt?: string | null;
+  vsdUuid?: string | null;
+}
+
+/** Документ маркировки: отчёт о нанесении (`utilisation`) или ввод в оборот (`introduce`). */
+export interface CrptMarkingDocument {
+  docType: Extract<MarkingDocumentType, 'utilisation' | 'introduce'>;
+  markingGroup: MarkingGroup;
+  inn: string;
+  items: CrptDocumentItem[];
+}
+
+/** Ошибка ЧЗ по конкретному коду: код, который не принят, и причина */
+export interface CrptCodeError {
+  code: string;
+  message: string;
+}
+
+/** Состояние обработки документа ЧЗ. `processing` — ещё в работе (повторить опрос), `rejected` — документ отклонён. */
+export interface CrptDocumentState {
+  status: 'processing' | 'accepted' | 'rejected';
+  error?: string;
+  codeErrors?: CrptCodeError[];
+}
+
+export interface CrptDocumentResult {
+  documentId: string;
+  state: CrptDocumentState;
+}
+
 export interface CrptClient {
   readonly simulated?: boolean;
   createAuthChallenge(connection: CrptConnection, nonce: string): Promise<CrptChallenge>;
@@ -53,6 +90,13 @@ export interface CrptClient {
   getOrderStatus(connection: CrptConnection, orderId: string): Promise<CrptOrderState>;
   /** Забрать блок кодов заказа: from — смещение, count — размер блока */
   fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number }): Promise<string[]>;
+  /** Отчёт о нанесении в СУЗ-Облако: подпись CAdES-BES строит браузер пользователя (УКЭП), ключи у нас не хранятся */
+  submitUtilisation(connection: CrptConnection, document: CrptMarkingDocument, signature: string): Promise<CrptDocumentResult>;
+  /** Ввод в оборот в True API: авторизация токеном (постоянный из ЛК либо полученный подписью днём), подпись не нужна */
+  submitIntroduce(connection: CrptConnection, document: CrptMarkingDocument, token?: string | null): Promise<CrptDocumentResult>;
+  /** Статус обработки документа ЧЗ: опрос воркера и кнопка «Опросить» в выпуске.
+      Для ввода в оборот нужен тот же токен True API, которым он отправлялся (или постоянный токен ЛК). */
+  getDocumentStatus(connection: CrptConnection, documentId: string, docType: CrptMarkingDocument['docType'], token?: string | null): Promise<CrptDocumentState>;
 }
 
 const URLS = {
@@ -172,6 +216,46 @@ export class HttpCrptClient implements CrptClient {
       return typeof code === 'string' && code ? [code] : [];
     });
   }
+
+  /** Отчёт о нанесении в СУЗ-Облако. Точный путь и поля сверяются в песочнице (шаг 0 плана):
+      по открытым SDK отчёт принимает клиентский токен подключения, а тело — позиции GTIN и коды; подпись — CAdES-BES. */
+  async submitUtilisation(connection: CrptConnection, document: CrptMarkingDocument, signature: string): Promise<CrptDocumentResult> {
+    const { url, headers } = this.oms(connection, '/utilisation');
+    const res = await this.request(url, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...document, signature }),
+    });
+    return parseSubmittedDocument(await res.json());
+  }
+
+  /** Ввод в оборот True API: постоянный токен ЛК или токен, полученный подписью; даты партии и ВСД — в позициях. */
+  async submitIntroduce(connection: CrptConnection, document: CrptMarkingDocument, token?: string | null): Promise<CrptDocumentResult> {
+    const res = await this.request(`${URLS[connection.env].true}/api/v3/true-api/cises/introduce`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : connection.apiKey ? { 'X-Api-Key': connection.apiKey } : {}),
+      },
+      body: JSON.stringify(document),
+    });
+    return parseSubmittedDocument(await res.json());
+  }
+
+  /** Статус документа: отчёт о нанесении живёт в СУЗ, ввод в оборот — в True API */
+  async getDocumentStatus(connection: CrptConnection, documentId: string, docType: CrptMarkingDocument['docType'], token?: string | null): Promise<CrptDocumentState> {
+    if (docType === 'utilisation') {
+      const { url, headers } = this.oms(connection, `/documents/${encodeURIComponent(documentId)}`);
+      return parseDocumentState(await this.request(url, { headers }).then(res => res.json()));
+    }
+    const res = await this.request(`${URLS[connection.env].true}/api/v3/true-api/documents/${encodeURIComponent(documentId)}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(!token && connection.apiKey ? { 'X-Api-Key': connection.apiKey } : {}),
+      },
+    });
+    return parseDocumentState(await res.json());
+  }
 }
 
 export class FakeCrptClient implements CrptClient {
@@ -234,6 +318,50 @@ export class FakeCrptClient implements CrptClient {
     return codes;
   }
 
+  /** Документы маркировки тестового контура. Состояние запоминаем: опрос после отправки отдаёт тот же результат.
+      Правила явные и повторяемые (как у кодов): серийник кода на `REJECT` — документ отклонён с ошибкой по коду,
+      на `HOLD` — ещё в работе; остальные принимаются сразу, чтобы демо и тесты проходили весь путь без ожидания. */
+  private readonly documents = new Map<string, CrptDocumentState>();
+
+  async submitUtilisation(connection: CrptConnection, document: CrptMarkingDocument, signature: string): Promise<CrptDocumentResult> {
+    if (connection.env !== 'sandbox') throw new Error('Fake CRPT requires sandbox');
+    if (!signature) throw new Error('Invalid fake signature');
+    return this.submit(connection, document);
+  }
+
+  async submitIntroduce(connection: CrptConnection, document: CrptMarkingDocument, token?: string | null): Promise<CrptDocumentResult> {
+    await this.ping(connection);
+    if (!token?.startsWith('fake-crpt.') && !connection.apiKey) throw new Error('Invalid fake token');
+    return this.submit(connection, document);
+  }
+
+  async getDocumentStatus(_connection: CrptConnection, documentId: string): Promise<CrptDocumentState> {
+    return this.documents.get(documentId) ?? { status: 'accepted' };
+  }
+
+  private submit(connection: CrptConnection, document: CrptMarkingDocument): CrptDocumentResult {
+    const codes = document.items.flatMap(item => item.codes);
+    const rejected = codes.filter(code => /^REJECT/i.test(parseMarkingCode(code)?.serial ?? code));
+    const warned = codes.filter(code => /^WARN/i.test(parseMarkingCode(code)?.serial ?? code));
+    const state: CrptDocumentState = rejected.length
+      ? {
+          status: 'rejected',
+          error: 'The CRPT rejected the marking document',
+          codeErrors: rejected.map(code => ({ code, message: 'Rejected by CRPT (fake)' })),
+        }
+      : codes.some(code => /^HOLD/i.test(parseMarkingCode(code)?.serial ?? code))
+        ? { status: 'processing' }
+        : warned.length
+          // документ принят, но ЧЗ забраковал отдельные коды: ввод в оборот пойдёт только по принятым
+          ? { status: 'accepted', codeErrors: warned.map(code => ({ code, message: 'Rejected code in an accepted document (fake)' })) }
+          : { status: 'accepted' };
+    // Идентификатор детерминирован по виду, организации, группе и кодам: повторная отправка не плодит документы
+    const hash = createHash('sha256').update(`${document.docType}:${connection.inn}:${document.markingGroup}:${codes.join('|')}`).digest('hex').slice(0, 24);
+    const documentId = `fake-${document.docType}-${hash}`;
+    this.documents.set(documentId, state);
+    return { documentId, state };
+  }
+
   private parseOrderId(orderId: string): { gtin: string; quantity: number } {
     const match = /^fake-(\d{14})-([0-9a-z]{1,6})-([0-9a-f]{24})$/.exec(orderId);
     if (!match) throw new Error('Invalid fake order id');
@@ -266,6 +394,36 @@ export function setCrptClient(client?: CrptClient) {
 export function getCrptClient(env: MarkingEnv): CrptClient {
   if (env === 'prod') return httpClient;
   return override ?? (process.env.CRPT_SANDBOX_FAKE === '1' ? fakeClient : httpClient);
+}
+
+/* ---------------- разбор ответа документов маркировки ---------------- */
+
+/** Разбор ответа ЧЗ на отправку документа: идентификатор и состояние. Формат ответа — по открытым SDK, сверить в песочнице */
+function parseSubmittedDocument(data: unknown): CrptDocumentResult {
+  const row = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const documentId = asString(row.documentId) ?? asString(row.id) ?? asString(row.docId);
+  if (!documentId) throw new Error('Invalid CRPT document response');
+  return { documentId, state: parseDocumentState(row) };
+}
+
+/** Состояние документа ЧЗ: статус (в разных методах ЦРПТ называется по-разному), текст ошибки и ошибки по кодам */
+function parseDocumentState(data: unknown): CrptDocumentState {
+  const row = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const raw = (asString(row.status) ?? asString(row.state) ?? '').toUpperCase();
+  const message = asString(row.errorMessage) ?? asString(row.error);
+  const rejected = /REJECT|DECLINED|ERROR|CANCELLED/.test(raw);
+  const accepted = /ACCEPT|PROCESSED|DONE|CLOSED/.test(raw);
+  const state: CrptDocumentState = { status: rejected ? 'rejected' : accepted ? 'accepted' : 'processing' };
+  if (message) state.error = message.slice(0, 500);
+  const codes = Array.isArray(row.codeErrors) ? row.codeErrors : Array.isArray(row.errors) ? row.errors : [];
+  const codeErrors = codes.flatMap(item => {
+    const entry = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const code = asString(entry.cis) ?? asString(entry.code);
+    const text = asString(entry.errorMessage) ?? asString(entry.message) ?? asString(entry.error);
+    return code ? [{ code, message: (text ?? 'Rejected by CRPT').slice(0, 500) }] : [];
+  });
+  if (codeErrors.length) state.codeErrors = codeErrors;
+  return state;
 }
 
 /* ---------------- разбор ответа `cises/info` ---------------- */

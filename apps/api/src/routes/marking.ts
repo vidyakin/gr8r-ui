@@ -1,15 +1,17 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
-  bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes, importMarkingGtin,
-  listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns,
-  markingOrderBasis, markingOverview, pollMarkingOrder, printMarkingCodes, submitMarkingOrder, syncOrganizationMarkingCodes,
+  attachProductionMarkingCodes, bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder, exportMarkingCodes, importMarkingGtin,
+  listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns, listUnintroduced,
+  markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder, prepareProductionMarking, printMarkingCodes, productionMarkingState,
+  sendProductionMarking, submitMarkingOrder, syncOrganizationMarkingCodes,
   updateMarkingSettings, verifyAuthSignature,
 } from '@erp/db';
 import {
   idParam, markingAuthVerify, markingCodeEventsParams, markingCodeExport, markingCodePrint, markingCodesQuery,
   markingDocumentsQuery, markingImportGtin, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery,
-  markingOrganization, markingOverviewQuery, markingProductsBulk, markingSettingsUpdate, markingSyncRunsQuery,
+  markingOrganization, markingOverviewQuery, markingProductionAttach, markingProductionSend, markingProductsBulk, markingSettingsUpdate,
+  markingSyncRunsQuery, markingUnintroducedQuery,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
@@ -82,4 +84,23 @@ export const markingRoutes = new Hono<AppEnv>()
     c.header('Content-Disposition', `attachment; filename="${file.filename}"`);
     c.header('X-Content-Type-Options', 'nosniff');
     return c.body(file.body);
-  });
+  })
+  /* ---------- выпуск: коды в строках, отчёт о нанесении и ввод в оборот (п. 9 плана, задача 1379) ---------- */
+  // Состояние блока маркировки в документе выпуска: строки, коды, документы ЧЗ и что мешает отправке
+  .get('/production/:id', zValidator('param', idParam, validationHook), async c =>
+    c.json(await productionMarkingState(c.var.db, c.var.workspaceId, c.req.valid('param').id)))
+  // Привязка кодов к строкам: список из сканера/файла или автоподбор из напечатанных; здесь же номер ВСД
+  .post('/production/:id/attach', write, zValidator('param', idParam, validationHook), zValidator('json', markingProductionAttach, validationHook), async c =>
+    c.json(await attachProductionMarkingCodes(c.var.db, ctxOf(c), c.req.valid('param').id, c.req.valid('json'))))
+  // Подготовка тела отчёта о нанесении и base64 для подписи УКЭП в браузере (документ остаётся черновиком)
+  .post('/production/:id/prepare', write, zValidator('param', idParam, validationHook), async c =>
+    c.json(await prepareProductionMarking(c.var.db, ctxOf(c), c.req.valid('param').id)))
+  // Отправка подписанного отчёта о нанесении; после принятия СУЗ сервис отправляет ввод в оборот по токену True API
+  .post('/production/:id/send', write, zValidator('param', idParam, validationHook), zValidator('json', markingProductionSend, validationHook), async c =>
+    c.json(await sendProductionMarking(c.var.db, ctxOf(c), c.req.valid('param').id, c.req.valid('json'))))
+  // Ручной опрос документа ЧЗ: то же, что делает воркер по задаче marking.poll_document
+  .post('/documents/:id/poll', write, zValidator('param', idParam, validationHook), async c =>
+    c.json(await pollMarkingDocumentById(c.var.db, ctxOf(c), c.req.valid('param').id)))
+  // Отчёт «Не введено в оборот»: проведённые выпуски, где коды ещё не introduced
+  .get('/unintroduced', zValidator('query', markingUnintroducedQuery, validationHook), async c =>
+    c.json(await listUnintroduced(c.var.db, c.var.workspaceId, c.req.valid('query'))));

@@ -62,6 +62,15 @@
       "task": "#1378"
     },
     {
+      "id": "marking-production-introduction",
+      "title": "Выпуск продукции: коды в строках, отчёт о нанесении и ввод в оборот",
+      "summary": "В строке выпуска — коды маркировки по количеству (автоподбор из напечатанных, сканер, файл с линии) и номер ВСД для молочки. Подписанный в браузере отчёт о нанесении уходит в СУЗ, после принятия автоматически отправляется ввод в оборот с датами партии; отчёт «Не введено в оборот» показывает незавершённые выпуски и ошибки ЧЗ.",
+      "aiSummary": "Production release lines carry marking codes (auto-pick from printed codes, scanning, or a line file) and the dairy VSD number. A browser-signed application report goes to the order station; once accepted, introduction with batch dates is submitted automatically. The “Not introduced” report lists unfinished releases and CRPT errors.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1379"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -139,7 +148,8 @@
       "production-closing",
       "object-reports",
       "marking-orders",
-      "marking-sync"
+      "marking-sync",
+      "marking-docs"
     ]
   },
   "codePaths": [
@@ -161,7 +171,11 @@
     "apps/web/src/app/settings/marking-settings.tsx",
     "packages/db/src/marking-sync.ts",
     "apps/worker/src/marking-sync.ts",
-    "apps/web/src/app/marking/MarkingPage.tsx"
+    "apps/web/src/app/marking/MarkingPage.tsx",
+    "packages/db/src/marking-production.ts",
+    "apps/worker/src/marking-docs.ts",
+    "apps/web/src/app/docs/ProductionMarkingTab.tsx",
+    "apps/web/src/app/marking/MarkingUnintroducedTab.tsx"
   ],
-  "verified": "d180ca1d7f"
+  "verified": "77ad5da3ce"
 }
