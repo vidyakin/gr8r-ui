@@ -1,11 +1,16 @@
-/* Список интерактивных досок: поиск, быстрые шаблоны и сетка сохранённых досок */
+/* Список интерактивных досок: поиск, быстрые шаблоны с превью, галерея, ИИ-генерация и сетка досок */
 import * as React from 'react';
 import { useNavigate } from 'react-router';
-import { LayoutTemplate, PenTool, Plus, Search, SearchX, Trash2 } from 'lucide-react';
+import { LayoutGrid, LayoutTemplate, PenTool, Plus, Search, SearchX, Sparkles, Trash2 } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, IconButton, Input, Skeleton, toast } from '@/components/ui';
 import { fmtDateTime, useT } from '@/i18n';
+import { AiGenerateBoardDialog } from './AiGenerateBoardDialog';
+import { TemplateGalleryDialog } from './TemplateGalleryDialog';
+import { TemplatePreview } from './TemplatePreview';
 import { WB_TEMPLATES, type WbTemplate } from './canvas/templates';
 import { useWhiteboards, useWhiteboardsApi, type WhiteboardSummary } from './data';
+
+const QUICK_TEMPLATES = WB_TEMPLATES.slice(0, 4);
 
 export function WhiteboardsPage() {
   const t = useT();
@@ -13,6 +18,8 @@ export function WhiteboardsPage() {
   const [q, setQ] = React.useState('');
   const [creating, setCreating] = React.useState(false);
   const [removing, setRemoving] = React.useState<WhiteboardSummary | null>(null);
+  const [galleryOpen, setGalleryOpen] = React.useState(false);
+  const [aiOpen, setAiOpen] = React.useState(false);
   const boards = useWhiteboards(q);
   const api = useWhiteboardsApi();
   const rows = boards.data ?? [];
@@ -63,6 +70,10 @@ export function WhiteboardsPage() {
             onChange={e => setQ(e.target.value)}
             style={{ width: 240 }}
           />
+          <Button variant="secondary" size="sm" disabled={creating} onClick={() => setAiOpen(true)}>
+            <Sparkles size={14} />
+            {t('whiteboards.ai.button')}
+          </Button>
           <Button variant="primary" size="sm" disabled={creating} onClick={createBlank}>
             <Plus size={14} />
             {t('whiteboards.newBoard')}
@@ -71,14 +82,20 @@ export function WhiteboardsPage() {
       </div>
 
       <section style={{ marginBottom: 24 }}>
-        <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-          <h2 className="sec">{t('whiteboards.templatesTitle')}</h2>
-          <span className="muted" style={{ fontSize: 12.5 }}>
-            {t('whiteboards.templatesHint')}
-          </span>
+        <div className="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 8 }}>
+            <h2 className="sec">{t('whiteboards.templatesTitle')}</h2>
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              {t('whiteboards.templatesHint')}
+            </span>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => setGalleryOpen(true)}>
+            <LayoutGrid size={14} />
+            {t('whiteboards.gallery.openAll')}
+          </Button>
         </div>
         <div className="pgrid">
-          {WB_TEMPLATES.map(tpl => (
+          {QUICK_TEMPLATES.map(tpl => (
             <button
               key={tpl.id}
               type="button"
@@ -86,12 +103,13 @@ export function WhiteboardsPage() {
               disabled={creating}
               onClick={() => void createFromTemplate(tpl)}
             >
+              <TemplatePreview elements={tpl.elements} height={96} />
               <div className="row" style={{ gap: 10 }}>
                 <span
                   style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
+                    width: 28,
+                    height: 28,
+                    borderRadius: 7,
                     display: 'grid',
                     placeItems: 'center',
                     background: 'var(--accent-soft, rgba(75, 91, 214, 0.1))',
@@ -99,12 +117,13 @@ export function WhiteboardsPage() {
                     flexShrink: 0,
                   }}
                 >
-                  <LayoutTemplate size={15} />
+                  <LayoutTemplate size={14} />
                 </span>
                 <b style={{ fontSize: 14, fontWeight: 600 }}>{tpl.name}</b>
               </div>
               <div className="desc">{tpl.description}</div>
-              <div className="foot">
+              <div className="foot" style={{ justifyContent: 'space-between' }}>
+                <Badge tone="neutral">{t(`whiteboards.gallery.categories.${tpl.category}`)}</Badge>
                 <Badge tone="accent">{t('whiteboards.elements', { count: tpl.elements.length })}</Badge>
               </div>
             </button>
@@ -198,6 +217,19 @@ export function WhiteboardsPage() {
         cancelLabel={t('whiteboards.cancel')}
         danger
         onConfirm={() => void confirmDelete()}
+      />
+
+      <TemplateGalleryDialog
+        open={galleryOpen}
+        onOpenChange={setGalleryOpen}
+        creating={creating}
+        onSelect={tpl => void createFromTemplate(tpl)}
+      />
+
+      <AiGenerateBoardDialog
+        open={aiOpen}
+        onOpenChange={setAiOpen}
+        onCreated={boardId => navigate(`/whiteboards/${boardId}`)}
       />
     </div>
   );

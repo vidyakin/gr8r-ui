@@ -93,7 +93,36 @@ export const whiteboardPatchBody = z.object({
   viewport: whiteboardViewportSchema.optional(),
 });
 
+export const whiteboardAiGenerateBody = z
+  .object({
+    entityType: z.enum(['project', 'company', 'deal']).optional(),
+    entityId: z.string().uuid().optional(),
+    prompt: z.string().trim().max(2000).optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasType = val.entityType !== undefined;
+    const hasId = val.entityId !== undefined;
+    if (hasType !== hasId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'entityType and entityId must be provided together',
+        path: [hasType ? 'entityId' : 'entityType'],
+      });
+    }
+    const hasEntity = hasType && hasId;
+    const hasPrompt = Boolean(val.prompt && val.prompt.trim().length > 0);
+    if (!hasEntity && !hasPrompt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide either entityType and entityId or a non-empty prompt',
+        path: ['prompt'],
+      });
+    }
+  });
+
 export type WhiteboardElement = z.infer<typeof whiteboardElementSchema>;
 export type WhiteboardViewport = z.infer<typeof whiteboardViewportSchema>;
 export type WhiteboardCreateBody = z.infer<typeof whiteboardCreateBody>;
 export type WhiteboardPatchBody = z.infer<typeof whiteboardPatchBody>;
+export type WhiteboardAiGenerateBody = z.infer<typeof whiteboardAiGenerateBody>;

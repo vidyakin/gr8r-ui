@@ -89,3 +89,4 @@ export * from './ai-employee-templates';
 export * from './marking';
 export * from './schemas/marking';
 export * from './csv';
+export * from './whiteboard-layout';

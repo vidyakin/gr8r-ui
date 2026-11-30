@@ -94,7 +94,7 @@ import { leadFormRoutes, leadRoutes, leadStatusRoutes } from './routes/leads';
 import { dealFunnelRoutes, dealLostReasonRoutes, dealPipelineRoutes, dealStageRoutes } from './routes/pipelines';
 import { adCampaignRoutes, adExpenseRoutes, adReportRoutes, leadSourceRoutes } from './routes/ad';
 import { entityRoutes } from './routes/meta';
-import { whiteboardRoutes } from './routes/whiteboards';
+import { createWhiteboardRoutes } from './routes/whiteboards';
 import { chatRoutes } from './routes/chats';
 import { kbFileRoutes, kbRoutes } from './routes/kb';
 import { publicChatRoutes } from './routes/public-chats';
@@ -313,7 +313,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/api-tokens', apiTokenRoutes)
     .route('/security', securityRoutes)
     .route('/webhooks', webhookRoutes)
-    .route('/whiteboards', whiteboardRoutes)
+    .route('/whiteboards', createWhiteboardRoutes(complete))
     .route('/chats', chatRoutes)
     .route('/kb', kbRoutes)
     .route('/weighings', weighingRoutes);
