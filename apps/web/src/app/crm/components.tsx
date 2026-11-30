@@ -23,6 +23,7 @@ import { EmailStatus } from '../email/EmailStatus';
 import { useCrmUi } from './ui-context';
 import { useMembersWith } from '../positions/data';
 import { fmtDateTime, useT, weekStartsOn } from '@/i18n';
+import { CallDetails } from './CallDetails';
 import type { ActivityType, CrmActivity, Deal, StageId } from './types';
 
 /** Имя участника воркспейса по id — для сортировки и подписей в таблицах */
@@ -368,6 +369,7 @@ export function ActivityRow({ a, showDeal, showCompany, showContact = true }: { 
         <div className={cn('crm-subj', a.done && 'done', a.system && 'muted')}>{a.subject}</div>
         {a.body && <div className="crm-body">{a.body}</div>}
         {a.emailId && <EmailStatus email={email.data?.get(a.emailId)} />}
+        {a.type === 'call' && a.call && <CallDetails call={a.call} activity />}
         {!!ctx.length && (
           <div className="crm-ctx faint">
             {ctx.map((c, i) => (

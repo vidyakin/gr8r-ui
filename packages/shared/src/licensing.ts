@@ -46,8 +46,8 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/sales-plan', '/ai-chats', '/telephony'],
     hooks: ['leads', 'telephony'],
     jobs: ['telephony.download_recording', 'telephony.transcribe'],
-    sections: ['crm', 'crmLeads', 'crmCases', 'crmAds', 'crmDeals', 'crmFunnel', 'crmActivities', 'crmSalesPlan', 'crmAiChats'],
-    settings: ['deal-pipelines', 'lost-reasons', 'lead-statuses', 'lead-forms', 'lead-sources', 'cases'],
+    sections: ['crm', 'crmLeads', 'crmCases', 'crmAds', 'crmDeals', 'crmFunnel', 'crmCalls', 'crmActivities', 'crmSalesPlan', 'crmAiChats'],
+    settings: ['deal-pipelines', 'lost-reasons', 'lead-statuses', 'lead-forms', 'lead-sources', 'cases', 'telephony'],
     nodes: [
       'trigger.lead_created', 'trigger.lead_status_changed', 'trigger.case_created', 'trigger.case_status_changed', 'trigger.case_sla_breached', 'trigger.deal_stage_changed', 'trigger.deal_won', 'trigger.deal_lost', 'trigger.deal_stage_overdue',
       'action.create_lead', 'action.assign_lead', 'action.move_deal',

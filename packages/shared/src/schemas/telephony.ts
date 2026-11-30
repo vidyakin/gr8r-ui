@@ -85,6 +85,20 @@ export const genericTelephonyWebhookSchema = z.object({
 });
 export type GenericTelephonyWebhook = z.infer<typeof genericTelephonyWebhookSchema>;
 
+/** Данные звонка, которые API может приложить к касанию CRM. */
+export interface TelephonyCallDetails {
+  id: string;
+  direction: CallDirection;
+  status: CallStatus;
+  durationSec: number | null;
+  talkSec: number | null;
+  recordingStatus: CallAsyncStatus;
+  transcript: string | null;
+  transcriptStatus: CallAsyncStatus;
+  aiSummary: string | null;
+  aiSummaryStatus: CallAsyncStatus;
+}
+
 /** Событие по WebSocket для всплывающей карточки входящего звонка */
 export interface TelephonyRingingEvent {
   callId: string;

@@ -62,6 +62,7 @@ export const settings: Widen<typeof S> = {
       leadForms: 'Формы лидов',
       cases: 'Обращения',
       leadSources: 'Источники привлечения',
+      telephony: 'Телефония',
       integrations: 'Интеграции',
       mail: 'Почта',
       notifEmail: 'Email',

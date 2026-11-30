@@ -9,6 +9,7 @@ import { fmtDateTime } from '@/i18n/format';
 import { useT } from '@/i18n';
 import { EmailStatus } from '../email/EmailStatus';
 import { useMailboxes } from '../email/data';
+import { CallDetails } from '../crm/CallDetails';
 import { useCrm } from '../crm/store';
 import { useWorkspace } from '../data/store';
 import { useCustomRows } from '../meta/custom-fields';
@@ -74,6 +75,7 @@ function Feed({ c }: { c: CaseDetail }) {
                 </span>
                 <div>{a.subject}</div>
                 {mail && <EmailStatus email={mail} />}
+                {a.type === 'call' && a.call && <CallDetails call={a.call} activity />}
                 {a.body && a.body !== a.subject && <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>{a.body}</div>}
               </li>
             );

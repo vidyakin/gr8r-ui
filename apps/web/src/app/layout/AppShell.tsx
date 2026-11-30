@@ -13,6 +13,7 @@ import { Topbar, useCrumbs } from './Topbar';
 import { PageTabs, usePageTabs } from './PageTabs';
 import { TabPages } from './TabPages';
 import { OverlayProviders, PaletteHost, TaskWindowsHost } from '../overlays';
+import { IncomingCallBanner } from '../crm/IncomingCallBanner';
 import { CrmOverlays } from '../crm/overlays';
 import { useSectionAccess } from '../positions/access';
 import { LicenseBanner } from '../licensing/LicenseBanner';
@@ -129,6 +130,7 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
     </div>
     </SidePanelProvider>
     <PaletteHost />
+    <IncomingCallBanner />
     </CrmOverlays>
     </OverlayProviders>
   );

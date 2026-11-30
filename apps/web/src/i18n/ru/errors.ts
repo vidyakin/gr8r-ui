@@ -2,6 +2,14 @@ import type { Widen } from '../types';
 import type { errors as E } from '../en/errors';
 
 export const errors: Widen<typeof E> = {
+  invalid_phone: 'Введите номер телефона или внутренний номер.',
+  invalid_telephony_url: 'Укажите URL на HTTP или HTTPS без учётных данных и фрагмента.',
+  invalid_telephony_date: 'Проверьте диапазон дат звонков.',
+  telephony_provider_immutable: 'Для другого провайдера создайте отдельное подключение.',
+  telephony_secret_missing: 'Откройте подключение АТС и сохраните нужный секрет.',
+  telephony_recording_unavailable: 'Запись для расшифровки пока недоступна.',
+  telephony_extension_required: 'Привяжите свой внутренний номер к включённому подключению АТС в настройках.',
+  telephony_provider_error: 'АТС отклонила запрос.',
   ai_agent_not_configured: 'Подключите ИИ-провайдера в разделе «Настройки → Интеграции».',
   ai_agent_key_required: 'При смене адреса провайдера замените или удалите ключ API.',
   ai_agent_provider_error: 'Провайдер не смог ответить. Проверьте настройки или повторите запрос.',

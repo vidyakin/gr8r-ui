@@ -1,6 +1,7 @@
 /* Доменные типы фронтенда (форма данных в браузере). Источник правды для демо-данных, сидов и API-клиента. */
 
 import type { TaskModule } from './constants';
+import type { TelephonyCallDetails } from './schemas/telephony';
 
 /** Идентификатор статуса: пять встроенных + пользовательские колонки доски */
 export type Status = string;
@@ -325,6 +326,7 @@ export interface CrmActivity {
   body?: string;
   /** Письмо, из которого создано касание email (задача 1092) */
   emailId?: string;
+  call?: TelephonyCallDetails;
 }
 
 export interface CrmData {
