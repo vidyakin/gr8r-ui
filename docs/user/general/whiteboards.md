@@ -4,11 +4,13 @@ sections: [whiteboards]
 module: core
 sources:
   - apps/web/src/app/whiteboards/*.tsx
+  - apps/web/src/app/whiteboards/collab.ts
   - apps/web/src/app/whiteboards/canvas/templates.ts
   - apps/api/src/routes/whiteboards.ts
+  - apps/api/src/whiteboard-collab.ts
   - apps/api/src/whiteboards/*.ts
-verified: e0b7a7010d
-screenshots: []
+verified: c9fa0bbcf3
+screenshots: [whiteboards-list]
 ---
 
 # Доски

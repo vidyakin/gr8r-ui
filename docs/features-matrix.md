@@ -7,7 +7,7 @@
 
 | Модуль | Зрелость | Фич | Архитектура | Сверен (commit) |
 | --- | --- | ---: | --- | --- |
-| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `f4dbd6b3e2` |
+| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `c9fa0bbcf3` |
 | **Проекты и задачи** (`tasks`) | Полный рабочий контур (доска, список, календарь, таймлайн, табель, Whiteboards) | 3 | [work.md](architecture/work.md) | `5ff324a19e` |
 | **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `f4dbd6b3e2` |
 | **Документы и КП** (`docs`) | Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика | 3 | [documents.md](architecture/documents.md), [countries.md](architecture/countries.md) | `5ff324a19e` |
@@ -30,7 +30,7 @@
 | **Безопасность входа: 2FA, IP-доступ и журнал** | TOTP 2FA с QR и 10 кодами восстановления, обязательная 2FA для воркспейса, белый список IPv4/IPv6/CIDR и журнал всех входов (веб, токены, WS, MCP). | `/settings/security` | — |
 | **Country Packs (RU / KZ / AE)** | Модульные пакеты стран на уровне организации: локальные ставки НДС, валюты, проверка ИНН/БИН/TRN, печатные формы и парсеры банковских выписок. | `/settings/organizations` | — |
 | **Документы и база знаний с AI RAG** | Иерархия папок с правами RLS, редактор TipTap, S3-просмотр PDF/DOCX/XLSX/CSV/видео в браузере, FTS и гибридный AI RAG с цитатами. | `/kb` | Сессия 71 |
-| **Мультиязычные чаты, встроенная почта и Whiteboards** | Внутренние и клиентские чаты с автопереводом и созданием задачи из сообщения в 1 клик, SMTP/IMAP почта, интерактивные доски с живыми карточками ERP. | `/chats` | Сессия 70 |
+| **Мультиязычные чаты, встроенная почта и Whiteboards** | Внутренние и клиентские чаты с автопереводом и созданием задачи из сообщения в 1 клик, SMTP/IMAP почта, интерактивные доски с Yjs-коллаборацией, живыми курсорами, галереей шаблонов, ИИ-генерацией и карточками ERP. | `/chats` | Сессия 68, 70 |
 
 **Таблицы БД:** `workspaces`, `members`, `positions`, `position_field_rules`, `ai_agent_sessions`, `ai_agent_messages`, `kb_items`, `chats`, `chat_messages`, `secrets` · **Воркеры:** `kb-extract`, `kb-index`, `email-sync`, `approval-overdue`
 
