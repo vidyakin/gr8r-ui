@@ -203,6 +203,8 @@ interface ResolvedLine {
   batchNumber?: string | null;
   batchProducedAt?: string | null;
   batchExpiresAt?: string | null;
+  /** Идентификатор ВСД «Меркурия» строки выпуска молочной продукции (задача 1379) */
+  vsdUuid?: string | null;
   /** Строка состава заказа на производство (перемещение под заказ); undefined — оставить прежнюю, null — снять */
   productionComponentId?: string | null;
 }
@@ -271,6 +273,7 @@ async function resolveLines(db: Db, inputs: DocumentLineInput[], existing: Map<s
       batchNumber: l.batchNumber === undefined ? undefined : l.batchNumber?.trim() || null,
       batchProducedAt: l.batchProducedAt,
       batchExpiresAt: l.batchExpiresAt,
+      vsdUuid: l.vsdUuid === undefined ? undefined : l.vsdUuid?.trim() || null,
       productionComponentId: l.productionComponentId,
     };
   });
@@ -335,7 +338,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   const type = doc.type as DocumentType;
   const meta = DOCUMENT_META[type];
   const existing = await db
-    .select({ binId: documentLines.binId, toBinId: documentLines.toBinId, id: documentLines.id, productId: documentLines.productId, vatRate: documentLines.vatRate, unitCode: documentLines.unitCode, unitFactor: documentLines.unitFactor, price: documentLines.price, discountPct: documentLines.discountPct, stockRole: documentLines.stockRole, costItemId: documentLines.costItemId, workCenterId: documentLines.workCenterId, groupName: documentLines.groupName, shipBy: documentLines.shipBy, batchNumber: documentLines.batchNumber, batchProducedAt: documentLines.batchProducedAt, batchExpiresAt: documentLines.batchExpiresAt, productionComponentId: documentLines.productionComponentId })
+    .select({ binId: documentLines.binId, toBinId: documentLines.toBinId, id: documentLines.id, productId: documentLines.productId, vatRate: documentLines.vatRate, unitCode: documentLines.unitCode, unitFactor: documentLines.unitFactor, price: documentLines.price, discountPct: documentLines.discountPct, stockRole: documentLines.stockRole, costItemId: documentLines.costItemId, workCenterId: documentLines.workCenterId, groupName: documentLines.groupName, shipBy: documentLines.shipBy, batchNumber: documentLines.batchNumber, batchProducedAt: documentLines.batchProducedAt, batchExpiresAt: documentLines.batchExpiresAt, vsdUuid: documentLines.vsdUuid, productionComponentId: documentLines.productionComponentId })
     .from(documentLines)
     .where(eq(documentLines.documentId, doc.id));
   const existingIds = new Set(existing.map(e => e.id));
@@ -350,6 +353,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   const prevBatch = new Map(existing.map(e => [e.id, e.batchNumber]));
   const prevBatchProduced = new Map(existing.map(e => [e.id, e.batchProducedAt]));
   const prevBatchExpires = new Map(existing.map(e => [e.id, e.batchExpiresAt]));
+  const prevVsd = new Map(existing.map(e => [e.id, e.vsdUuid]));
   const prevComponent = new Map(existing.map(e => [e.id, e.productionComponentId]));
   const { pack, defaultVatRate } = await organizationVatDefaults(db, doc.organizationId);
   const resolved = await resolveLines(db, inputs, prevLine, type, pack, defaultVatRate, keepHistoricalVat);
@@ -402,6 +406,8 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
       batchNumber: l.batchNumber === undefined ? prevBatch.get(l.id) ?? null : l.batchNumber,
       batchProducedAt: l.batchProducedAt === undefined ? prevBatchProduced.get(l.id) ?? null : l.batchProducedAt,
       batchExpiresAt: l.batchExpiresAt === undefined ? prevBatchExpires.get(l.id) ?? null : l.batchExpiresAt,
+      // ВСД строки выпуска (задача 1379): undefined — не трогаем, null — очищаем
+      vsdUuid: l.vsdUuid === undefined ? prevVsd.get(l.id) ?? null : l.vsdUuid,
       // ссылка на строку состава заказа (только перемещение): undefined — не трогаем, null — снимаем
       productionComponentId: type !== 'stock_transfer' ? null : l.productionComponentId === undefined ? prevComponent.get(l.id) ?? null : l.productionComponentId,
     };

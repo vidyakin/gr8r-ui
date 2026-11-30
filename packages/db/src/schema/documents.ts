@@ -438,6 +438,9 @@ export const documentLines = pgTable(
     batchExpiresAt: date('batch_expires_at', { mode: 'string' }),
     /** Строка состава заказа на производство (перемещение материалов под заказ): FK только в миграции — схема производства ссылается на документы */
     productionComponentId: uuid('production_component_id'),
+    /** Идентификатор ВСД «Меркурия» для строки выпуска молочной продукции (задача 1379):
+        ЧЗ сверяет его при вводе в оборот. Вводится руками или вставляется из буфера — «Меркурий» не интегрируем */
+    vsdUuid: text('vsd_uuid'),
     createdAt: createdAt(),
   },
   t => [

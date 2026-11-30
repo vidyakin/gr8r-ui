@@ -87,6 +87,40 @@ export type MarkingDocumentsQuery = z.infer<typeof markingDocumentsQuery>;
 
 /** Параметр маршрута истории событий кода. */
 export const markingCodeEventsParams = z.object({ id: uuid });
+
+/* ---------- выпуск: коды в строках, отчёт о нанесении и ввод в оборот (п. 9 плана, задача 1379) ---------- */
+
+/** Коды маркировки строки выпуска: либо явный список (сканер, файл с линии), либо автоподбор из напечатанных.
+    `vsdUuid` для молочки можно передать вместе с кодами или отдельно (без кодов и без auto). */
+export const markingProductionAttachLine = z.object({
+  lineId: uuid,
+  auto: z.boolean().optional(),
+  codes: z.array(z.string().trim().min(1).max(256)).min(1).max(10_000).optional(),
+  /** Номер ВСД «Меркурия»; null — очистить, undefined — не трогать */
+  vsdUuid: z.string().trim().min(1).max(128).nullish(),
+}).strict().refine(v => !(v.auto && v.codes), { path: ['codes'], message: 'Specify either an automatic selection or a list of codes' });
+export type MarkingProductionAttachLine = z.infer<typeof markingProductionAttachLine>;
+
+export const markingProductionAttach = z.object({
+  lines: z.array(markingProductionAttachLine).min(1).max(500),
+}).strict();
+export type MarkingProductionAttach = z.infer<typeof markingProductionAttach>;
+
+/** Отправка подписанного документа ЧЗ: `documentId` — черновик `marking_documents` из подготовки. */
+export const markingProductionSend = z.object({
+  documentId: uuid,
+  /** Подпись CAdES-BES отчёта о нанесении; не нужна для повторного ввода в оборот по токену True API */
+  signature: z.string().max(256_000).regex(/^[A-Za-z0-9+/]+={0,2}$/).optional(),
+}).strict();
+export type MarkingProductionSend = z.infer<typeof markingProductionSend>;
+
+/** Отчёт «Не введено в оборот»: проведённые выпуски, у которых есть маркируемые строки без кодов в статусе `introduced` */
+export const markingUnintroducedQuery = z.object({
+  organizationId: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+export type MarkingUnintroducedQuery = z.infer<typeof markingUnintroducedQuery>;
 /* ---------- заказы кодов (п. 7 плана) ---------- */
 
 export const markingOrderStatus = z.enum(MARKING_ORDER_STATUSES);

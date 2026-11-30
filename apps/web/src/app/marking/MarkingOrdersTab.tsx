@@ -128,7 +128,7 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
   const columns: Column<MarkingOrder>[] = [
     { id: 'createdAt', header: t('marking.orderCreated'), width: 170, value: row => row.createdAt, cell: row => fmtDateTime(row.createdAt) },
     {
-      id: 'product', header: t('marking.product'), width: 280, grow: true, value: row => row.productName,
+      id: 'product', header: t('marking.orderProduct'), width: 280, grow: true, value: row => row.productName,
       cell: row => <span><b>{row.productName}</b> <span className="muted">{row.productSku}</span></span>,
     },
     { id: 'quantity', header: t('marking.quantity'), width: 110, align: 'right', value: row => row.quantity, cell: row => fmtNumber(row.quantity) },
@@ -276,7 +276,7 @@ function NewOrderDialog({ ws, onClose, onCreated }: { ws: string; onClose: () =>
         <Button disabled={create.isPending} onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>{t('marking.createOrder')}</Button>
       </>}>
-        {orgs.length === 0 ? <Alert tone="info">{t('marking.noGroups')}</Alert> : <>
+        {orgs.length === 0 ? <Alert tone="info">{t('marking.orderNoGroups')}</Alert> : <>
           <Field label={t('marking.organization')}>
             {({ id }) => <Select id={id} value={org!.organizationId} onValueChange={setOrganizationId} disabled={create.isPending}
               options={orgs.map(row => ({ value: row.organizationId, label: `${row.organizationName} · ${row.inn}` }))} />}
@@ -285,7 +285,7 @@ function NewOrderDialog({ ws, onClose, onCreated }: { ws: string; onClose: () =>
             {p => <Input {...p} value={search} maxLength={200} placeholder={t('marking.productSearch')} disabled={create.isPending}
               onChange={e => setSearch(e.target.value)} />}
           </Field>
-          <Field label={t('marking.product')}>
+          <Field label={t('marking.orderProduct')}>
             {({ id }) => (products.isPending ? <Skeleton w="100%" h={32} /> : <Select id={id} value={productId} onValueChange={setProductId}
               disabled={create.isPending || (products.data ?? []).length === 0}
               options={[{ value: '', label: t('marking.pickProduct') },

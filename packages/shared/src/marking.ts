@@ -51,6 +51,10 @@ export function markingOrderQuantity(baseQty: number, reservePct: number): numbe
 }
 export const CRPT_SECRET_PREFIX = 'crpt.';
 export const MARKING_SECRET_FIELDS = ['omsId', 'omsConnection', 'omsToken', 'apiKey'] as const;
+/** Задача воркера: опрос документа ЧЗ и переход к вводу в оборот (задача 1379, план п. 9) */
+export const MARKING_POLL_DOCUMENT_JOB = 'marking.poll_document';
+/** Документы ЧЗ, после которых код уже нельзя перепривязать к другой строке без отправки нового документа */
+export const MARKING_SENT_DOCUMENT_STATUSES = ['sent', 'processing', 'accepted'] as const;
 
 export function isValidGtin(value: string): boolean {
   if (value.length !== 14 || !/^\d{14}$/.test(value)) return false;

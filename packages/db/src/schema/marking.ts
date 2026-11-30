@@ -111,6 +111,8 @@ export const markingCodes = pgTable('marking_codes', {
   index('marking_codes_group_status_idx').on(t.workspaceId, t.organizationId, t.markingGroup, t.status),
   index('marking_codes_product_idx').on(t.workspaceId, t.productId),
   index('marking_codes_batch_idx').on(t.workspaceId, t.batchId),
+  // Коды строки выпуска: блок маркировки в документе и отчёт «Не введено в оборот» (задача 1379)
+  index('marking_codes_production_idx').on(t.workspaceId, t.productionDocId),
 ]);
 
 export const markingEvents = pgTable('marking_events', {

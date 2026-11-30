@@ -154,3 +154,4 @@ export * from './marking-sync';
 export * from './marking/crpt';
 export * from './marking/labels';
 export * from './marking-orders';
+export * from './marking-production';
