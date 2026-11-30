@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -37,9 +37,9 @@ export const MODULES: readonly ModuleDef[] = [
       '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/organizations', '/bank-accounts', '/warehouses', '/cost-items',
       '/companies', '/contacts', '/positions', '/departments', '/product-kinds', '/secrets', '/ai-agent', '/security', '/license', '/api-tokens', '/webhooks', '/project-templates', '/mailboxes', '/emails', '/whiteboards', '/chats', '/kb',
     ],
-    sections: ['home', 'inbox', 'email', 'mytasks', 'favorites', 'notifications', 'overview', 'projects', 'tasks', 'calendar', 'timeline', 'members', 'activity', 'archive', 'search', 'settings', 'upgrade', 'system', 'catalog', 'crmCompanies', 'crmContacts', 'whiteboards', 'chats', 'kb'],
+    sections: ['home', 'inbox', 'email', 'mytasks', 'favorites', 'notifications', 'overview', 'projects', 'tasks', 'calendar', 'timeline', 'members', 'activity', 'archive', 'search', 'settings', 'upgrade', 'system', 'catalog', 'crmCompanies', 'crmContacts', 'whiteboards', 'chats', 'documents', 'changelog'],
     settings: ['workspace', 'appearance', 'language', 'datetime', 'members', 'teams', 'projects', 'permissions', 'data-model', 'organizations', 'warehouses', 'cost-items', 'positions', 'departments', 'product-kinds', 'project-templates', 'mail', 'integrations'],
-    jobs: ['noop', 'index.create', 'index.drop', 'module_request.notify', 'email.send', 'email.sync'],
+    jobs: ['noop', 'index.create', 'index.drop', 'module_request.notify', 'email.send', 'email.sync', 'kb.index_item'],
   }),
   def({
     id: 'crm',
@@ -66,11 +66,12 @@ export const MODULES: readonly ModuleDef[] = [
     requires: ['trade'],
     paths: ['/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/order-calculations', '/other-costs', '/material-allocations', '/defect-reasons'],
     sections: [
-      'production', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
+      'production', 'suppliers', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
       'productionResources', 'productionClosing', 'productionWip', 'productionReports', 'otherCosts', 'materialAllocation', 'workCenters', 'defectReasons',
     ],
     settings: ['production'],
     jobs: ['production.close_period'],
+    nodes: ['trigger.mrp_signal'],
   }),
   // Строительство и монтаж — подмодуль производства (docs/architecture/construction.md): объекты, сметы, смены, акты, субподряд, прогноз
   def({
@@ -79,6 +80,13 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/objects', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast'],
     sections: ['objects', 'objectsForecast', 'shift', 'brigades'],
     jobs: ['object.progress_report', 'estimate.ai_extract'],
+  }),
+  def({
+    id: 'plm',
+    requires: ['production'],
+    paths: ['/plm'],
+    sections: ['plm'],
+    settings: ['plm'],
   }),
   // Добыча — подмодуль производства: взвешивания (весовая), плотность, моточасы
   def({
@@ -136,6 +144,13 @@ export const MODULES: readonly ModuleDef[] = [
     sections: ['fleet', 'fleetVehicles', 'fleetDrivers', 'fleetDocuments', 'fleetWaybills', 'fleetFuel', 'fleetService', 'fleetFines', 'trips', 'dispatch', 'driverWorkplace', 'transportOrders', 'rateSchedules', 'transportAnalytics'],
     jobs: ['routing.geocode', 'routing.distribute', 'routing.optimize', 'transport.waybill_pdf'],
     nodes: ['trigger.fleet_document_expiring', 'trigger.trip_status'],
+  }),
+  def({
+    id: 'ai_employees',
+    paths: ['/ai-employees', '/ai-adapters', '/ai-model-profiles'],
+    sections: ['ai_employees'],
+    settings: ['ai-providers'],
+    nodes: ['action.ai_employee_run', 'trigger.kb_item_created'],
   }),
   // Документооборот (сессия 48): согласование по маршрутам (задача 1199, docs/architecture/approvals.md); разделы меню, узлы и задачи добавят следующие инкременты
   def({
@@ -221,6 +236,8 @@ export interface LicenseRaw {
   /** Модули тарифа; тариф с planAllModules включает все */
   planModules: string[];
   planAllModules: boolean;
+  /** Настройка воркспейса для тарифа «Полный» */
+  plmEnabled?: boolean;
   /** Срок тарифа арендатора; null — бессрочно */
   planExpiresAt: string | null;
   /** Тариф выдан как пробный (срок — пробный период) */
@@ -257,8 +274,14 @@ const time = (iso: string) => new Date(iso).getTime();
 export function moduleStates(l: LicenseRaw | null, now: Date = new Date()): Record<ModuleId, ModuleState> {
   const sources: { modules: Set<ModuleId>; expiresAt: string | null }[] = [];
   if (l) {
-    sources.push({ modules: resolveModules(l.planAllModules ? ['*'] : l.planModules), expiresAt: l.planExpiresAt });
-    for (const g of l.grants) sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
+    const planModules = resolveModules(l.planAllModules ? ['*'] : l.planModules);
+    const plmOff = l.planAllModules && l.plmEnabled !== true;
+    if (plmOff) planModules.delete('plm');
+    sources.push({ modules: planModules, expiresAt: l.planExpiresAt });
+    for (const g of l.grants) {
+      if (plmOff && g.module === 'plm') continue;
+      sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
+    }
   }
   const t = now.getTime();
   const out = {} as Record<ModuleId, ModuleState>;
@@ -300,7 +323,7 @@ export interface LicenseView {
   /** Модули, которые видны в интерфейсе и читаются через API (в том числе «только чтение») */
   modules: ModuleId[];
   states: Record<ModuleId, ModuleState>;
-  plan: { key: string | null; name: string | null; expiresAt: string | null };
+  plan: { key: string | null; name: string | null; expiresAt: string | null; allModules: boolean };
   /** Тариф выдан как пробный */
   isTrial: boolean;
   grants: { module: ModuleId; expiresAt: string | null }[];
@@ -311,7 +334,7 @@ export function licenseView(l: LicenseRaw | null, now: Date = new Date()): Licen
   return {
     modules: MODULE_IDS.filter(id => states[id].state !== 'off'),
     states,
-    plan: { key: l?.planKey ?? null, name: l?.planName ?? null, expiresAt: l?.planExpiresAt ?? null },
+    plan: { key: l?.planKey ?? null, name: l?.planName ?? null, expiresAt: l?.planExpiresAt ?? null, allModules: l?.planAllModules ?? false },
     isTrial: l?.isTrial ?? false,
     grants: (l?.grants ?? []).filter((g): g is { module: ModuleId; expiresAt: string | null } => isModuleId(g.module)),
   };

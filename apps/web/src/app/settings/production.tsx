@@ -1,21 +1,47 @@
 /* Settings → Production: источник цены материалов при расчёте себестоимости (настройка воркспейса, меняет admin и выше). */
 import * as React from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { MATERIAL_PRICE_SOURCES, WASTE_PRICE_SOURCES, type MaterialPriceSource, type WastePriceSource } from '@erp/shared';
-import { Alert, Button, Field, Input, Radio, Skeleton, toast } from '@/components/ui';
+import { MATERIAL_PRICE_SOURCES, WASTE_PRICE_SOURCES, type MaterialPriceSource, type ProductionSettings, type WastePriceSource } from '@erp/shared';
+import { Alert, Button, Field, Input, Radio, Skeleton, Switch, toast } from '@/components/ui';
 import { useIsAdmin } from '../catalog/data';
 import { useProductionApi, useSnapshot } from '../production/data';
 import { usePeriods, usePeriodSettings } from '../production/closing-data';
-import { SettingsHead, Toggle } from './parts';
+import { SettingsHead, SRow, Toggle } from './parts';
 import { useT } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { DateInput } from '@/components/erp/date-picker';
+import { licenseKey, useLicense } from '../licensing/data';
+import { useWsId } from '../meta/data';
+
+export function PlmSection({ title }: { title: string }) {
+  const t = useT();
+  return (
+    <>
+      <SettingsHead title={title} lead={t('settings.production.plm.hint')} />
+      <Button asChild>
+        <Link to="/plm">{t('settings.production.plm.openModule')}</Link>
+      </Button>
+    </>
+  );
+}
 
 export function ProductionSection({ title }: { title: string }) {
   const t = useT();
   const isAdmin = useIsAdmin();
   const snap = useSnapshot();
   const api = useProductionApi();
+  const ws = useWsId();
+  const qc = useQueryClient();
+  const license = useLicense().data;
+  const togglePlm = useMutation({
+    mutationFn: (plmEnabled: boolean) => api<ProductionSettings>('PATCH', '/production/settings', { plmEnabled }),
+    onSuccess: async saved => {
+      if (!saved) return;
+      await qc.invalidateQueries({ queryKey: licenseKey(ws) });
+      toast(t('settings.common.preferenceSaved'), { duration: 1500 });
+    },
+  });
   const periods = usePeriods();
   const lock = usePeriodSettings();
   const savedMat = snap.data?.settings.materialPriceSource;
@@ -62,6 +88,18 @@ export function ProductionSection({ title }: { title: string }) {
   return (
     <>
       <SettingsHead title={title} lead={t('settings.production.lead')} />
+      {license?.plan.allModules && (
+        <div className="sblock boxed">
+          <SRow t={t('settings.production.plm.title')} d={t('settings.production.plm.hint')}>
+            <Switch
+              aria-label={t('settings.production.plm.title')}
+              checked={snap.data?.settings.plmEnabled ?? false}
+              disabled={!isAdmin || !snap.data || togglePlm.isPending || license.states.production.state !== 'active'}
+              onChange={e => togglePlm.mutate(e.target.checked)}
+            />
+          </SRow>
+        </div>
+      )}
       <div className="sblock boxed">
         <h2>{t('settings.production.priceSource.title')}</h2>
         <p className="muted" style={{ margin: '4px 0 12px' }}>

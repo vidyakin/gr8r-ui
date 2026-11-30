@@ -3,6 +3,8 @@ export const automations = {
   /** Тексты узлов сценария по типу (точка в типе заменена на _): название, описание, подписи параметров */
   stockReport: { search: 'Найти и добавить', remove: 'Удалить {name}' },
   nodes: {
+    action_ai_employee_run: {"label": "Запустить ИИ-сотрудника", "description": "Готовит черновик для ручного согласования.", "params": {"employeeId": "ИИ-сотрудник", "question": "Вопрос"}},
+    trigger_kb_item_created: {"label": "Документ базы знаний создан", "description": "Срабатывает при добавлении документа в папку базы знаний.", "params": {"folderId": "Папка (необязательно)"}},
     trigger_record_created: {
       label: 'Создана запись',
       description: 'Запускается, когда создаётся запись выбранной сущности.',

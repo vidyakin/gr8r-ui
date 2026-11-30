@@ -106,6 +106,19 @@ export const productionEnums: Widen<typeof E> = {
 };
 
 export const production: Widen<typeof C> = {
+  plm: {
+    lead: "Ведите ревизии изделий и производственные нормы в спецификациях.",
+    openItems: "Открыть продукцию",
+    revision: "Ревизия",
+    revisionValue: "Ревизия {value}",
+    setupHours: "Подготовительное время, ч",
+    setupValue: "Подготовка {value} ч",
+    setupHoursHint: "Добавляется один раз при запуске операции.",
+    invalidSetupHours: "Введите неотрицательное число часов с точностью до 3 знаков после запятой.",
+    unitFactor: "Коэффициент пересчёта единиц",
+    unitFactorHint: "Количество умножается на коэффициент для перевода в базовую единицу. Для перевода граммов в килограммы введите 0,001.",
+    invalidUnitFactor: "Введите положительный коэффициент с точностью до 6 знаков после запятой.",
+  },
   section: {
     production: 'Производство',
     products: 'Продукция',

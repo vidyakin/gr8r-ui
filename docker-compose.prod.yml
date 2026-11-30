@@ -92,6 +92,8 @@ services:
       DEMO_RESET_EMAIL: ${DEMO_RESET_EMAIL:-} # общий демо-вход: смена пароля и закрытие сессий запрещены
       CORS_ORIGINS: https://${DOMAIN:?задайте DOMAIN}
       SECRETS_KEY: ${SECRETS_KEY:?задайте SECRETS_KEY (openssl rand -hex 32)}
+      AI_EMPLOYEE_PROVIDER_ORIGINS: ${AI_EMPLOYEE_PROVIDER_ORIGINS:-}
+      AI_EMPLOYEE_USD_RUB_RATE: ${AI_EMPLOYEE_USD_RUB_RATE:-}
       API_DB_POOL_MAX: ${API_DB_POOL_MAX:-10} # соединений с Postgres на экземпляр api (max_connections по умолчанию 100)
       SESSION_CACHE_TTL_SEC: ${SESSION_CACHE_TTL_SEC:-30}
       ACCESS_CACHE_TTL_SEC: ${ACCESS_CACHE_TTL_SEC:-30}
@@ -119,6 +121,7 @@ services:
       <<: [*db-env, *s3-env]
       DATABASE_URL_DDL: postgres://futureerp_ddl:${DDL_DB_PASSWORD}@postgres:5432/futureerp
       SECRETS_KEY: ${SECRETS_KEY}
+      AI_EMPLOYEE_PROVIDER_ORIGINS: ${AI_EMPLOYEE_PROVIDER_ORIGINS:-}
       OPERATOR_LEAD_HOOK_URL: ${OPERATOR_LEAD_HOOK_URL:-}
       # Публичное демо с ежедневным сбросом (docs/architecture/deploy.md): без EMAIL и PASSWORD выключено
       DEMO_RESET_EMAIL: ${DEMO_RESET_EMAIL:-}

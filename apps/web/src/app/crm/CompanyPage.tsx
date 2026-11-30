@@ -37,6 +37,8 @@ import { RecordAttribution } from './AttributionFields';
 import { industryName, sizeName } from './labels';
 import { stage } from './stages';
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
+import { AiEmployeeTeam } from '../ai-employees/AiEmployeesPage';
+import { useLicense, useModuleReady } from '../licensing/data';
 import { EntityChatButton } from '../chats/EntityChatButton';
 import type { Company } from './types';
 
@@ -81,10 +83,15 @@ function CompanyView({ company: co, tab }: { company: Company; tab: string }) {
   const deals = dealsOfCompany(data, co.id);
   const acts = activitiesOfCompany(data, co.id);
   const isAdmin = useIsAdmin();
+  const aiEnabled = useModuleReady('ai_employees');
+  const aiState = useLicense().data?.states.ai_employees;
+  const canCreateAiTeam = isAdmin && aiState === 'active';
   const counts: Record<string, number | undefined> = { deals: deals.length, contacts: stats.contacts, activity: acts.length };
 
   let body: React.ReactNode;
-  if (tab === 'deals')
+  if (tab === 'ai-team')
+    body = aiEnabled ? <AiEmployeeTeam filter={{ companyId: co.id }} /> : <NotFoundPage />;
+  else if (tab === 'deals')
     body = (
       <>
         <div className="toolbar">
@@ -192,6 +199,9 @@ function CompanyView({ company: co, tab }: { company: Company; tab: string }) {
               </a>
             </Tooltip>
             {co.isSupplier && !hidden.includes('document.total') && <SupplierPortalLinkButton companyId={co.id} />}
+            {canCreateAiTeam && <Button asChild size="sm" className="hide-m">
+              <Link to={`/crm/companies/${co.id}/ai-team?createTeam=1`}>{t('aiEmployees.createTeam')}</Link>
+            </Button>}
             <EntityChatButton entityType="company" entityId={co.id} title={co.name} guestName={co.name} size="sm" />
             <Button size="sm" className="hide-m" onClick={() => ui.newContact({ company: co.id })}>
               <UserPlus size={13} />
@@ -211,6 +221,9 @@ function CompanyView({ company: co, tab }: { company: Company; tab: string }) {
               {counts[k] != null && <span className="cnt">{counts[k]}</span>}
             </Link>
           ))}
+          {aiEnabled && <Link to={`/crm/companies/${co.id}/ai-team`} className={cn('tab', tab === 'ai-team' && 'on')} aria-current={tab === 'ai-team' ? 'page' : undefined}>
+            {t('aiEmployees.clientTeam')}
+          </Link>}
         </nav>
       </div>
       <div className="pbody">{body}</div>

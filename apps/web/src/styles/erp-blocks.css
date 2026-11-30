@@ -81,6 +81,9 @@
   transition: background var(--dur);
 }
 .dt-cards {
+  padding: 8px 0 90px;
+}
+.page.flush .dt-cards {
   padding: 8px var(--gutter) 90px;
 }
 .dt-card {

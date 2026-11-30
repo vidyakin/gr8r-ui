@@ -62,6 +62,7 @@ const RecordsPage = lazyPage(() => import('./meta/RecordsPage'), 'RecordsPage');
 const CatalogPage = lazyPage(() => import('./catalog/CatalogPage'), 'CatalogPage');
 const ItemPage = lazyPage(() => import('./production/ItemPage'), 'ItemPage');
 const ProductionPage = lazyPage(() => import('./production/ProductionPage'), 'ProductionPage');
+const PlmPage = lazyPage(() => import('./production/PlmPage'), 'PlmPage');
 const WorkCentersPage = lazyPage(() => import('./production/WorkCentersPage'), 'WorkCentersPage');
 const DefectReasonsPage = lazyPage(() => import('./production/DefectReasonsPage'), 'DefectReasonsPage');
 const ProductionOrdersPage = lazyPage(() => import('./production/ProductionOrdersPage'), 'ProductionOrdersPage');
@@ -165,6 +166,7 @@ const AutomationsPage = lazyPage(() => import('./automations/AutomationsPage'), 
 const FlowEditorPage = lazyPage(() => import('./automations/FlowEditorPage'), 'FlowEditorPage');
 const WhiteboardsPage = lazyPage(() => import('./whiteboards/WhiteboardsPage'), 'WhiteboardsPage');
 const WhiteboardEditorPage = lazyPage(() => import('./whiteboards/WhiteboardEditorPage'), 'WhiteboardEditorPage');
+const AiEmployeesPage = lazyPage(() => import('./ai-employees/AiEmployeesPage'), 'AiEmployeesPage');
 const KbPage = lazyPage(() => import('./kb/KbPage'), 'KbPage');
 const WeighingsPage = lazyPage(() => import('./mining/WeighingsPage'), 'WeighingsPage');
 const ChatsPage = lazyPage(() => import('./chats/ChatsPage'), 'ChatsPage');
@@ -174,7 +176,7 @@ const PublicDeliveryPage = lazyPage(() => import('./services/deliveries/PublicDe
 
 /* Hash-роутинг, как в оригинале: работает на любом статическом хостинге без настройки rewrite.
    Чтобы перенести раздел, замените PlaceholderPage на его компонент. */
-const PORTED = new Set([SECTIONS.home, SECTIONS.email, SECTIONS.inbox, SECTIONS.mytasks, SECTIONS.favorites, SECTIONS.notifications, SECTIONS.overview, SECTIONS.calendar, SECTIONS.projects, SECTIONS.tasks, SECTIONS.whiteboards, SECTIONS.documents, SECTIONS.chats, SECTIONS.weighings, SECTIONS.timeline, SECTIONS.activity, SECTIONS.members, SECTIONS.search, SECTIONS.archive, SECTIONS.crm, SECTIONS.crmLeads, SECTIONS.crmCases, SECTIONS.crmAiChats, SECTIONS.crmAds, SECTIONS.crmDeals, SECTIONS.crmFunnel, SECTIONS.crmCompanies, SECTIONS.crmContacts, SECTIONS.crmCalls, SECTIONS.crmActivities, SECTIONS.crmSalesPlan, SECTIONS.crmAppointments, SECTIONS.catalog, SECTIONS.production, SECTIONS.productionOrders, SECTIONS.productionWorkbench, SECTIONS.suppliers, SECTIONS.productionStages, SECTIONS.workOrders, SECTIONS.serials, SECTIONS.batches, SECTIONS.stockAging, SECTIONS.landedCosts, SECTIONS.salesProfit, SECTIONS.repairItems, SECTIONS.servicesTimesheet, SECTIONS.servicesPlanner, SECTIONS.servicesReports, SECTIONS.workCenters, SECTIONS.defectReasons, SECTIONS.sales, SECTIONS.purchases, SECTIONS.supplierRatings, SECTIONS.stockDocs, SECTIONS.processingDocs, SECTIONS.inventory, SECTIONS.inUse, SECTIONS.automations, SECTIONS.settings, SECTIONS.system, SECTIONS.productionPiecework, SECTIONS.productionPlanner, SECTIONS.productionResources, SECTIONS.contracts, SECTIONS.approvals, SECTIONS.tariffPlans, SECTIONS.billing, SECTIONS.productionNeeds, SECTIONS.productionPlans, SECTIONS.productionPlanOrders, SECTIONS.productionClosing, SECTIONS.productionWip, SECTIONS.productionReports, SECTIONS.otherCosts, SECTIONS.deliveries, SECTIONS.myDeliveries, SECTIONS.fleet, SECTIONS.fleetVehicles, SECTIONS.fleetDrivers, SECTIONS.fleetDocuments, SECTIONS.fleetWaybills, SECTIONS.fleetFuel, SECTIONS.fleetService, SECTIONS.fleetFines, SECTIONS.trips, SECTIONS.transportOrders, SECTIONS.rateSchedules, SECTIONS.transportAnalytics, SECTIONS.dispatch, SECTIONS.driverWorkplace, SECTIONS.objects, SECTIONS.objectsForecast, SECTIONS.shift, SECTIONS.brigades].map(s => s.path));
+const PORTED = new Set([SECTIONS.home, SECTIONS.email, SECTIONS.inbox, SECTIONS.mytasks, SECTIONS.favorites, SECTIONS.notifications, SECTIONS.overview, SECTIONS.calendar, SECTIONS.projects, SECTIONS.tasks, SECTIONS.whiteboards, SECTIONS.documents, SECTIONS.chats, SECTIONS.weighings, SECTIONS.timeline, SECTIONS.activity, SECTIONS.members, SECTIONS.search, SECTIONS.archive, SECTIONS.crm, SECTIONS.crmLeads, SECTIONS.crmCases, SECTIONS.crmAiChats, SECTIONS.crmAds, SECTIONS.crmDeals, SECTIONS.crmFunnel, SECTIONS.crmCompanies, SECTIONS.crmContacts, SECTIONS.crmCalls, SECTIONS.crmActivities, SECTIONS.crmSalesPlan, SECTIONS.crmAppointments, SECTIONS.catalog, SECTIONS.production, SECTIONS.plm, SECTIONS.productionOrders, SECTIONS.productionWorkbench, SECTIONS.suppliers, SECTIONS.productionStages, SECTIONS.workOrders, SECTIONS.serials, SECTIONS.batches, SECTIONS.stockAging, SECTIONS.landedCosts, SECTIONS.salesProfit, SECTIONS.repairItems, SECTIONS.servicesTimesheet, SECTIONS.servicesPlanner, SECTIONS.servicesReports, SECTIONS.workCenters, SECTIONS.defectReasons, SECTIONS.sales, SECTIONS.purchases, SECTIONS.supplierRatings, SECTIONS.stockDocs, SECTIONS.processingDocs, SECTIONS.inventory, SECTIONS.inUse, SECTIONS.automations, SECTIONS.settings, SECTIONS.system, SECTIONS.productionPiecework, SECTIONS.productionPlanner, SECTIONS.productionResources, SECTIONS.contracts, SECTIONS.approvals, SECTIONS.tariffPlans, SECTIONS.billing, SECTIONS.productionNeeds, SECTIONS.productionPlans, SECTIONS.productionPlanOrders, SECTIONS.productionClosing, SECTIONS.productionWip, SECTIONS.productionReports, SECTIONS.otherCosts, SECTIONS.deliveries, SECTIONS.myDeliveries, SECTIONS.fleet, SECTIONS.fleetVehicles, SECTIONS.fleetDrivers, SECTIONS.fleetDocuments, SECTIONS.fleetWaybills, SECTIONS.fleetFuel, SECTIONS.fleetService, SECTIONS.fleetFines, SECTIONS.trips, SECTIONS.transportOrders, SECTIONS.rateSchedules, SECTIONS.transportAnalytics, SECTIONS.dispatch, SECTIONS.driverWorkplace, SECTIONS.objects, SECTIONS.objectsForecast, SECTIONS.shift, SECTIONS.brigades].map(s => s.path));
 
 /** Личная настройка «Открывать при запуске»: один раз за загрузку приложения корень `/` ведёт на выбранный раздел, дальше — обычная «Главная» */
 let startHandled = false;
@@ -203,6 +205,7 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.tasks.path, element: <TasksPage /> },
   { path: SECTIONS.whiteboards.path, element: <WhiteboardsPage /> },
   { path: `${SECTIONS.whiteboards.path}/:id`, element: <WhiteboardEditorPage /> },
+  { path: SECTIONS.ai_employees.path, element: <AiEmployeesPage /> },
   { path: SECTIONS.documents.path, element: <KbPage /> },
   { path: SECTIONS.chats.path, element: <ChatsPage /> },
   { path: SECTIONS.weighings.path, element: <WeighingsPage /> },
@@ -241,6 +244,7 @@ const shellPages: RouteObject[] = [
   // handle.pageKey: открытие карточки товара (смена :productId) не пересоздаёт страницу — таблица не моргает
   { path: `${SECTIONS.catalog.path}/:productId?`, element: <CatalogPage />, handle: { pageKey: SECTIONS.catalog.path } },
   { path: SECTIONS.production.path, element: <ProductionPage /> },
+  { path: SECTIONS.plm.path, element: <PlmPage /> },
   { path: SECTIONS.workCenters.path, element: <WorkCentersPage /> },
   { path: SECTIONS.defectReasons.path, element: <DefectReasonsPage /> },
   { path: SECTIONS.suppliers.path, element: <CrmCompaniesPage role="supplier" /> },

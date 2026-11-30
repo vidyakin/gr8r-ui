@@ -13,6 +13,7 @@ import { NotFoundPage } from '../pages/PlaceholderPage';
 import { useCanWrite } from '../meta/custom-fields';
 import { API_BASE } from '../data/api';
 import { useWsId } from '../meta/data';
+import { useModuleReady } from '../licensing/data';
 import { money, unitSymbol, useUnits, type Unit } from '../catalog/data';
 import { UnitSelect } from '../catalog/product-ui';
 import { PRICE_SOURCE_LABEL, useCosting, useExplosion, useProductionMutations, useSnapshot, type BomLine, type Item, type Material, type NeedRow, type ProductionMutations, type Snapshot, type WorkCenter } from './data';
@@ -85,14 +86,15 @@ function detail(line: BomLine, c: Ctx) {
   }
   const rate = line.rate ?? c.centers.get(line.workCenterId ?? '')?.hourlyRate ?? '0';
   const center = c.centers.get(line.workCenterId ?? '');
+  const hourly = dec(line.hours) + dec(line.setupHours) > 0n;
   return (
     <span className="faint">
       {center && <>{center.name} · </>}
-      {Number(line.hours) > 0 && <>{t('production.common.perHour', { amount: money(rate) })}</>}
+      {hourly && <>{t('production.common.perHour', { amount: money(rate) })}</>}
       {line.qtyExpr ? (
-        <>{Number(line.hours) > 0 ? ' + ' : ''}{c.tt('production.item.formula', { expr: line.qtyExpr })}</>
+        <>{hourly ? ' + ' : ''}{c.tt('production.item.formula', { expr: line.qtyExpr })}</>
       ) : (
-        Number(line.fixedCost ?? 0) > 0 && <>{Number(line.hours) > 0 ? ' + ' : ''}{c.tt('production.item.fixedCost', { amount: money(line.fixedCost) })}</>
+        Number(line.fixedCost ?? 0) > 0 && <>{hourly ? ' + ' : ''}{c.tt('production.item.fixedCost', { amount: money(line.fixedCost) })}</>
       )}
     </span>
   );
@@ -165,6 +167,7 @@ function formulaLineName(item: Item, lineId: string, ctx: Ctx): string {
 function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const plm = useModuleReady('plm');
   const ws = useWsId();
   const unitsQ = useUnits();
   const m = useProductionMutations();
@@ -215,7 +218,8 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         if (!cl) continue;
         const key = `${prefix}${l.id}`;
         const childItem = l.kind === 'semi' ? ctx.items.get(l.childItemId ?? '') : undefined;
-        const childScale = childItem ? div(mul(scale, dec(l.qty)), dec(childItem.batchQty)) : 0n;
+        const childQty = cl.qty === undefined ? mul(dec(l.qty), dec(l.unitFactor ?? '1')) : dec(cl.qty);
+        const childScale = childItem ? div(mul(scale, childQty), dec(childItem.batchQty)) : 0n;
         out.push({ type: 'line', key, depth, line: l, cost: cl, scale, child: cl.child, childScale, expandable: l.kind === 'semi' && !!cl.child });
         if (childItem && cl.child && open.has(key)) {
           walk(cl.child, childItem.lines, depth + 1, childScale, `${key}/`);
@@ -452,6 +456,14 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           <input type="checkbox" aria-label={tt('production.item.bomInvalid')} checked={!!item.isInvalid} disabled={!canWrite} onChange={e => m.updateItem.mutate({ id: item.id, patch: { isInvalid: e.currentTarget.checked } })} />
         </label>
         </div>
+        {(plm || !!item.revision) && (
+          <div className="bom-params-row r2">
+            <label>
+              <span className="label">{tt('production.plm.revision')}</span>
+              <ParamInput label={tt('production.plm.revision')} value={item.revision ?? ''} maxLength={64} disabled={!canWrite} onCommit={revision => m.updateItem.mutate({ id: item.id, patch: { revision } })} />
+            </label>
+          </div>
+        )}
       </div>
 
       <ParamEditor item={item} canWrite={canWrite} />
@@ -532,10 +544,13 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           const isOpen = open.has(f.key);
           // строка с формулой: количество считается (у работы формула считает сумму, часы правятся) по параметрам (значениям для расчёта), руками не правится
           const byFormula = l.kind !== 'work' && !!l.qtyExpr?.trim();
-          const scaledQty = fmt(mul(dec(byFormula ? (f.cost.qty ?? '0') : l.kind === 'work' ? l.hours : l.qty), f.scale), 3);
+          const factor = dec(l.unitFactor ?? '1');
+          const setup = dec(l.setupHours);
+          const qty = l.kind === 'work' ? dec(l.hours) + setup : byFormula ? dec(f.cost.qty) : mul(dec(l.qty), factor);
+          const scaledQty = fmt(mul(qty, f.scale), 3);
           const scaledCost = fmt(mul(dec(f.cost.cost), f.scale), 2);
           const editable = root && canWrite;
-          const qtyEditable = editable && !byFormula;
+          const qtyEditable = editable && !byFormula && factor === dec('1') && setup === 0n;
           const kindLabelKey: Record<typeof l.kind, string> = {
             material: 'productionEnums.componentKind.material',
             semi: 'productionEnums.componentKind.semi',
@@ -591,6 +606,8 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
                   <span className="trunc" style={{ fontWeight: root ? 450 : 400 }}>
                     {lineTitle(l, ctx)}
                   </span>
+                  {setup > 0n && <Badge tone="gray">{tt('production.plm.setupValue', { value: trimZeros(fmt(setup, 3)) })}</Badge>}
+                  {factor !== dec('1') && <Badge tone="gray" title={tt('production.plm.unitFactor')}>×{trimZeros(fmt(factor, 6))}</Badge>}
                   {f.cost.missingPrice && (
                     <Badge tone="amber" title={tt('production.item.bomMissingPriceHint', { source: PRICE_SOURCE_LABEL[snap.settings.materialPriceSource] })}>
                       <CircleAlert size={11} /> {tt('production.item.bomMissingPrice')}
@@ -819,9 +836,9 @@ function countMissing(n: CostNode): number {
 }
 
 /** Поле параметра: черновик, значение уходит по Enter или потере фокуса */
-function ParamInput({ value, onCommit, label, numeric, disabled }: { value: string; onCommit: (v: string) => void; label: string; numeric?: boolean; disabled?: boolean }) {
+function ParamInput({ value, onCommit, label, numeric, disabled, maxLength }: { value: string; onCommit: (v: string) => void; label: string; numeric?: boolean; disabled?: boolean; maxLength?: number }) {
   // дробь показываем через запятую, как в NumberField
-  const shown = value.replace('.', ',');
+  const shown = numeric ? value.replace('.', ',') : value;
   const [v, setV] = React.useState(shown);
   React.useEffect(() => setV(shown), [shown]);
   return (
@@ -830,6 +847,7 @@ function ParamInput({ value, onCommit, label, numeric, disabled }: { value: stri
       aria-label={label}
       inputMode={numeric ? 'decimal' : undefined}
       disabled={disabled}
+      maxLength={maxLength}
       value={v}
       onChange={e => setV(e.target.value)}
       onBlur={() => v.trim() !== value && (v.trim() === '' && numeric ? setV(value) : onCommit(v.trim()))}

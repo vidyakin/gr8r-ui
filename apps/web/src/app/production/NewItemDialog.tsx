@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, DialogClose, DialogContent, Field, Input, Seg
 import { t, tEnum } from '@/i18n';
 import { parseNumber } from '@/i18n/format';
 import { UnitSelect } from '../catalog/product-ui';
+import { useModuleReady } from '../licensing/data';
 import { useProductionMutations, type Item } from './data';
 import { useCreateProductFor } from './item-product';
 
@@ -12,9 +13,11 @@ const kindLabel = (k: keyof typeof KIND_LABEL) => tEnum('productionKind', k, KIN
 
 export function NewItemDialog({ initialName = '', initialUnitCode = '796', onClose, onCreated }: { initialName?: string; initialUnitCode?: string; onClose: () => void; onCreated: (i: Item) => void }) {
   const m = useProductionMutations();
+  const plm = useModuleReady('plm');
   const [kind, setKind] = React.useState<'product' | 'semi'>('product');
   const [name, setName] = React.useState(initialName);
   const [code, setCode] = React.useState('');
+  const [revision, setRevision] = React.useState('');
   const [unitCode, setUnitCode] = React.useState(initialUnitCode);
   const [batch, setBatch] = React.useState('1');
   const [overhead, setOverhead] = React.useState('0');
@@ -34,7 +37,7 @@ export function NewItemDialog({ initialName = '', initialUnitCode = '796', onClo
     setBusy(true);
     try {
       const product = withProduct ? await createProduct({ name: name.trim(), code: code.trim(), unitCode }) : null;
-      const row = await m.createItem.mutateAsync({ name: name.trim(), code: code.trim(), kind, unitCode, batchQty: parseNumber(batch), overheadPct: parseNumber(overhead), productId: product?.id ?? null });
+      const row = await m.createItem.mutateAsync({ name: name.trim(), code: code.trim(), ...(plm ? { revision: revision.trim() } : {}), kind, unitCode, batchQty: parseNumber(batch), overheadPct: parseNumber(overhead), productId: product?.id ?? null });
       toast(t('catalog.product.added', { name: row.name }));
       onCreated(row);
     } catch (e) {
@@ -80,6 +83,11 @@ export function NewItemDialog({ initialName = '', initialUnitCode = '796', onClo
               {p => <UnitSelect value={unitCode} onChange={setUnitCode} id={p.id} />}
             </Field>
           </div>
+          {plm && (
+            <Field label={t('production.plm.revision')}>
+              {p => <Input {...p} maxLength={64} value={revision} onChange={e => setRevision(e.target.value)} />}
+            </Field>
+          )}
           <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
             <Field label={t('production.item.batch')} className="grow" error={err.batch}>
               {p => <Input {...p} inputMode="decimal" value={batch} onChange={e => setBatch(e.target.value)} />}

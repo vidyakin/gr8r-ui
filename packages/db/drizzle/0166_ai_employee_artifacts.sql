@@ -1,0 +1,36 @@
+CREATE TABLE ai_employee_artifacts (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v7(),
+  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  employee_id uuid NOT NULL,
+  run_id uuid NOT NULL,
+  root_id uuid NOT NULL,
+  title text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('tz', 'protocol', 'tasks_proposal', 'client_reply', 'analysis')),
+  content_md text NOT NULL,
+  structured_json jsonb NOT NULL,
+  source_item_ids uuid[] NOT NULL DEFAULT '{}',
+  company_id uuid,
+  project_id uuid,
+  target_folder_id uuid,
+  kb_item_id uuid,
+  kb_item_version integer,
+  version_num integer NOT NULL CHECK (version_num > 0),
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'pending_approval', 'approved', 'rejected')),
+  approval_process_id uuid,
+  created_task_ids uuid[] NOT NULL DEFAULT '{}',
+  created_by uuid NOT NULL,
+  decided_by uuid,
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id, id),
+  UNIQUE (workspace_id, run_id),
+  UNIQUE (workspace_id, root_id, version_num),
+  FOREIGN KEY (workspace_id, employee_id) REFERENCES ai_employees(workspace_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id, run_id) REFERENCES ai_employee_runs(workspace_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id, root_id) REFERENCES ai_employee_artifacts(workspace_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id, target_folder_id) REFERENCES kb_folders(workspace_id, id) ON DELETE SET NULL (target_folder_id),
+  FOREIGN KEY (workspace_id, kb_item_id) REFERENCES kb_items(workspace_id, id) ON DELETE SET NULL (kb_item_id)
+);--> statement-breakpoint
+CREATE INDEX ai_employee_artifacts_employee_idx ON ai_employee_artifacts(workspace_id, employee_id, created_at DESC);--> statement-breakpoint
+SELECT app_secure_tenant_table('public.ai_employee_artifacts'::regclass);--> statement-breakpoint
+ALTER TABLE ai_agent_messages ADD COLUMN employee_source_item_ids uuid[];

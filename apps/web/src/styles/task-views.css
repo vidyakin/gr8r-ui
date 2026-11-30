@@ -205,6 +205,15 @@ table.tbl {
   cursor: col-resize;
   z-index: 4;
 }
+/* у последней колонки ручка ресайза не должна вылезать за правый край таблицы на 3px (иначе появляется фантомный горизонтальный скролл) */
+.tbl th:last-child .rsz {
+  right: 0;
+  width: 4px;
+}
+.tbl th:last-child,
+.tbl td:last-child {
+  border-right: 0;
+}
 .tbl th .rsz:hover,
 .tbl th .rsz.on {
   background: var(--accent-line);
@@ -213,7 +222,7 @@ table.tbl {
   height: 36px;
   border-bottom: 1px solid var(--divider);
   border-right: 1px solid var(--divider);
-  padding: 0 10px;
+  padding: 4px 10px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -275,9 +284,9 @@ table.tbl {
   color: var(--text-2);
   margin-right: 4px;
 }
-/* первая (липкая) колонка начинается на общем поле страницы, как хлебные крошки и тулбар над ней */
-.tbl th:first-child,
-.tbl td:first-child {
+/* на flush-страницах первая (липкая) колонка начинается на общем поле страницы, как хлебные крошки и тулбар над ней */
+.page.flush .tbl th:first-child,
+.page.flush .tbl td:first-child {
   padding-left: var(--gutter);
 }
 /* колонка со значком (статус в журналах): одинаковые отступы слева и справа, ширина = 8 + значок 16 + 8 */

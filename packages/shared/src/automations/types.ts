@@ -1,3 +1,4 @@
+import type { AiEmployeeFlowResult } from '../schemas/ai-employees';
 /* Модель узла автоматизации. Узел = один файл в `nodes/`: описание (тип, категория, выходы), zod-схема параметров
    (из неё интерфейс строит форму) и исполнитель. Исполнитель не знает про БД: он работает через порты `NodeRuntime`,
    которые реализует воркер (в контексте арендатора под RLS). Так узел можно целиком проверить в тесте с подставными портами. */
@@ -66,6 +67,7 @@ export interface NodeRuntime {
   workspaceId: string;
   nodeId: string;
   ctx: FlowContext;
+  runAiEmployee(a: { employeeId: string; question: string }): Promise<AiEmployeeFlowResult>;
   /** Установить значение поля записи (встроенного или пользовательского) */
   updateField(a: { entity: string; recordId: string; field: string; value: unknown }): Promise<{ changed: boolean; before: unknown; after: unknown }>;
   createTask(a: { projectId: string; title: string; description?: string; assigneeId?: string | null; priority?: number | null; status?: string; dueDate?: string | null }): Promise<{ id: string; key: string }>;
@@ -128,7 +130,7 @@ export interface UiHint {
   /** entity — выбор сущности; field — поле сущности из параметра `dependsOn`; member — участник; project — проект;
       textarea — многострочный текст; value — значение поля выбранной сущности (`dependsOn` — параметр с полем);
       cron — расписание; url — адрес; lead_status — статус лида */
-  ui?: 'entity' | 'field' | 'member' | 'project' | 'textarea' | 'value' | 'cron' | 'url' | 'lead_status' | 'deal_pipeline' | 'deal_stage' | 'warehouses' | 'product_categories' | 'companies';
+  ui?: 'entity' | 'field' | 'member' | 'project' | 'textarea' | 'value' | 'cron' | 'url' | 'lead_status' | 'deal_pipeline' | 'deal_stage' | 'warehouses' | 'product_categories' | 'companies' | 'ai_employee' | 'kb_folder';
   /** Имя соседнего параметра, от которого зависит выбор (сущность для поля, поле для значения) */
   dependsOn?: string;
   /** Для ui: 'field' — показывать только поля, которые можно менять */

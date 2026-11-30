@@ -26,6 +26,7 @@ export * from './cost';
 export * from './modules';
 export * from './automations';
 export * from './production';
+export * from './plm-import';
 export * from './tolling';
 export * from './specs';
 export * from './variants';
@@ -140,3 +141,10 @@ export * from './kb';
 export * from './ai-agent';
 
 export * from './telephony';
+export * from './ai-employee-providers';
+export * from './ai-employees';
+export * from './ai-employee-samples';
+export * from './ai-employee-artifacts';
+export * from './ai-employee-chat';
+export * from './ai-employee-client-teams';
+export * from './ai-employee-usage';

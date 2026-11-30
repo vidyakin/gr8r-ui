@@ -6,7 +6,7 @@ import { SECTIONS } from '../routes';
 import { DEFAULT_SECTION, SET_NAV } from '../settings/nav';
 import { AppearanceSection, DateTimeSection, LanguageSection, MembersSection, PermissionsSection, ProjectsSection, TeamsSection, WorkspaceSection } from '../settings/general';
 import { DataModelSection } from '../settings/data-model';
-import { ProductionSection } from '../settings/production';
+import { PlmSection, ProductionSection } from '../settings/production';
 import { CostItemsSection, OrganizationsSection, WarehousesSection } from '../settings/documents';
 import { WorkOrderKindsSection } from '../settings/work-orders';
 import { DeliveryMethodsSection } from '../settings/delivery';
@@ -19,6 +19,7 @@ import { LeadFormsSection, LeadStatusesSection } from '../settings/leads';
 import { CasesSettingsSection } from '../settings/cases';
 import { DealPipelinesSection, LostReasonsSection } from '../settings/deal-pipelines';
 import { LeadSourcesSection } from '../settings/lead-sources';
+import { AiProvidersSection } from '../settings/ai-providers';
 import { TelephonySettingsSection } from '../settings/telephony-settings';
 import { IntegrationsSection } from '../settings/integrations';
 import { MailSection } from '../settings/mail';
@@ -58,6 +59,8 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <DataModelSection title={title} />;
     case 'production':
       return <ProductionSection title={title} />;
+    case 'plm':
+      return <PlmSection title={title} />;
     case 'organizations':
       return <OrganizationsSection title={title} />;
     case 'warehouses':
@@ -90,6 +93,8 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <LeadSourcesSection title={title} />;
     case 'mail':
       return <MailSection title={title} />;
+    case 'ai-providers':
+      return <AiProvidersSection title={title} />;
     case 'telephony':
       return <TelephonySettingsSection title={title} />;
     case 'integrations':
@@ -136,7 +141,7 @@ export function SettingsPage() {
   // пункты выключенных модулей (docs/architecture/licensing.md) скрыты, пока набор не загружен — видны все
   const moduleOn = (k: string) => {
     const m = MODULE_OF_SETTING.get(k);
-    return !m || !modules || (modules as string[]).includes(m);
+    return !m || (modules?.includes(m) ?? m !== 'plm');
   };
   const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => moduleOn(k) && (k !== 'workspace-security' || canManageSecurity))] as (typeof SET_NAV)[number]);
   if (!section) return <Navigate to={`${SECTIONS.settings.path}/${DEFAULT_SECTION}`} replace />;

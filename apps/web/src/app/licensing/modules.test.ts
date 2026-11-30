@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { MODULE_IDS, MODULE_OF_SECTION, MODULE_OF_SETTING, moduleOfSectionPath } from '@erp/shared';
 import { en } from '@/i18n/en';
 import { ru } from '@/i18n/ru';
+import { es } from '@/i18n/es';
 import { SET_NAV } from '../settings/nav';
 import { SECTIONS } from '../routes';
 
@@ -23,12 +24,28 @@ describe('licensing: интерфейс', () => {
     expect(moduleOfSectionPath('/production/needs', paths)).toBe('production');
     expect(moduleOfSectionPath('/crm/companies', paths)).toBeNull(); // справочник контрагентов — ядро
     expect(moduleOfSectionPath('/tasks', paths)).toBeNull();
+    expect(moduleOfSectionPath('/ai-employees', paths)).toBe('ai_employees');
+    expect(MODULE_OF_SETTING.get('ai-providers')).toBe('ai_employees');
   });
 
-  test('у каждого модуля есть название и описание в обоих языках', () => {
+  test('PLM зарегистрирован в меню производства, настройках и по адресу', () => {
+    expect(SECTIONS.plm.path).toBe('/plm');
+    expect(MODULE_OF_SECTION.get('plm')).toBe('plm');
+    expect(MODULE_OF_SETTING.get('plm')).toBe('plm');
+    expect(moduleOfSectionPath('/plm', { plm: SECTIONS.plm.path })).toBe('plm');
+    for (const locale of [en, ru, es]) {
+      expect(locale.sections.plm).toBeTruthy();
+      expect(locale.settings.production.plm.title).toBeTruthy();
+      expect(Object.values(locale.licensing.features.plm).every(Boolean)).toBe(true);
+    }
+  });
+
+  test('у каждого модуля есть название и описание во всех языках', () => {
     for (const id of MODULE_IDS) {
-      expect(en.licensing.modules[id].name).toBeTruthy();
-      expect(ru.licensing.modules[id].description).toBeTruthy();
+      for (const locale of [en, ru, es]) {
+        expect(locale.licensing.modules[id].name).toBeTruthy();
+        expect(locale.licensing.modules[id].description).toBeTruthy();
+      }
     }
   });
 });

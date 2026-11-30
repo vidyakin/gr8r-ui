@@ -124,6 +124,19 @@ export const productionEnums = {
 
 export const production = {
   /** Заголовки разделов навигации и пунктов меню внутри производственного модуля */
+  plm: {
+    lead: "Manage engineering revisions and production norms in your bills of materials.",
+    openItems: "Open products",
+    revision: "Revision",
+    revisionValue: "Revision {value}",
+    setupHours: "Setup time, h",
+    setupValue: "Setup {value} h",
+    setupHoursHint: "Added once when the operation runs.",
+    invalidSetupHours: "Enter non-negative hours with up to 3 decimal places.",
+    unitFactor: "Unit conversion factor",
+    unitFactorHint: "Multiply the quantity by this factor to convert it to the base unit. For grams to kilograms, enter 0.001.",
+    invalidUnitFactor: "Enter a positive factor with up to 6 decimal places.",
+  },
   section: {
     production: 'Production',
     products: 'Products',

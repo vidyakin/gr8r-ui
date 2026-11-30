@@ -7,7 +7,7 @@
    Граф — дерево от триггера (публикация запрещает слияния и циклы). Очередь `state.queue` хранит узлы к выполнению; её голова — текущий узел.
    Задержка и повтор временной ошибки не держат воркер: запуск переходит в waiting, а задача `flow.run` ставится в jobs с run_at. */
 import { and, eq } from 'drizzle-orm';
-import { enqueueRun, readMyModules, flowRunSteps, flowRuns, flowVersions, flows, recordEvent, withContext, type Db, type Sql, type Tx } from '@erp/db';
+import { enqueueRun, readMyModules, flowRunSteps, flowRuns, flowVersions, flows, members, recordEvent, withContext, type Db, type Sql, type Tx } from '@erp/db';
 import {
   getNodeDef,
   MODULE_OF_NODE,
@@ -21,6 +21,7 @@ import {
   type HttpResult,
   type TriggerContext,
 } from '@erp/shared';
+import { aiEmployeeApprovalGate, runAiEmployeeAction } from './ai-employee';
 import { defaultHttpOptions } from './http';
 import { loadProjectOf, loadRecord } from './records';
 import { makeRuntime } from './runtime';
@@ -50,6 +51,7 @@ interface RunState {
   /** Узел из головы очереди отработал задержку: при возобновлении идём дальше, не выполняя его заново */
   delayDone?: string;
   resumeAt?: string;
+  aiApprovalWaitStarted?: number;
 }
 
 const MAX_JSON = 20_000;
@@ -79,13 +81,13 @@ const successors = (graph: FlowGraph, nodeId: string, handle: string) => graph.e
 /** Выполняет запуск до завершения, задержки или повтора. Бросает только при сбое инфраструктуры (задача jobs повторится) */
 export async function executeRun(sql: Sql, workspaceId: string, runId: string): Promise<void> {
   for (let i = 0; i < flowEngine.maxSteps + 20; i++) {
-    const outcome = await withContext(sql, { workspaceId, system: true }, (db, tx) => stepRun(db, tx, workspaceId, runId));
+    const outcome = await withContext(sql, { workspaceId, system: true }, (db, tx) => stepRun(sql, db, tx, workspaceId, runId));
     if (outcome === 'stop') return;
   }
 }
 
-async function stepRun(db: Db, tx: Tx, ws: string, runId: string): Promise<Outcome> {
-  const [run] = await db.select().from(flowRuns).where(eq(flowRuns.id, runId)).limit(1).for('update');
+async function stepRun(conn: Sql, db: Db, tx: Tx, ws: string, runId: string): Promise<Outcome> {
+  const [run] = await db.select().from(flowRuns).where(eq(flowRuns.id, runId)).limit(1).for('no key update');
   if (!run || run.status === 'succeeded' || run.status === 'failed' || run.status === 'skipped') return 'stop';
   const state = run.state as unknown as RunState;
   if (run.status === 'waiting' && state.resumeAt && new Date(state.resumeAt).getTime() > Date.now()) return 'stop'; // задача пришла раньше срока
@@ -154,8 +156,29 @@ async function stepRun(db: Db, tx: Tx, ws: string, runId: string): Promise<Outco
 
   if (state.stepCount >= flowEngine.maxSteps) return finish('failed', `Step limit exceeded (${flowEngine.maxSteps} steps per run)`);
 
-  const ctx: FlowContext = { trigger, steps: state.steps, flow: { id: flow.id, name: flow.name }, run: { id: run.id }, now: new Date().toISOString() };
-  const input = resolveTemplates(node.params, ctx) as Record<string, unknown>;
+  let steps = state.steps;
+  if (def.category === 'action' && node.type !== 'action.ai_employee_run') {
+    const gate = await aiEmployeeApprovalGate(db, ws, graph, node.id, steps);
+    if (gate.state === 'rejected') return finish('failed', 'AI artifact approval rejected');
+    if ((gate.state === 'waiting' || Object.keys(gate.steps).length) && !modules.has('ai_employees')) {
+      return finish('skipped', 'Skipped: the "ai_employees" module is not enabled for this workspace');
+    }
+    if (gate.state === 'waiting') {
+      const now = Date.now();
+      state.aiApprovalWaitStarted ??= now;
+      if (now - state.aiApprovalWaitStarted >= 7 * 86_400_000) return finish('failed', 'AI artifact approval timed out');
+      const resumeAt = new Date(now + 60_000);
+      state.resumeAt = resumeAt.toISOString();
+      await db.update(flowRuns).set({ status: 'waiting', state: state as never }).where(eq(flowRuns.id, run.id));
+      await enqueueRun(db, ws, run.id, resumeAt);
+      return 'stop';
+    }
+    delete state.aiApprovalWaitStarted;
+    steps = { ...steps, ...gate.steps };
+  }
+
+  const ctx: FlowContext = { trigger, steps, flow: { id: flow.id, name: flow.name }, run: { id: run.id }, now: new Date().toISOString() };
+  const input = (node.type === 'action.ai_employee_run' ? node.params : resolveTemplates(node.params, ctx)) as Record<string, unknown>;
   const attempt = state.attempt ?? 1;
   const loggedInput = clip(redact(input) as Record<string, unknown>);
 
@@ -185,7 +208,15 @@ async function stepRun(db: Db, tx: Tx, ws: string, runId: string): Promise<Outco
   const parsed = def.params.safeParse(input);
   if (!parsed.success) return failStep(`Invalid parameters — ${parsed.error.issues.map((i: { path: PropertyKey[]; message: string }) => `${i.path.map(String).join('.') || 'params'}: ${i.message}`).join('; ')}`);
 
-  const rt = makeRuntime({ db, workspaceId: ws, nodeId: node.id, ctx, via, author: flow.createdBy, http: flowEngine.http, httpImpl: flowEngine.httpImpl });
+  const rt = makeRuntime({
+    db, workspaceId: ws, nodeId: node.id, ctx, via, author: flow.createdBy, http: flowEngine.http, httpImpl: flowEngine.httpImpl,
+    runAiEmployee: async ({ employeeId, question }) => {
+      const [author] = flow.createdBy ? await db.select({ userId: members.userId }).from(members).where(and(
+        eq(members.workspaceId, ws), eq(members.id, flow.createdBy), eq(members.status, 'active'),
+      )) : [];
+      return runAiEmployeeAction(conn, ws, author?.userId ?? null, flow.createdBy, node.id, ctx, employeeId, question);
+    },
+  });
   await tx.unsafe('savepoint flow_step');
   let result: Awaited<ReturnType<typeof def.execute>>;
   try {

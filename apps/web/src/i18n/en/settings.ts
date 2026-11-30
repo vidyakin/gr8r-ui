@@ -34,6 +34,7 @@ export const settings = {
       operator: 'Operator',
     },
     items: {
+      aiProviders: "AI providers and models",
       workspace: 'Workspace',
       appearance: 'Appearance',
       language: 'Language',
@@ -44,6 +45,7 @@ export const settings = {
       permissions: 'Permissions',
       agentAccess: 'Agent access',
       dataModel: 'Data model',
+      plm: 'PLM',
       production: 'Production',
       organizations: 'Organizations',
       warehouses: 'Warehouses',
@@ -672,6 +674,11 @@ export const settings = {
 
   /* ---------------- production settings ---------------- */
   production: {
+    plm: {
+      title: "Enable PLM",
+      hint: "Show the PLM section and engineering fields in production specifications.",
+      openModule: "Open PLM",
+    },
     lead: 'How the cost of your products is calculated.',
     onlyAdmins: 'Only admins can change this setting.',
     priceSource: {

@@ -44,6 +44,9 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/ad-report', ['crm']],
   ['/sales-plan', ['crm']],
   ['/ai-chats', ['crm']],
+  ['/cases', ['crm']],
+  ['/case-forms', ['crm']],
+  ['/case-sla-rules', ['crm']],
   ['/crm', ['crm']],
   // Торговля и склад
   ['/documents', ['trade', 'stock', 'finance', 'services', 'production', 'deliveries']],
@@ -53,6 +56,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/approval-tasks', ['trade', 'finance']],
   ['/stock', ['trade', 'stock', 'production']],
   ['/stock-levels', ['trade', 'stock', 'production', 'catalog']],
+  ['/landed-costs', ['trade', 'stock', 'finance']],
   ['/pricing', ['trade']],
   ['/loyalty', ['trade']],
   ['/processing', ['trade']],
@@ -115,6 +119,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   // Автоматизации
   ['/flows', ['automations']],
   ['/flow-runs', ['automations']],
+  ['/integrations', ['automations']],
   // Журнал событий несёт данные записей всех разделов, секреты — интеграции автоматизаций
   ['/events', ['automations']],
   ['/secrets', ['automations']],
@@ -151,7 +156,7 @@ export const TOKEN_OPEN_PATHS: Set<string> = new Set<string>([
 ]);
 
 /** Пути, доступные только из пользовательской сессии. */
-export const TOKEN_SESSION_ONLY_PATHS: ReadonlySet<string> = new Set(['/api-tokens', '/security', '/ai-agent', '/telephony']);
+export const TOKEN_SESSION_ONLY_PATHS: ReadonlySet<string> = new Set(['/api-tokens', '/security', '/ai-agent', '/ai-employees', '/ai-adapters', '/ai-model-profiles', '/telephony']);
 
 /** Запрос, который проводит, оплачивает или удаляет: токену агента нужен can_post (docs/architecture/mcp.md, «Запись»).
     DELETE — всегда; POST …/post, …/unpost, …/cancel, …/decide (решение по согласованию); создание оплаты (POST /payments, /payments/from-document) */

@@ -1,0 +1,76 @@
+{
+  "id": "ai_employees",
+  "order": 10,
+  "kind": "module",
+  "name": "ИИ-сотрудники",
+  "nameEn": "AI employees",
+  "maturity": "ИИ-команды заказчиков, ассистенты отделов и ручное согласование",
+  "summary": "Команды для заказчиков и ассистенты отделов отвечают по своим папкам базы знаний, готовят версионируемые черновики и ведут учёт токенов и бюджета моделей.",
+  "aiIntro": "Configurable AI employees for customer projects and departments with isolated knowledge, cited answers, human approval, and model budgets.",
+  "features": [
+    {
+      "id": "providers-and-models",
+      "title": "ИИ-провайдеры и профили моделей",
+      "summary": "OpenAI, OpenRouter и совместимые локальные провайдеры. Ключи хранятся зашифрованными, бюджеты задаются по профилям моделей.",
+      "aiSummary": "OpenAI, OpenRouter and approved compatible local providers, with encrypted credentials, model-specific rates and monthly budgets.",
+      "uiRoute": "/settings/ai-providers",
+      "status": "live",
+      "task": "#1497"
+    },
+    {
+      "id": "client-and-department-assistants",
+      "title": "Команды заказчиков и ассистенты отделов",
+      "summary": "Мастер создаёт отдельную папку БЗ и выбранные роли. Чат цитирует источники, поддерживает версии инструкций и тестирование на примерах.",
+      "aiSummary": "Set up customer and project AI teams with isolated knowledge folders, department-scoped access, cited chat responses, instruction versions and style examples.",
+      "uiRoute": "/ai-employees",
+      "status": "live",
+      "task": "#1498–#1499, #1501–#1502"
+    },
+    {
+      "id": "approval-and-automation",
+      "title": "Черновики, согласование и автоматизации",
+      "summary": "ИИ готовит версионируемые артефакты. Публикация документов, создание задач и связанные действия сценария требуют утверждения.",
+      "aiSummary": "Versioned drafts can be published to the knowledge base or converted to tasks after manual approval. Workflow routing is defined by the graph.",
+      "uiRoute": "/ai-employees",
+      "status": "live",
+      "task": "#1500, #1502"
+    },
+    {
+      "id": "ai-usage",
+      "title": "Расходы и месячные бюджеты",
+      "summary": "Токены и стоимость по сотрудникам, заказчикам и подразделениям. Пересчёт в рубли по заданному курсу и предупреждения о бюджете.",
+      "aiSummary": "Token and cost reporting by AI employee, customer and department, with USD and optional RUB conversion and monthly budget alerts.",
+      "uiRoute": "/ai-employees",
+      "status": "live",
+      "task": "#1502"
+    }
+  ],
+  "architecture": {
+    "docs": [
+      "docs/architecture/ai-employees.md"
+    ],
+    "tables": [
+      "ai_adapters",
+      "ai_model_profiles",
+      "ai_employees",
+      "ai_employee_versions",
+      "ai_employee_samples",
+      "ai_employee_runs",
+      "ai_employee_artifacts",
+      "ai_employee_client_teams",
+      "ai_employee_flow_invocations"
+    ],
+    "workers": [
+      "flows",
+      "kb.index_item"
+    ]
+  },
+  "codePaths": [
+    "apps/web/src/app/ai-employees",
+    "apps/web/src/app/settings/ai-providers.tsx",
+    "apps/api/src/routes/ai-employees.ts",
+    "apps/worker/src/flows/ai-employee.ts",
+    "packages/db/src/schema/ai-employees.ts"
+  ],
+  "verified": "b719a63cc5"
+}

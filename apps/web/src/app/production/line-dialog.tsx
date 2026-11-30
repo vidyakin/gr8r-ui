@@ -2,11 +2,12 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Package, Search } from 'lucide-react';
-import { bomLineCreate, compileExpr, ExprError } from '@erp/shared';
+import { bomLineCreate, compileExpr, dec, ExprError } from '@erp/shared';
 import { Button, Dialog, DialogClose, DialogContent, Field, Input, toast } from '@/components/ui';
 import { uuidv7 } from '../lib/uuid';
 import { searchProducts, unitSymbol, useUnits, type Product } from '../catalog/data';
 import { useWsId } from '../meta/data';
+import { useModuleReady } from '../licensing/data';
 import { fmtNumber, useT } from '@/i18n';
 import { NumberField } from '@/components/erp/number-field';
 import { MoneyInput } from '@/components/erp/money-input';
@@ -61,6 +62,9 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
   const ws = useWsId();
   const tt = useT();
   const edit = !!line;
+  const plm = useModuleReady('plm');
+  const showSetupHours = kind === 'work' && (plm || dec(line?.setupHours) > 0n);
+  const showUnitFactor = kind !== 'work' && (plm || dec(line?.unitFactor ?? '1') !== dec('1'));
   const [material, setMaterial] = React.useState<Material | null>(() => (line?.productId ? (snap.materials.find(x => x.id === line.productId) ?? null) : null));
   const [opProduct, setOpProduct] = React.useState<string>('');
   // операции каталога: работа спецификации может ссылаться на операцию (норма времени и расценки)
@@ -68,6 +72,7 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
   const [childId, setChildId] = React.useState(line?.childItemId ?? '');
   const [mode, setMode] = React.useState<'stock' | 'explode'>(line?.semiMode ?? 'stock');
   const [qty, setQty] = React.useState(line ? line.qty.replace(/\.?0+$/, '') : '1');
+  const [unitFactor, setUnitFactor] = React.useState(line?.unitFactor ?? '1');
   // доля стоимости исходного товара (выходной продукт разборки), %
   const [costShare, setCostShare] = React.useState(line?.costShare ? line.costShare.replace(/\.?0+$/, '') : '');
   const [scrap, setScrap] = React.useState(line ? line.scrapPct.replace(/\.?0+$/, '') : '0');
@@ -86,6 +91,7 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
   const [center, setCenter] = React.useState(line?.workCenterId ?? '');
   const [stageId, setStageId] = React.useState(line?.stageId ?? '');
   const [hours, setHours] = React.useState(line ? line.hours.replace(/\.?0+$/, '') : '1');
+  const [setupHours, setSetupHours] = React.useState(line?.setupHours ?? '0');
   const [rate, setRate] = React.useState(line?.rate ? line.rate.replace(/\.00$/, '') : '');
   const [fixed, setFixed] = React.useState(line?.fixedCost ? line.fixedCost.replace(/\.00$/, '') : '');
   const [err, setErr] = React.useState<Record<string, string>>({});
@@ -140,6 +146,8 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
     const qtyNum = byFormula ? (Number(qty.replace(',', '.')) > 0 ? Number(qty.replace(',', '.')) : 1) : num(qty);
     const body: Record<string, unknown> = {
       stageId: prodKind ? stageId || null : null,
+      ...(showUnitFactor ? { unitFactor: unitFactor.trim().replace(',', '.') || '1' } : {}),
+      ...(showSetupHours ? { setupHours: setupHours.trim().replace(',', '.') || '0' } : {}),
       ...(kind === 'material' || kind === 'expense'
         ? { kind, productId: material?.id, qty: qtyNum, scrapPct: kind === 'material' ? (num(scrap) ?? 0) : 0, qtyExpr: qtyExpr.trim() || null, condition: condition.trim() || null }
         : kind === 'output'
@@ -157,7 +165,10 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
     const parsed = bomLineCreate.safeParse(body);
     if (!parsed.success) {
       const out: Record<string, string> = {};
-      for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
+      for (const i of parsed.error.issues) {
+        const field = String(i.path[0]);
+        out[field] ??= field === 'unitFactor' ? tt('production.plm.invalidUnitFactor') : field === 'setupHours' ? tt('production.plm.invalidSetupHours') : i.message;
+      }
       return setErr(out);
     }
     setBusy(true);
@@ -218,7 +229,7 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
                 {() => <ProductPicker value={material} onChange={mat => (setMaterial(mat), setErr({}))} invalid={!!err.productId} />}
               </Field>
               <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-                <Field label={material ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} className="grow" error={err.qty}>
+                <Field label={material && dec(unitFactor) === dec('1') ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} className="grow" error={err.qty}>
                   {p => <Input {...p} inputMode="decimal" value={byFormula ? '' : qty} disabled={byFormula} placeholder={byFormula ? tt('production.line.fields.byFormula') : undefined} onChange={e => setQty(e.target.value)} />}
                 </Field>
                 <Field label={tt('production.line.fields.scrap')} className="grow" hint={tt('production.line.hints.scrap')} error={err.scrapPct}>
@@ -237,6 +248,7 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
                       <option key={i.id} value={i.id}>
                         {i.name}
                         {i.code ? ` (${i.code})` : ''}
+                        {i.revision && ` · ${tt('production.plm.revisionValue', { value: i.revision })}`}
                       </option>
                     ))}
                   </select>
@@ -271,7 +283,7 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
                 {() => <ProductPicker value={material} onChange={mat => (setMaterial(mat), setErr({}))} invalid={!!err.productId} />}
               </Field>
               <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-                <Field label={material ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} className="grow" error={err.qty}>
+                <Field label={material && dec(unitFactor) === dec('1') ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} className="grow" error={err.qty}>
                   {p => <Input {...p} inputMode="decimal" value={byFormula ? '' : qty} disabled={byFormula} placeholder={byFormula ? tt('production.line.fields.byFormula') : undefined} onChange={e => setQty(e.target.value)} />}
                 </Field>
                 <Field label={tt('production.line.fields.costShare')} className="grow" hint={tt('production.line.hints.costShare')} error={err.costShare}>
@@ -285,12 +297,17 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
               <Field label={tt('production.line.fields.wasteProduct')} hint={tt('production.line.hints.waste')} error={err.productId}>
                 {() => <ProductPicker value={material} onChange={mat => (setMaterial(mat), setErr({}))} invalid={!!err.productId} />}
               </Field>
-              <Field label={material ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} error={err.qty}>
+              <Field label={material && dec(unitFactor) === dec('1') ? tt('production.line.fields.qtyUnit', { unit: unitSymbol(units.data, material.unitCode) }) : tt('production.field.quantity')} error={err.qty}>
                 {p => <Input {...p} inputMode="decimal" value={byFormula ? '' : qty} disabled={byFormula} placeholder={byFormula ? tt('production.line.fields.byFormula') : undefined} onChange={e => setQty(e.target.value)} />}
               </Field>
             </>
           )}
-          {(kind === 'material' || kind === 'semi' || kind === 'expense' || kind === 'output' || kind === 'waste') && paramKeys.length > 0 && (
+          {showUnitFactor && (
+            <Field label={tt('production.plm.unitFactor')} hint={tt('production.plm.unitFactorHint')} error={err.unitFactor}>
+              {p => <Input {...p} inputMode="decimal" value={unitFactor} onChange={e => setUnitFactor(e.target.value)} />}
+            </Field>
+          )}
+          {kind !== 'work' && paramKeys.length > 0 && (
             <>
               <Field label={tt('production.line.fields.expr')} hint={tt('production.line.fields.exprHint', { example: 'width * height / 1000000 * 1.05' })} error={err.qtyExpr ?? qtyExprError}>
                 {p => (
@@ -375,6 +392,11 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
                   </Field>
                 )}
               </div>
+              {showSetupHours && (
+                <Field label={tt('production.plm.setupHours')} hint={tt('production.plm.setupHoursHint')} error={err.setupHours}>
+                  {p => <Input {...p} inputMode="decimal" value={setupHours} onChange={e => setSetupHours(e.target.value)} />}
+                </Field>
+              )}
               <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
                 <Field label={tt('production.line.fields.ratePerHour')} className="grow" hint={tt('production.line.hints.rate')}>
                   {p => <MoneyInput {...p} value={rate} onChange={setRate} />}

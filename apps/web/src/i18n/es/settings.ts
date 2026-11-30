@@ -36,6 +36,7 @@ export const settings: Widen<typeof S> = {
       operator: 'Operador',
     },
     items: {
+      aiProviders: "Proveedores y modelos de IA",
       workspace: 'Espacio de trabajo',
       appearance: 'Apariencia',
       language: 'Idioma',
@@ -46,6 +47,7 @@ export const settings: Widen<typeof S> = {
       permissions: 'Permisos',
       agentAccess: 'Acceso de agentes',
       dataModel: 'Modelo de datos',
+      plm: 'PLM',
       production: 'Producción',
       organizations: 'Organizaciones',
       warehouses: 'Almacenes',
@@ -674,6 +676,11 @@ export const settings: Widen<typeof S> = {
 
   /* ---------------- configuración de producción ---------------- */
   production: {
+    plm: {
+      title: "Activar PLM",
+      hint: "Muestra la sección PLM y los campos de ingeniería en las listas de materiales.",
+      openModule: "Abrir PLM",
+    },
     lead: 'Cómo se calcula el coste de sus productos.',
     onlyAdmins: 'Solo los administradores pueden modificar esta configuración.',
     priceSource: {

@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Sparkles } from 'lucide-react';
+import { Link } from 'react-router';
 import { MODULES, type ModuleId, type ModuleRequestRow } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, Dialog, DialogContent, Field, Input, Textarea, toast } from '@/components/ui';
 import { useT } from '@/i18n';
@@ -22,12 +23,13 @@ function useMyRequests() {
   return useQuery({ queryKey: requestsKey(ws), queryFn: () => call<{ items: ModuleRequestRow[] }>(ws, 'GET', '/license/requests') });
 }
 
-function RequestDialog({ open, modules, onClose }: { open: boolean; modules: ModuleId[]; onClose: () => void }) {
+function RequestDialog({ open, modules, plmInPlan, onClose }: { open: boolean; modules: ModuleId[]; plmInPlan: boolean; onClose: () => void }) {
   const t = useT();
   const ws = useWsId();
   const qc = useQueryClient();
   const user = useSession().user;
   const [selected, setSelected] = React.useState<ModuleId[]>(modules);
+  const requestModules = plmInPlan ? selected.filter(m => m !== 'plm') : selected;
   const [contact, setContact] = React.useState('');
   const [comment, setComment] = React.useState('');
   React.useEffect(() => {
@@ -38,7 +40,7 @@ function RequestDialog({ open, modules, onClose }: { open: boolean; modules: Mod
     }
   }, [open, modules, user?.email]);
   const send = useMutation({
-    mutationFn: () => call(ws, 'POST', '/license/requests', { modules: selected, contact, comment: comment || null }),
+    mutationFn: () => call(ws, 'POST', '/license/requests', { modules: requestModules, contact, comment: comment || null }),
     onSuccess: () => {
       toast(t('licensing.upgrade.sent'));
       void qc.invalidateQueries({ queryKey: requestsKey(ws) });
@@ -53,7 +55,7 @@ function RequestDialog({ open, modules, onClose }: { open: boolean; modules: Mod
         footer={
           <>
             <Button variant="ghost" onClick={onClose}>{t('licensing.upgrade.cancel')}</Button>
-            <Button disabled={send.isPending || !selected.length || contact.trim().length < 3} onClick={() => send.mutate()}>{t('licensing.upgrade.send')}</Button>
+            <Button disabled={send.isPending || !requestModules.length || contact.trim().length < 3} onClick={() => send.mutate()}>{t('licensing.upgrade.send')}</Button>
           </>
         }
       >
@@ -61,7 +63,7 @@ function RequestDialog({ open, modules, onClose }: { open: boolean; modules: Mod
           <Field label={t('licensing.upgrade.modules')}>
             {() => (
               <div className="stack" style={{ gap: 6 }}>
-                {OFFER_MODULES.map(m => (
+                {OFFER_MODULES.filter(m => m.id !== 'plm' || !plmInPlan).map(m => (
                   <label key={m.id} className="row" style={{ gap: 8 }}>
                     <Checkbox checked={selected.includes(m.id)} onChange={e => setSelected(s => (e.target.checked ? [...s, m.id] : s.filter(x => x !== m.id)))} />
                     {t(`licensing.modules.${m.id}.name` as const)}
@@ -81,6 +83,7 @@ function RequestDialog({ open, modules, onClose }: { open: boolean; modules: Mod
 export function UpgradePage() {
   const t = useT();
   const view = useLicense().data;
+  const plmInPlan = !!view?.plan.allModules && (!view.plan.expiresAt || Date.parse(view.plan.expiresAt) > Date.now());
   const role = useSession().active?.role;
   const canRequest = role === 'owner' || role === 'admin';
   const requests = useMyRequests();
@@ -122,7 +125,7 @@ export function UpgradePage() {
           return (
             <div key={m.id} className="panel" style={{ padding: 16 }}>
               <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                {!st.connected && canRequest && (
+                {!st.connected && canRequest && (!plmInPlan || m.id !== 'plm') && (
                   <Checkbox aria-label={name(m.id)} checked={picked.includes(m.id)} onChange={e => setPicked(p => (e.target.checked ? [...p, m.id] : p.filter(x => x !== m.id)))} />
                 )}
                 <h3 style={{ margin: 0 }}>{name(m.id)}</h3>
@@ -139,6 +142,9 @@ export function UpgradePage() {
                 ))}
               </ul>
               {!st.connected && missing.length > 0 && <div className="faint" style={{ marginTop: 6 }}>{t('licensing.upgrade.status.requires', { modules: missing.map(name).join(', ') })}</div>}
+              {m.id === 'plm' && plmInPlan && !st.connected && canRequest && (
+                <Link to="/settings/production" className="crm-link">{t('licensing.upgrade.enablePlm')}</Link>
+              )}
             </div>
           );
         })}
@@ -154,7 +160,7 @@ export function UpgradePage() {
           </div>
         ))}
       </div>
-      <RequestDialog open={open} modules={picked} onClose={() => setOpen(false)} />
+      <RequestDialog open={open} modules={picked} plmInPlan={plmInPlan} onClose={() => setOpen(false)} />
     </div>
   );
 }

@@ -71,6 +71,8 @@ export const telephony = {
     direction: 'Direction',
     manager: 'Manager',
     search: 'Search by number or customer',
+    client: 'Client',
+    companyDeal: 'Company & deal',
     phone: 'Number and customer',
     startedAt: 'Call started',
     duration: 'Duration',

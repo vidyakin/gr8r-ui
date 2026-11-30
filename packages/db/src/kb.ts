@@ -128,12 +128,13 @@ export async function deleteKbFolder(db: Db, wsId: string, folderId: string): Pr
   if (!row) throw new DomainError(404, 'not_found', 'Folder not found');
 }
 
-export async function getKbItem(db: Db, wsId: string, itemId: string): Promise<KbItemRow | null> {
-  const [row] = await db
+export async function getKbItem(db: Db, wsId: string, itemId: string, lock = false): Promise<KbItemRow | null> {
+  const query = db
     .select()
     .from(kbItems)
     .where(and(eq(kbItems.workspaceId, wsId), eq(kbItems.id, itemId)))
     .limit(1);
+  const [row] = await (lock ? query.for('update') : query);
   return row ?? null;
 }
 

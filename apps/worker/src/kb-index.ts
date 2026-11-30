@@ -121,14 +121,18 @@ export async function handleKbIndexItem(job: JobRow, h: JobContext): Promise<voi
       embedding: emb ? emb.vectors[chunkIndex] ?? null : null,
       embeddingModel: emb ? emb.model : null,
     }));
-    await withContext(h.sql, { workspaceId, system: true }, db =>
-      replaceKbChunks(db, workspaceId, itemId, chunkInputs, { plainText, indexStatus: 'ready' }),
-    );
+    await withContext(h.sql, { workspaceId, system: true }, async db => {
+      const current = await getKbItem(db, workspaceId, itemId, true);
+      if (current?.version !== item.version || current.archivedAt) return;
+      await replaceKbChunks(db, workspaceId, itemId, chunkInputs, { plainText, indexStatus: 'ready' });
+    });
   } catch (e) {
     const msg = sanitizePgText(e instanceof Error ? e.message : String(e)).slice(0, 500);
     console.error('[kb.index_item] failed:', itemId, msg);
-    await withContext(h.sql, { workspaceId, system: true }, db =>
-      updateKbItem(db, workspaceId, itemId, { indexStatus: 'failed', indexError: msg }),
-    );
+    await withContext(h.sql, { workspaceId, system: true }, async db => {
+      const current = await getKbItem(db, workspaceId, itemId, true);
+      if (current?.version !== item.version || current.archivedAt) return;
+      await updateKbItem(db, workspaceId, itemId, { indexStatus: 'failed', indexError: msg });
+    });
   }
 }

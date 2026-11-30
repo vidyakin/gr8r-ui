@@ -23,7 +23,7 @@ export function useSectionAccess() {
     const set = sections ? new Set<PositionSection>(sections) : null;
     const mods = modules ? new Set<ModuleId>(modules) : null;
     const ok = (s: PositionSection | null) => !s || !set || set.has(s);
-    const moduleOk = (m: ModuleId | null | undefined) => !m || !mods || mods.has(m);
+    const moduleOk = (m: ModuleId | null | undefined) => !m || (mods?.has(m) ?? m !== 'plm');
     const industryOk = (o: IndustryOption | null | undefined) => !o || !industries || industries.has(o);
     return {
       section: ok,

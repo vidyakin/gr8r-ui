@@ -318,7 +318,7 @@ export const kbRoutes = new Hono<AppEnv>()
       entity: 'kb_item',
       recordId: row.id,
       actorId: c.var.memberId,
-      payload: { title: row.title, kind: row.kind },
+      payload: { title: row.title, kind: row.kind, folderId: row.folderId },
     });
     return c.json(row, 201);
   })
@@ -401,7 +401,7 @@ export const kbRoutes = new Hono<AppEnv>()
       entity: 'kb_item',
       recordId: row.id,
       actorId: c.var.memberId,
-      payload: { title: row.title, kind: row.kind },
+      payload: { title: row.title, kind: row.kind, folderId: row.folderId },
     });
     return c.json(row, 201);
   })
@@ -426,7 +426,7 @@ export const kbRoutes = new Hono<AppEnv>()
   .patch('/items/:id', write, zValidator('param', idParam, validationHook), zValidator('json', itemPatchBody, validationHook), async c => {
     const { id } = c.req.valid('param');
     const body = c.req.valid('json');
-    const existing = await getKbItem(c.var.db, c.var.workspaceId, id);
+    const existing = await getKbItem(c.var.db, c.var.workspaceId, id, true);
     if (!existing) throw notFound('Document');
 
     const hasContentUpdate = body.contentJson !== undefined || body.content !== undefined;

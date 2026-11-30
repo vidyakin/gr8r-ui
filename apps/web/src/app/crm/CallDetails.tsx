@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { AudioLines, PhoneCall } from 'lucide-react';
 import { telephonyClickToCallSchema, type CallStatus, type TelephonyCallDetails, type TelephonyClickToCallInput } from '@erp/shared';
-import { Badge, Button, IconButton } from '@/components/ui';
+import { AudioPlayer, Badge, Button, IconButton } from '@/components/ui';
 import { useT } from '@/i18n';
 import { fmtNumber } from '@/i18n/format';
 import { useCanWrite } from '../meta/custom-fields';
@@ -22,7 +22,7 @@ export function formatCallDuration(seconds: number | null) {
   return `${fmtNumber(Math.floor(seconds / 60), { useGrouping: false })}:${fmtNumber(seconds % 60, { minimumIntegerDigits: 2 })}`;
 }
 
-function CallRecording({ id }: { id: string }) {
+function CallRecording({ id, compact, durationHint }: { id: string; compact?: boolean; durationHint?: number | null }) {
   const t = useT();
   const ws = useWsId();
   const [fallback, setFallback] = React.useState(false);
@@ -58,9 +58,17 @@ function CallRecording({ id }: { id: string }) {
     </div>
   );
   if (fallback && !blobUrl) return <span className="muted" role="status">{t('common.loading')}</span>;
-  return <audio className="max-w-full" controls preload="none" autoPlay={!!blobUrl} src={blobUrl ?? recordingUrl(ws, id)}
-    aria-label={t('telephony.recording.label')}
-    onError={() => blobUrl ? setFailed(true) : setFallback(true)} />;
+  return (
+    <AudioPlayer
+      variant={compact ? 'compact' : 'default'}
+      src={blobUrl ?? recordingUrl(ws, id)}
+      durationHint={durationHint}
+      downloadName={`call-${id}.mp3`}
+      autoPlay={!!blobUrl}
+      ariaLabel={t('telephony.recording.label')}
+      onError={() => (blobUrl ? setFailed(true) : setFallback(true))}
+    />
+  );
 }
 
 export function CallDetails({ call, activity = false }: { call: TelephonyCallDetails; activity?: boolean }) {
@@ -82,14 +90,14 @@ export function CallDetails({ call, activity = false }: { call: TelephonyCallDet
   const summaryState = call.aiSummaryStatus === 'pending' ? t('telephony.transcription.summaryPending') : call.aiSummaryStatus === 'failed' ? t('telephony.transcription.summaryFailed') : null;
   const transcriptState = pending ? t('telephony.transcription.pending') : failed ? t('telephony.transcription.failed') : null;
   return (
-    <div className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 gap-2" style={activity ? undefined : { padding: '6px 4px' }}>
       {activity && (
         <div className="flex flex-wrap items-center gap-2">
           <CallStatusBadge status={call.status} />
           {(call.durationSec ?? call.talkSec) != null && <span className="muted">{t('telephony.transcription.duration', { duration: formatCallDuration(call.durationSec ?? call.talkSec) })}</span>}
         </div>
       )}
-      {ready ? <CallRecording id={call.id} /> : <span className="muted">{t(`telephony.recording.${recordingStatus}`)}</span>}
+      {ready ? <CallRecording id={call.id} compact={!activity} durationHint={call.talkSec || call.durationSec} /> : <span className="muted">{t(`telephony.recording.${recordingStatus}`)}</span>}
       {(transcriptState || summaryState || canTranscribe) && (
         <div className="flex flex-wrap items-center gap-2">
           {canTranscribe && (

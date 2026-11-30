@@ -81,3 +81,7 @@ export * from './schemas/security';
 export * from './schemas/supplier-portal';
 export * from './schemas/ai-agent';
 export * from './schemas/telephony';
+export * from './schemas/ai-employees';
+export * from './ai-employee-style';
+export * from './ai-employee-markdown';
+export * from './ai-employee-templates';

@@ -138,6 +138,20 @@ async function asAppUser(ctx: { ws?: string; user?: string }, fn: (tx: any) => P
 }
 
 describe('DB: RLS works even if the application code "forgets" the filter', () => {
+  test('связи и пакеты PLM видны только в своём воркспейсе', async () => {
+    await asAppUser({ ws: B.ws }, async tx => {
+      await tx`insert into plm_links (workspace_id, source, external_id, entity_type, entity_id)
+        values (${B.ws}, 'plm-test', 'external-1', 'product', ${crypto.randomUUID()})`;
+      await tx`insert into plm_batches (workspace_id, source, payload_json) values (${B.ws}, 'plm-test', '{}')`;
+      expect(await tx`select id from plm_links`).toHaveLength(1);
+      expect(await tx`select status from plm_batches`).toEqual([{ status: 'pending' }]);
+    });
+    await asAppUser({ ws: A.ws }, async tx => {
+      expect(await tx`select id from plm_links`).toHaveLength(0);
+      expect(await tx`select id from plm_batches`).toHaveLength(0);
+    });
+  });
+
   test('SELECT without WHERE returns only the current tenant rows, for every tenant table', async () => {
     const tables = (await admin`select table_name from information_schema.columns where table_schema = 'public' and column_name = 'workspace_id' and table_name not in ('memberships')`).map(r => r.table_name as string);
     expect(tables.length).toBeGreaterThanOrEqual(20);

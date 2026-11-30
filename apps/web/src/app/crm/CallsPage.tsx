@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Link } from 'react-router';
-import { PhoneCall, PhoneIncoming, PhoneOutgoing, Search } from 'lucide-react';
+import { PhoneCall, PhoneIncoming, PhoneMissed, PhoneOutgoing, Search } from 'lucide-react';
 import { CALL_DIRECTIONS, CALL_STATUSES, type CrmCallsListQuery } from '@erp/shared';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
 import { Alert, Button, EmptyState, Field, Input, Select, Skeleton } from '@/components/ui';
@@ -18,20 +18,48 @@ const PAGE_SIZE = 50;
 const ALL = 'all';
 const INITIAL_FILTERS: CrmCallsListQuery = { limit: PAGE_SIZE, offset: 0 };
 
-function CallParty({ call, canOpen, names }: { call: TelephonyCall; canOpen: ReturnType<typeof useSectionAccess>['id']; names: ReadonlyMap<string, string> }) {
+function CallDirectionIcon({ call }: { call: TelephonyCall }) {
   const t = useT();
-  const Direction = call.direction === 'in' ? PhoneIncoming : PhoneOutgoing;
-  const phone = (call.direction === 'in' ? call.fromNumber : call.toNumber) || call.phoneNorm;
-  const records = callRecords(call).filter(record => canOpen(record.section));
+  const label = t(`telephony.direction.${call.direction}`);
+  const isMissed = call.status === 'missed';
+  const Icon = isMissed ? PhoneMissed : call.direction === 'in' ? PhoneIncoming : PhoneOutgoing;
+  const color = isMissed ? 'var(--red, #dc2626)' : call.direction === 'in' ? 'var(--green, #16a34a)' : 'var(--accent, #2563eb)';
   return (
-    <div className="grid gap-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <Direction size={15} aria-hidden />
-        <span className="num">{phone || t('telephony.journal.unknownNumber')}</span>
-      </div>
-      <span className="muted">{t(`telephony.direction.${call.direction}`)}</span>
-      {records.map(record => (
-        <Link key={record.kind} className="crm-link break-words" to={record.href}>
+    <span className="flex items-center justify-center" title={label} aria-label={label} style={{ color }}>
+      <Icon size={16} aria-hidden />
+    </span>
+  );
+}
+
+function CallClient({ call, canOpen, names }: { call: TelephonyCall; canOpen: ReturnType<typeof useSectionAccess>['id']; names: ReadonlyMap<string, string> }) {
+  const t = useT();
+  const phone = (call.direction === 'in' ? call.fromNumber : call.toNumber) || call.phoneNorm;
+  const person = callRecords(call).find(r => r.kind === 'contact' || r.kind === 'lead');
+  const personName = person ? (person.name || names.get(person.id) || t(`telephony.entity.${person.kind}`)) : null;
+
+  if (!person || !personName) {
+    return <span className="num font-semibold">{phone || t('telephony.journal.unknownNumber')}</span>;
+  }
+  return (
+    <div className="grid gap-0.5">
+      {canOpen(person.section) ? (
+        <Link className="crm-link font-semibold break-words" to={person.href}>{personName}</Link>
+      ) : (
+        <span className="font-semibold break-words">{personName}</span>
+      )}
+      <span className="num muted text-xs">{phone || t('telephony.journal.unknownNumber')}</span>
+    </div>
+  );
+}
+
+function CallCompanyDeal({ call, canOpen, names }: { call: TelephonyCall; canOpen: ReturnType<typeof useSectionAccess>['id']; names: ReadonlyMap<string, string> }) {
+  const t = useT();
+  const items = callRecords(call).filter(r => (r.kind === 'company' || r.kind === 'deal') && canOpen(r.section));
+  if (!items.length) return <span className="muted">—</span>;
+  return (
+    <div className="grid gap-0.5">
+      {items.map(record => (
+        <Link key={record.kind} className={record.kind === 'deal' ? 'crm-link muted text-xs break-words' : 'crm-link break-words'} to={record.href}>
           {record.name || names.get(record.id) || t(`telephony.entity.${record.kind}`)}
         </Link>
       ))}
@@ -65,12 +93,14 @@ export function CallsPage() {
   }, [calls.data, offset, total]);
 
   const columns: Column<TelephonyCall>[] = [
-    { id: 'phone', header: t('telephony.journal.phone'), width: 205, grow: true, cell: call => <CallParty call={call} canOpen={canOpen} names={names} /> },
+    { id: 'direction', header: '', width: 44, cell: call => <CallDirectionIcon call={call} /> },
+    { id: 'client', header: t('telephony.journal.client'), width: 200, cell: call => <CallClient call={call} canOpen={canOpen} names={names} /> },
+    { id: 'companyDeal', header: t('telephony.journal.companyDeal'), width: 210, cell: call => <CallCompanyDeal call={call} canOpen={canOpen} names={names} /> },
     { id: 'started', header: t('telephony.journal.startedAt'), width: 150, sortable: false, value: call => call.startedAt ? fmtDateTime(call.startedAt) : '—' },
     { id: 'manager', header: t('telephony.journal.manager'), width: 140, sortable: false, value: call => call.memberName || names.get(call.memberId ?? '') || '—' },
-    { id: 'duration', header: t('telephony.journal.duration'), width: 105, sortable: false, value: call => formatCallDuration(call.durationSec ?? call.talkSec) },
+    { id: 'duration', header: t('telephony.journal.duration'), width: 95, sortable: false, value: call => formatCallDuration(call.durationSec ?? call.talkSec) },
     { id: 'status', header: t('common.status'), width: 110, cell: call => <CallStatusBadge status={call.status} /> },
-    { id: 'recording', header: t('telephony.journal.recording'), width: 320, cell: call => <CallDetails call={call} /> },
+    { id: 'recording', header: t('telephony.journal.recording'), width: 340, grow: true, cell: call => <CallDetails call={call} /> },
   ];
   const table = useDataTable(columns);
   const previous = offset > 0;
@@ -78,7 +108,7 @@ export function CallsPage() {
   const filtered = !!(q || filters.direction || filters.status || filters.memberId);
 
   return (
-    <div className="page">
+    <div className="page wide">
       <div className="ph">
         <div>
           <h1>{t('sections.crmCalls')}</h1>
@@ -108,9 +138,12 @@ export function CallsPage() {
           <DataTable aria-label={t('sections.crmCalls')} columns={columns} rows={calls.data.items} table={table} getId={call => call.id}
             renderCard={call => (
               <div className="panel dt-card cursor-default">
-                <CallParty call={call} canOpen={canOpen} names={names} />
+                <div className="flex items-start gap-2.5">
+                  <div className="pt-0.5"><CallDirectionIcon call={call} /></div>
+                  <CallClient call={call} canOpen={canOpen} names={names} />
+                </div>
                 <dl className="dt-card-kv">
-                  {columns.slice(1, -1).map(column => (
+                  {columns.slice(2, -1).map(column => (
                     <React.Fragment key={column.id}>
                       <dt className="faint">{column.header}</dt>
                       <dd className="dt-card-v">{column.cell ? column.cell(call) : column.value?.(call)}</dd>

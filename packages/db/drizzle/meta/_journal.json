@@ -1065,6 +1065,55 @@
       "when": 1797130800000,
       "tag": "0162_telephony",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1797217200000,
+      "tag": "0163_ai_employee_providers",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797303600000,
+      "tag": "0164_ai_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1797390000000,
+      "tag": "0165_ai_employee_samples",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1797476400000,
+      "tag": "0166_ai_employee_artifacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797562800000,
+      "tag": "0167_ai_employee_client_teams",
+      "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1797649200000,
+      "tag": "0168_ai_employee_automation_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1797735600000,
+      "tag": "0169_plm_foundation",
+      "breakpoints": true
     }
   ]
 }

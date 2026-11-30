@@ -10,12 +10,13 @@ sources:
   - apps/web/src/app/settings/agent-access.tsx
   - apps/web/src/app/settings/agent-access-data.ts
   - apps/web/src/app/settings/ai-agent-settings.tsx
+  - apps/web/src/app/settings/ai-providers.tsx
   - apps/web/src/app/industry/data.ts
   - apps/web/src/app/settings/personal.tsx
   - apps/web/src/app/settings/account.tsx
   - apps/web/src/app/overlays/new-workspace.tsx
   - apps/web/src/app/layout/UserMenu.tsx
-verified: b242addb52
+verified: e51802334f
 screenshots: []
 ---
 
@@ -154,3 +155,7 @@ screenshots: []
 - [Уведомления](notifications.md)
 - [Поиск и палитра команд](search.md)
 - [Проекты](projects.md)
+
+## ИИ-провайдеры и модели
+
+В тарифе с модулем «ИИ-сотрудники» администратор может добавить провайдера в настройках воркспейса. Укажите базовый URL совместимого с OpenAI API и ключ для подключения. Проверьте доступ кнопкой «Проверить подключение». Для локальных сервисов оператор установки разрешает адрес заранее. Затем добавьте профиль с идентификатором модели, ценами входных и выходных токенов и при необходимости месячным бюджетом в USD.

@@ -9,3 +9,4 @@ export * from './display';
 export * from './feedback';
 export * from './theme';
 export * from './floating-window';
+export * from './audio-player';

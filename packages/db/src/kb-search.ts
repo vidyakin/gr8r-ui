@@ -7,6 +7,8 @@ import { kbChunks, kbItems } from './schema';
 export interface KbSearchParams {
   q: string;
   folderId?: string | undefined;
+  folderScope?: readonly string[] | undefined;
+  clientScope?: KbClientScope | undefined;
   kind?: KbItemKind | undefined;
   limit?: number | undefined;
 }
@@ -25,6 +27,8 @@ export interface KbRagParams {
   q: string;
   queryEmbedding?: number[] | undefined;
   folderId?: string | undefined;
+  folderScope?: readonly string[] | undefined;
+  clientScope?: KbClientScope | undefined;
   kind?: KbItemKind | undefined;
   limit?: number | undefined;
 }
@@ -38,6 +42,35 @@ export interface KbRagChunk {
   chunkIndex: number;
   content: string;
   score: number;
+}
+
+export interface KbClientScope {
+  companyId: string | null;
+  projectId: string | null;
+  clientTeamId: string | null;
+}
+
+// Одно выражение для поиска, просмотра источников и записи артефактов.
+export function kbFolderScope(workspaceId: string, rootIds: readonly string[], client?: KbClientScope) {
+  if (!rootIds.length) return sql`select null::uuid as id where false`;
+  const ids = sql.join(rootIds.map(id => sql`${id}::uuid`), sql`, `);
+  const team = sql`app_ai_client_kb_scope(${workspaceId}, f.id)`;
+  const belongs = !client ? sql`true` : client.clientTeamId
+    ? sql`exists (select 1 from ${team} s where s.team_id = ${client.clientTeamId})`
+    : sql`not exists (
+      select 1 from ${team} s where s.company_id is distinct from ${client.companyId}::uuid
+        or s.project_id is distinct from ${client.projectId}::uuid
+    )`;
+  return sql`
+    with recursive allowed_folders(id) as (
+      select f.id from kb_folders f
+      where f.workspace_id = ${workspaceId} and f.archived_at is null and f.id in (${ids}) and ${belongs}
+      union
+      select f.id from kb_folders f join allowed_folders parent on f.parent_id = parent.id
+      where f.workspace_id = ${workspaceId} and f.archived_at is null and ${belongs}
+    )
+    select id from allowed_folders
+  `;
 }
 
 function buildTsQuery(q: string) {
@@ -62,9 +95,11 @@ function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
 }
 
 export async function searchKbFts(db: Db, wsId: string, params: KbSearchParams): Promise<KbSearchHit[]> {
+  if (params.folderScope?.length === 0) return [];
   const limit = Math.min(Math.max(params.limit ?? 20, 1), 100);
   const tsq = buildTsQuery(params.q);
   const conds = [eq(kbItems.workspaceId, wsId), isNull(kbItems.archivedAt)];
+  if (params.folderScope) conds.push(sql`${kbItems.folderId} in (${kbFolderScope(wsId, params.folderScope, params.clientScope)})`);
   if (params.folderId) conds.push(eq(kbItems.folderId, params.folderId));
   if (params.kind) conds.push(eq(kbItems.kind, params.kind));
 
@@ -102,10 +137,13 @@ export async function searchKbFts(db: Db, wsId: string, params: KbSearchParams):
 }
 
 export async function retrieveKbChunksForRag(db: Db, wsId: string, params: KbRagParams): Promise<KbRagChunk[]> {
+  if (params.folderScope?.length === 0) return [];
   const limit = Math.min(Math.max(params.limit ?? 8, 1), 30);
   const candidateLimit = Math.max(limit * 4, 30);
   const tsq = buildTsQuery(params.q);
   const conds = [eq(kbChunks.workspaceId, wsId), isNull(kbItems.archivedAt)];
+  if (params.folderScope) conds.push(eq(kbItems.indexStatus, 'ready'));
+  if (params.folderScope) conds.push(sql`${kbItems.folderId} in (${kbFolderScope(wsId, params.folderScope, params.clientScope)})`);
   if (params.folderId) conds.push(eq(kbItems.folderId, params.folderId));
   if (params.kind) conds.push(eq(kbItems.kind, params.kind));
 

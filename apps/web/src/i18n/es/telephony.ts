@@ -71,6 +71,8 @@ export const telephony = {
     direction: 'Dirección',
     manager: 'Responsable',
     search: 'Buscar por número o cliente',
+    client: 'Cliente',
+    companyDeal: 'Empresa y negocio',
     phone: 'Número y cliente',
     startedAt: 'Inicio de la llamada',
     duration: 'Duración',

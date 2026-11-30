@@ -50,3 +50,5 @@ export * from './chats';
 export * from './kb';
 export * from './mining';
 export * from './webhooks';
+
+export * from './plm';
