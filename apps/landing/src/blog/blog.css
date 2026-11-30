@@ -7,6 +7,24 @@
 
 /* Сетка карточек на /blog/ */
 .h-blog-list { padding: 8px 0 96px; }
+.h-blog-filters {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px;
+}
+.h-blog-filter {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 16px; border-radius: 999px;
+  background: var(--h-surface); border: 1px solid var(--h-line);
+  color: var(--h-ink-2); font: inherit; font-size: 14px; font-weight: 500;
+  cursor: pointer; transition: border-color .16s, background .16s, color .16s;
+}
+.h-blog-filter:hover { border-color: var(--h-accent); color: var(--h-ink); }
+.h-blog-filter[aria-pressed='true'] {
+  background: var(--h-ink); border-color: var(--h-ink); color: #fff;
+}
+.h-blog-filter-n {
+  font-size: 12px; opacity: .65; font-variant-numeric: tabular-nums;
+}
+.h-blog-card[hidden] { display: none; }
 .h-blog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .h-blog-card {
   background: var(--h-surface); border: 1px solid var(--h-line); border-radius: 20px;

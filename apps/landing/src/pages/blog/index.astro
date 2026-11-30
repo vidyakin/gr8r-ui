@@ -9,6 +9,28 @@ import '../../home/home.css';
 import '../../blog/blog.css';
 
 const articles = getRuArticles();
+
+// Канонические модули для пилюль-фильтров (нормализуем теги из frontmatter.modules)
+const FILTER_GROUPS = [
+  { id: 'production', label: 'Производство', re: /производств|добыч/i },
+  { id: 'sales', label: 'Склад и торговля', re: /склад|закупк|торговл/i },
+  { id: 'crm', label: 'CRM', re: /crm|чат/i },
+  { id: 'services', label: 'Услуги', re: /сервис|услуг/i },
+  { id: 'construction', label: 'Стройка и объекты', re: /стройк|объект/i },
+  { id: 'logistics', label: 'Логистика', re: /автопарк|логистик|рейс/i },
+  { id: 'money', label: 'Финансы и зарплата', re: /финанс|зарплат|биллинг/i },
+  { id: 'docs', label: 'Документы и автоматизации', re: /документ|автоматизац/i },
+] as const;
+
+const articleGroups = (mods: string[] = []) =>
+  FILTER_GROUPS.filter(g => mods.some(m => g.re.test(m))).map(g => g.id);
+
+const pills = FILTER_GROUPS
+  .map(g => ({
+    ...g,
+    count: articles.filter(a => articleGroups(a.frontmatter.modules).includes(g.id)).length,
+  }))
+  .filter(g => g.count > 0);
 const title = 'Блог FutureERP — отраслевые разборы учёта и автоматизации';
 const description =
   'Практические разборы для производства, карьеров, стройки, опта, сервиса и логистики: как заменить таблицы и разрозненные программы единой ERP-системой.';
@@ -55,26 +77,39 @@ const jsonLd = [
 
       <section class="h-blog-list" aria-label="Статьи блога">
         <div class="h-wrap">
-          <div class="h-blog-grid">
-            {articles.map(({ frontmatter: fm }) => (
-              <a class="h-blog-card" href={`/blog/${fm.slug}/`}>
-                <div class="h-blog-card-top">
-                  <span class="h-blog-industry">{fm.industry}</span>
-                  <span class="h-blog-meta">
-                    <Clock size={14} aria-hidden="true" />
-                    {fm.readTime} · {formatRuDate(fm.date)}
-                  </span>
-                </div>
-                <h2>{fm.title}</h2>
-                <p>{fm.description}</p>
-                {fm.modules?.length > 0 && (
-                  <div class="h-blog-mods">
-                    {fm.modules.map(mod => <span class="h-blog-mod">{mod}</span>)}
-                  </div>
-                )}
-                <span class="h-blog-read">Читать разбор <ArrowRight size={15} aria-hidden="true" /></span>
-              </a>
+          <div class="h-blog-filters" role="group" aria-label="Фильтр по модулям">
+            <button type="button" class="h-blog-filter" data-blog-filter="all" aria-pressed="true">
+              Все <span class="h-blog-filter-n">{articles.length}</span>
+            </button>
+            {pills.map(p => (
+              <button type="button" class="h-blog-filter" data-blog-filter={p.id} aria-pressed="false">
+                {p.label} <span class="h-blog-filter-n">{p.count}</span>
+              </button>
             ))}
+          </div>
+          <div class="h-blog-grid">
+            {articles.map(({ frontmatter: fm }) => {
+              const groups = articleGroups(fm.modules);
+              return (
+                <a class="h-blog-card" href={`/blog/${fm.slug}/`} data-blog-groups={groups.join(',')}>
+                  <div class="h-blog-card-top">
+                    <span class="h-blog-industry">{fm.industry}</span>
+                    <span class="h-blog-meta">
+                      <Clock size={14} aria-hidden="true" />
+                      {fm.readTime} · {formatRuDate(fm.date)}
+                    </span>
+                  </div>
+                  <h2>{fm.title}</h2>
+                  <p>{fm.description}</p>
+                  {fm.modules?.length > 0 && (
+                    <div class="h-blog-mods">
+                      {fm.modules.map(mod => <span class="h-blog-mod">{mod}</span>)}
+                    </div>
+                  )}
+                  <span class="h-blog-read">Читать разбор <ArrowRight size={15} aria-hidden="true" /></span>
+                </a>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -83,4 +118,29 @@ const jsonLd = [
     <SiteFooter locale="ru" />
   </div>
   <ChatWidget client:idle locale="ru" />
+  <script>
+    (() => {
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-blog-filter]'));
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-blog-groups]'));
+      if (!buttons.length || !cards.length) return;
+      const valid = new Set(buttons.map(b => b.dataset.blogFilter || 'all'));
+      const apply = (id: string, syncUrl: boolean) => {
+        const active = valid.has(id) ? id : 'all';
+        buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.blogFilter === active)));
+        cards.forEach(c => {
+          const list = (c.dataset.blogGroups || '').split(',');
+          c.hidden = active !== 'all' && !list.includes(active);
+        });
+        if (syncUrl) {
+          const url = new URL(location.href);
+          if (active === 'all') url.searchParams.delete('module');
+          else url.searchParams.set('module', active);
+          history.replaceState(null, '', url);
+        }
+      };
+      buttons.forEach(b => b.addEventListener('click', () => apply(b.dataset.blogFilter || 'all', true)));
+      const initial = new URLSearchParams(location.search).get('module');
+      if (initial) apply(initial, false);
+    })();
+  </script>
 </Base>
