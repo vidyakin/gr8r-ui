@@ -195,7 +195,10 @@
     "apps/web/src/app/docs/ProductionMarkingTab.tsx",
     "apps/web/src/app/marking/MarkingUnintroducedTab.tsx",
     "packages/db/src/marking-writeoff.ts",
-    "apps/web/src/app/docs/MarkingWriteoffTab.tsx"
+    "apps/web/src/app/docs/MarkingWriteoffTab.tsx",
+    "packages/db/src/marking-shipment.ts",
+    "packages/shared/src/upd-xml.ts",
+    "apps/web/src/app/docs/marking-shipment.tsx"
   ],
-  "verified": "19a5ac34e8"
+  "verified": "25c395bf45"
 }

@@ -41,7 +41,6 @@ import { DeliveryTab } from './DeliveryTab';
 import { ProductionMarkingTab } from './ProductionMarkingTab';
 import { QcTab } from './QcTab';
 import { MarkingWriteoffTab } from './MarkingWriteoffTab';
-import { useModuleReady } from '../licensing/data';
 import { DocTabs, type DocTab } from './doc-tabs';
 import { DocLoyaltyFields } from './DocLoyalty';
 import { DISCOUNT_DOC_TYPES } from '../loyalty/data';

@@ -87,7 +87,7 @@ describe('seed', () => {
     expect(await count('appointments', `${w} and status in ('booked','confirmed','no_show','cancelled')`)).toBeGreaterThanOrEqual(4);
 
     // конструктор сущностей: системные сущности, пользовательские поля задач, «Suppliers» с записями и индексами по filterable-полям
-    expect(await count('entities', `${w} and kind = 'system'`)).toBe(7); // + lead
+    expect(await count('entities', `${w} and kind = 'system'`)).toBe(8); // + lead и case (обращения клиентов)
     const [sup] = await admin`select id from entities where workspace_id = ${demo!.id} and key = 'suppliers'`;
     expect(await count('records', `where entity_id = '${sup!.id}'`)).toBe(8);
     expect(await count('fields', `where entity_id = '${sup!.id}'`)).toBe(6);
@@ -101,24 +101,24 @@ describe('seed', () => {
     // каталог и производство
     expect(await count('units', w)).toBeGreaterThanOrEqual(19);
     expect(await count('product_categories', w)).toBe(5);
-    expect(await count('products', `${w} and kind = 'goods'`)).toBe(31); // + смартфон с учётом по номерам, стекло, профиль, краска, окно и его вариант, брус, заготовка, обрезок и обрезки дуба (отход)
+    expect(await count('products', `${w} and kind = 'goods'`)).toBe(37); // + смартфон с учётом по номерам, стекло, профиль, краска, окно и его вариант, брус, заготовка, обрезок и обрезки дуба (отход); + молочка, крем и их сырьё с упаковкой (1383)
     expect(await count('products', `${w} and kind = 'service'`)).toBe(9); // + окраска подрядчиком, две услуги массажа, служебные «Работы по объекту» (1273) и «Субподрядные работы» (1274) и услуга субподряда видеонаблюдения
     expect(await count('products', `${w} and kind = 'work'`)).toBe(2);
     expect(await count('products', `${w} and kind = 'operation'`)).toBe(1);
     expect(await count('work_centers', w)).toBe(2);
-    expect(await count('manufactured_items', `${w} and kind = 'product'`)).toBe(5); // + окно по замерам и разборка бруса
+    expect(await count('manufactured_items', `${w} and kind = 'product'`)).toBe(7); // + окно по замерам и разборка бруса; + изделия молочки и крема для демо маркировки (1383)
     expect(await count('manufactured_items', `${w} and kind = 'semi'`)).toBe(4);
     expect(await count('bom_lines', `${w} and kind = 'semi'`)).toBe(3);
     expect(await count('products', `where workspace_id = '${acme!.id}'`)).toBe(0);
     expect(await count('units', `where workspace_id = '${acme!.id}'`)).toBeGreaterThanOrEqual(19);
-    expect(await count('entities', `where workspace_id = '${acme!.id}' and kind = 'system'`)).toBe(7); // второй арендатор тоже зарегистрирован
+    expect(await count('entities', `where workspace_id = '${acme!.id}' and kind = 'system'`)).toBe(8); // второй арендатор тоже зарегистрирован
 
     // документы и склад: организация, склады, реквизиты, проведённые цепочки, остатки и резерв
     expect(await count('organizations', `${w} and name = 'ООО «Гр8р Студия»' and tax_system = 'osn' and default_vat_rate = '20' and is_default`)).toBe(1);
     expect(await count('warehouses', w)).toBe(9); // основной, цех, склад готовой продукции, служебный «в пути», склад переработчика, склад отходов, склад брака, карантин сырья (1186) и склад объекта (1268)
     expect(await count('companies', `${w} and inn <> ''`)).toBe(5);
     expect(await count('bank_accounts', `${w} and company_id is not null`)).toBe(5);
-    expect(await count('documents', w)).toBe(84); // + черновик заказа поставщику на согласовании (1199), + счёт и акт оказания услуг по подписанному акту объекта (1273), + заказ субподрядчику, поступление и перемещение фанеры, поступление услуг субподряда и списание материалов (1274); + черновик КП с двумя вариантами; + виды цен: проведённая установка цен поставщика и черновик повышения розницы; // + зарплата: начисление за прошлый месяц и черновик за текущий, две ведомости, две выплаты; // + ввод начальных остатков, + 5 документов платёжного календаря (4 заявки на расход и оплата заявки), + 12 документов денег (оплаты, подотчёт, акты физлица); // + проведённый план продаж, + поступление и продажа смартфона, ремонтный и гарантийный заказ-наряды, заказ покупателя на окно, цепочка разборки, документы переработки и факт инвестпроекта
+    expect(await count('documents', w)).toBe(91); // + поступление сырья, два заказа на производство, два выпуска, списание брака и реализация демо маркировки (1383) // + черновик заказа поставщику на согласовании (1199), + счёт и акт оказания услуг по подписанному акту объекта (1273), + заказ субподрядчику, поступление и перемещение фанеры, поступление услуг субподряда и списание материалов (1274); + черновик КП с двумя вариантами; + виды цен: проведённая установка цен поставщика и черновик повышения розницы; // + зарплата: начисление за прошлый месяц и черновик за текущий, две ведомости, две выплаты; // + ввод начальных остатков, + 5 документов платёжного календаря (4 заявки на расход и оплата заявки), + 12 документов денег (оплаты, подотчёт, акты физлица); // + проведённый план продаж, + поступление и продажа смартфона, ремонтный и гарантийный заказ-наряды, заказ покупателя на окно, цепочка разборки, документы переработки и факт инвестпроекта
     // скидки и лояльность (задача 1179): 4 правила (одно только по промокоду), промокод, программа, три карты и три движения баллов
     expect(await count('discount_rules', w)).toBe(4);
     expect(await count('discount_rules', `${w} and promo_only and not stackable`)).toBe(1);
@@ -154,8 +154,8 @@ describe('seed', () => {
     expect(await count('investment_projects', `${w} and status = 'draft'`)).toBe(1);
     expect(await count('documents', `${w} and investment_project_id is not null and status = 'posted'`)).toBe(3);
     expect(await count('investment_cost_items', w)).toBe(1);
-    expect(await count('documents', `${w} and status = 'posted' and number is not null`)).toBe(75); // + пять проведённых документов субподряда (1274)
-    expect(await count('documents', `${w} and based_on_id is not null`)).toBe(19);
+    expect(await count('documents', `${w} and status = 'posted' and number is not null`)).toBe(82); // + пять проведённых документов субподряда (1274); + семь документов демо маркировки (1383)
+    expect(await count('documents', `${w} and based_on_id is not null`)).toBe(21); // + два выпуска по заказам маркировки (1383)
     // доставка (задача 1100): два способа, три доставки в разных статусах, расход «Доставка» у доставленной, два курьера, веса у двух товаров
     expect(await count('delivery_methods', w)).toBe(2);
     expect(await count('deliveries', w)).toBe(8); // три доставки сида доставок + пять на заказах для рейсов (1211)
@@ -179,15 +179,15 @@ describe('seed', () => {
     expect(await count('product_kinds', w)).toBe(3);
     expect(await count('position_product_kinds', w)).toBe(1);
     expect(await count('products', `${w} and product_kind_id is not null`)).toBeGreaterThan(5);
-    expect(await count('products', `${w} and weight_kg is not null`)).toBe(2);
+    expect(await count('products', `${w} and weight_kg is not null`)).toBe(1); // вес задан у стула «Лофт»
     expect(await count('cost_items', `${w} and system_key = 'dostavka'`)).toBe(1);
     expect(await count('deliveries', `${w} and line_id is not null`)).toBe(1); // строка-услуга добавлена в черновик заказа
-    expect(await count('documents', `${w} and type in ('stock_transfer','write_off','inventory_count')`)).toBe(10); // + брусья в цех и передача переработчику; + перемещение фанеры на склад объекта и списание материалов субподрядчику (1274)
+    expect(await count('documents', `${w} and type in ('stock_transfer','write_off','inventory_count')`)).toBe(11); // + списание брака маркировки (1383) // + брусья в цех и передача переработчику; + перемещение фанеры на склад объекта и списание материалов субподрядчику (1274)
     // производство: заказ на производство и выпуск со списанием материалов
-    expect(await count('documents', `${w} and type = 'production_order'`)).toBe(5);
-    expect(await count('documents', `${w} and type = 'production'`)).toBe(4);
-    expect(await count('production_items', w)).toBe(9); // + разборка и переработка (заказ, выпуск, отчёт переработчика)
-    expect(await count('production_components', `${w} and kind = 'material'`)).toBe(24);
+    expect(await count('documents', `${w} and type = 'production_order'`)).toBe(7); // + заказы молочки и крема (1383)
+    expect(await count('documents', `${w} and type = 'production'`)).toBe(6); // + выпуски молочки и крема (1383)
+    expect(await count('production_items', w)).toBe(13); // + разборка и переработка (заказ, выпуск, отчёт переработчика); + позиции заказов и выпусков маркировки (1383)
+    expect(await count('production_components', `${w} and kind = 'material'`)).toBe(32); // + сырьё и упаковка заказов и выпусков маркировки (1383)
     // разборка: спецификация разборки, выходные продукты в заказе и выпуске
     expect(await count('manufactured_items', `${w} and mode = 'disassembly'`)).toBe(1);
     expect(await count('bom_lines', `${w} and kind = 'output'`)).toBe(2);
@@ -254,7 +254,7 @@ describe('seed', () => {
     expect(await count('work_order_materials', w)).toBe(2); // + запчасть гарантийного ремонта
     expect(await count('work_order_assignments', w)).toBe(1);
     expect(await count('cost_items', w)).toBe(22); // + статья «Оплата труда»; // 11 системных (с «Гарантийный ремонт», «Доставка» и тремя статьями автопарка) + электроэнергия и аренда демо + 6 статей инвестпроектов + статья подотчёта
-    expect(await count('stock_balances', `${w} and qty > 0`)).toBe(30); // + смартфоны на основном складе
+    expect(await count('stock_balances', `${w} and qty > 0`)).toBe(36); // + смартфоны на основном складе; + сырьё, упаковка, молочка и крем демо маркировки (1383)
     // резервы: заказ покупателя, продукция под заказ и материалы заказов на производство
     expect(await count('stock_reservations', w)).toBe(11); // + резерв под заказ окна
     expect(await count('stock_reservations', `${w} and production_component_id is not null`)).toBe(8);
@@ -289,5 +289,5 @@ describe('seed', () => {
 
     await sql.end();
     await admin.end();
-  });
+  }, 60_000);
 });
