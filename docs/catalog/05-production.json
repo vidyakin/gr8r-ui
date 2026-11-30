@@ -44,6 +44,15 @@
       "task": "#1377, #1384"
     },
     {
+      "id": "marking-orders-labels",
+      "title": "Заказы кодов маркировки и печать этикеток DataMatrix",
+      "summary": "Заказ кодов в СУЗ вручную или на основании заказа на производство (выпуск плюс запас), получение кодов блоками в реестр, печать этикеток 58×40, 43×25 и листом A4, выгрузка CSV/TXT для линий нанесения.",
+      "aiSummary": "Chestny ZNAK code orders (manual or based on a production order with a reserve), block-wise code retrieval into the registry, DataMatrix label printing in three formats, and CSV/TXT export for labelling lines.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1378"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -112,12 +121,14 @@
       "marking_settings",
       "marking_codes",
       "marking_events",
-      "marking_documents"
+      "marking_documents",
+      "marking_orders"
     ],
     "workers": [
       "mrp",
       "production-closing",
-      "object-reports"
+      "object-reports",
+      "marking-orders"
     ]
   },
   "codePaths": [
@@ -136,5 +147,5 @@
     "packages/db/src/marking.ts",
     "apps/web/src/app/settings/marking-settings.tsx"
   ],
-  "verified": "b2279daf43"
+  "verified": "a46c7ba836"
 }

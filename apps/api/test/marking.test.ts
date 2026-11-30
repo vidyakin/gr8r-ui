@@ -208,16 +208,20 @@ describe('Маркировка «Честный ЗНАК»', () => {
       .rejects.toMatchObject({ code: 'marking_group_disabled' });
   });
 
-  test('RLS изолирует четыре таблицы, составные FK отклоняют ссылки на чужую организацию и товар', async () => {
+  test('RLS изолирует пять таблиц, составные FK отклоняют ссылки на чужую организацию и товар', async () => {
     const workspaceId = outsider.workspaceId!;
     await outsider.put(`/marking/settings/${otherOrganization}`, { enabledGroups: ['cosmetics'] });
     const otherCode = await insertCode({ client: outsider, org: otherOrganization, product: otherProduct, serial: 'local-Milk', group: 'cosmetics' });
-    await withContext(sql, { userId: outsider.user!.id, workspaceId }, (db, tx) => Promise.all([
-      recordMarkingEvent(db, { workspaceId, memberId: null }, { codeId: otherCode, eventType: 'print', toStatus: 'printed' }),
-      tx`insert into marking_documents (workspace_id, organization_id, doc_type, marking_group) values (${workspaceId}, ${otherOrganization}, 'introduce', 'cosmetics')`,
-    ]));
+    await withContext(sql, { userId: outsider.user!.id, workspaceId }, async (db, tx) => {
+      await recordMarkingEvent(db, { workspaceId, memberId: null }, { codeId: otherCode, eventType: 'print', toStatus: 'printed' });
+      await tx`insert into marking_documents (workspace_id, organization_id, doc_type, marking_group) values (${workspaceId}, ${otherOrganization}, 'introduce', 'cosmetics')`;
+      await tx`insert into marking_orders (workspace_id, organization_id, product_id, marking_group, gtin, quantity)
+        values (${workspaceId}, ${otherOrganization}, ${otherProduct}, 'cosmetics', ${gtin}, 2)`;
+    });
+    // у владельца тоже есть заказ кодов: проверка «видны только свои строки» не пустая
+    await owner.post('/marking/orders', { organizationId, productId, quantity: 1 });
     await withContext(sql, { userId: owner.user!.id, workspaceId: owner.workspaceId }, async (_db, tx) => {
-      for (const table of ['marking_settings', 'marking_codes', 'marking_events', 'marking_documents']) {
+      for (const table of ['marking_settings', 'marking_codes', 'marking_events', 'marking_documents', 'marking_orders']) {
         const rows = await tx`select distinct workspace_id from ${tx(table)}`;
         expect(rows.every(row => row.workspace_id === owner.workspaceId)).toBe(true);
       }

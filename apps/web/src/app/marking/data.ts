@@ -21,3 +21,6 @@ type JsonResult<T> = T extends (...args: never[]) => Promise<{ json(): Promise<i
 export type MarkingSettings = JsonResult<MarkingApi['settings']['$get']>[number];
 export type MarkingChallenge = JsonResult<MarkingApi['auth']['challenge']['$post']>;
 export type MarkingCodesPage = JsonResult<MarkingApi['codes']['$get']>;
+export type MarkingOrder = JsonResult<MarkingApi['orders']['$get']>['items'][number];
+export type MarkingOrdersPage = JsonResult<MarkingApi['orders']['$get']>;
+export type MarkingOrderBasis = JsonResult<MarkingApi['orders']['basis']['$get']>;
