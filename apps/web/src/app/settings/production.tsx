@@ -42,6 +42,14 @@ export function ProductionSection({ title }: { title: string }) {
       toast(t('settings.common.preferenceSaved'), { duration: 1500 });
     },
   });
+  const toggleMarking = useMutation({
+    mutationFn: (markingEnabled: boolean) => api<ProductionSettings>('PATCH', '/production/settings', { markingEnabled }),
+    onSuccess: async saved => {
+      if (!saved) return;
+      await qc.invalidateQueries({ queryKey: licenseKey(ws) });
+      toast(t('settings.common.preferenceSaved'), { duration: 1500 });
+    },
+  });
   const periods = usePeriods();
   const lock = usePeriodSettings();
   const savedMat = snap.data?.settings.materialPriceSource;
@@ -96,6 +104,14 @@ export function ProductionSection({ title }: { title: string }) {
               checked={snap.data?.settings.plmEnabled ?? false}
               disabled={!isAdmin || !snap.data || togglePlm.isPending || license.states.production.state !== 'active'}
               onChange={e => togglePlm.mutate(e.target.checked)}
+            />
+          </SRow>
+          <SRow t={t('settings.production.marking.title')} d={t('settings.production.marking.hint')}>
+            <Switch
+              aria-label={t('settings.production.marking.title')}
+              checked={snap.data?.settings.markingEnabled ?? false}
+              disabled={!isAdmin || !snap.data || toggleMarking.isPending || license.states.production.state !== 'active'}
+              onChange={e => toggleMarking.mutate(e.target.checked)}
             />
           </SRow>
         </div>

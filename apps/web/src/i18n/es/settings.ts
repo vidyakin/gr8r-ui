@@ -682,6 +682,10 @@ export const settings: Widen<typeof S> = {
       hint: "Muestra la sección PLM y los campos de ingeniería en las listas de materiales.",
       openModule: "Abrir PLM",
     },
+    marking: {
+      title: "Activar marcado Chestny ZNAK",
+      hint: "Muestra la sección de Marcado, pedidos de códigos DataMatrix, puesta en circulación y UPD con marcado.",
+    },
     lead: 'Cómo se calcula el coste de sus productos.',
     onlyAdmins: 'Solo los administradores pueden modificar esta configuración.',
     priceSource: {

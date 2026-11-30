@@ -52,6 +52,7 @@ beforeAll(async () => {
   owner = new Client();
   outsider = new Client();
   await Promise.all([owner.signup({ workspaceName: 'Маркировка: отгрузка' }), outsider.signup({ workspaceName: 'Чужой WS' })]);
+  await Promise.all([owner.patch('/production/settings', { markingEnabled: true }), outsider.patch('/production/settings', { markingEnabled: true })]);
   member = await addMember(owner);
   organizationId = (await owner.get('/organizations')).body.items[0].id;
   expect((await owner.patch(`/organizations/${organizationId}`, {

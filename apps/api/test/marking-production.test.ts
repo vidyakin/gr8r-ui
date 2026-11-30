@@ -106,6 +106,7 @@ beforeAll(async () => {
   owner = new Client();
   outsider = new Client();
   await Promise.all([owner.signup(), outsider.signup()]);
+  await Promise.all([owner.patch('/production/settings', { markingEnabled: true }), outsider.patch('/production/settings', { markingEnabled: true })]);
 
   const [org] = (await owner.get('/organizations')).body.items;
   organizationId = org.id;

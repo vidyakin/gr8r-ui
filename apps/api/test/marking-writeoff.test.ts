@@ -72,6 +72,7 @@ beforeAll(async () => {
   owner = new Client();
   outsider = new Client();
   await Promise.all([owner.signup({ workspaceName: 'Marking writeoff WS' }), outsider.signup()]);
+  await Promise.all([owner.patch('/production/settings', { markingEnabled: true }), outsider.patch('/production/settings', { markingEnabled: true })]);
   [organizationId, otherOrganizationId] = await Promise.all([orgOf(owner, '7707083893'), orgOf(outsider, '7736207543')]);
   [adminMember, member, guest] = await Promise.all([addMember(owner, 'admin'), addMember(owner, 'member'), addMember(owner, 'guest')]);
   expect((await owner.patch(`/workspaces/${owner.workspaceId}`, { industryOptions: ['food'] })).status).toBe(200);

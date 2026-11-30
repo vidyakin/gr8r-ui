@@ -62,6 +62,7 @@ beforeAll(async () => {
   owner = new Client();
   outsider = new Client();
   await Promise.all([owner.signup(), outsider.signup()]);
+  await Promise.all([owner.patch('/production/settings', { markingEnabled: true }), outsider.patch('/production/settings', { markingEnabled: true })]);
   [organizationId, otherOrganization] = await Promise.all([orgOf(owner, '7707083893'), orgOf(outsider, '7736207543')]);
   [productId, otherProduct] = await Promise.all([newProduct(owner, 'MILK-01'), newProduct(outsider, 'MILK-01')]);
   [manager, member] = await Promise.all([addMember(owner, 'admin'), addMember(owner)]);

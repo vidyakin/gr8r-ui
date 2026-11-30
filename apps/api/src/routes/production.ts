@@ -74,6 +74,7 @@ export async function loadSettings(ctx: Ctx): Promise<ProductionSettings> {
   const wasteSource = ws?.settings?.wastePriceSource;
   return {
     plmEnabled: ws?.settings?.plmEnabled === true,
+    markingEnabled: ws?.settings?.markingEnabled === true,
     materialPriceSource: MATERIAL_PRICE_SOURCES.includes(v as MaterialPriceSource) ? (v as MaterialPriceSource) : 'purchase',
     wastePriceSource: WASTE_PRICE_SOURCES.includes(wasteSource as WastePriceSource) ? (wasteSource as WastePriceSource) : 'purchase',
     materialOvertransferPct: fmt(pctFromSettings(ws?.settings), 2),
@@ -706,10 +707,11 @@ export const productionRoutes = new Hono<AppEnv>()
   .patch('/settings', admin, zValidator('json', productionSettingsUpdate, validationHook), async c => {
     const ctx = ctxOf(c);
     const body = c.req.valid('json');
-    if (body.plmEnabled !== undefined && !(await readMyLicense(ctx.db))?.planAllModules)
-      throw new AppError(403, 'forbidden', 'The PLM switch is available on the full plan');
+    if ((body.plmEnabled !== undefined || body.markingEnabled !== undefined) && !(await readMyLicense(ctx.db))?.planAllModules)
+      throw new AppError(403, 'forbidden', 'This production option switch is available on the full plan');
     await ctx.db.update(workspaces).set({ settings: sql`${workspaces.settings} || ${JSON.stringify(body)}::jsonb`, updatedAt: new Date() }).where(eq(workspaces.id, ctx.workspaceId));
-    await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: body.plmEnabled === undefined ? 'workspace.updated' : 'workspace.plm_changed', entity: 'workspace', recordId: ctx.workspaceId, actorId: ctx.memberId, payload: { changes: body } });
+    const evType = body.markingEnabled !== undefined ? 'workspace.marking_changed' : body.plmEnabled !== undefined ? 'workspace.plm_changed' : 'workspace.updated';
+    await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: evType, entity: 'workspace', recordId: ctx.workspaceId, actorId: ctx.memberId, payload: { changes: body } });
     return c.json(await loadSettings(ctx));
   })
   // списание брака выпуска: создаёт черновик write_off по дефектным позициям

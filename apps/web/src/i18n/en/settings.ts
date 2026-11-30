@@ -680,6 +680,10 @@ export const settings = {
       hint: "Show the PLM section and engineering fields in production specifications.",
       openModule: "Open PLM",
     },
+    marking: {
+      title: "Enable Chestny ZNAK marking",
+      hint: "Show the Marking section, DataMatrix code orders, circulation entry, and marking UPD export.",
+    },
     lead: 'How the cost of your products is calculated.',
     onlyAdmins: 'Only admins can change this setting.',
     priceSource: {

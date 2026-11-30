@@ -138,7 +138,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       if (e.entity === 'attachment') batch.add(['ws', ws, 'attachments']);
       if (e.entity === 'supplier_portal_link') batch.add(['ws', ws, 'supplier-portal']);
       if (e.entity === 'license') batch.add(['ws', ws]);
-      if (e.type === 'workspace.plm_changed') batch.add(['ws', ws, 'license']);
+      if (e.type === 'workspace.plm_changed' || e.type === 'workspace.marking_changed') batch.add(['ws', ws, 'license']);
       if (e.entity === 'position' || e.entity === 'product_kind') batch.add(['ws', ws, 'catalog']);
       // Маркировка: настройки, коды, заказы и итог ночной синхронизации — всё живёт в запросах ['ws', id, 'marking', …]
       if (['marking_settings', 'marking_code', 'marking_order', 'marking_sync', 'organization'].includes(e.entity)) batch.add(['ws', ws, 'marking']);

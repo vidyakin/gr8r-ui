@@ -94,7 +94,7 @@ describe('каталог модулей', () => {
 describe('запрет по модулю', () => {
   test('по умолчанию («Полный») доступны все модули кроме PLM', async () => {
     expect((await tenant.get('/deals')).status).toBe(200);
-    expect((await tenant.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
+    expect((await tenant.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm' && id !== 'marking'));
   });
 
   test('PLM: тумблер полного тарифа обновляет лицензию, API и доступ воркера', async () => {
@@ -593,7 +593,7 @@ describe('доступ к тарифам', () => {
     const c = new Client();
     await c.signup();
     await admin`delete from workspace_licenses where workspace_id = ${c.workspaceId}`;
-    expect((await c.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
+    expect((await c.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm' && id !== 'marking'));
     expect(uniq()).toBeTruthy();
   });
 

@@ -246,6 +246,8 @@ export interface LicenseRaw {
   planAllModules: boolean;
   /** Настройка воркспейса для тарифа «Полный» */
   plmEnabled?: boolean;
+  /** Настройка включения маркировки «Честный ЗНАК» для тарифа «Полный» */
+  markingEnabled?: boolean;
   /** Срок тарифа арендатора; null — бессрочно */
   planExpiresAt: string | null;
   /** Тариф выдан как пробный (срок — пробный период) */
@@ -285,9 +287,12 @@ export function moduleStates(l: LicenseRaw | null, now: Date = new Date()): Reco
     const planModules = resolveModules(l.planAllModules ? ['*'] : l.planModules);
     const plmOff = l.planAllModules && l.plmEnabled !== true;
     if (plmOff) planModules.delete('plm');
+    const markingOff = l.planAllModules && l.markingEnabled !== true;
+    if (markingOff) planModules.delete('marking');
     sources.push({ modules: planModules, expiresAt: l.planExpiresAt });
     for (const g of l.grants) {
       if (plmOff && g.module === 'plm') continue;
+      if (markingOff && g.module === 'marking') continue;
       sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
     }
   }

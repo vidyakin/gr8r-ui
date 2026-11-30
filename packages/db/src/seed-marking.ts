@@ -262,9 +262,13 @@ export async function seedMarking(db: Db, wsId: string, memberId: string, opts: 
   const supplier = opts.supplierId ?? companyRows.find(row => row.id !== customer)?.id ?? customer;
 
   // Отраслевая опция «Пищевое производство»: без неё молочную группу не включить в настройках
-  const [ws] = await db.select({ options: workspaces.industryOptions }).from(workspaces).where(eq(workspaces.id, wsId));
-  if (ws && !ws.options.includes('food')) {
-    await db.update(workspaces).set({ industryOptions: [...ws.options, 'food'] }).where(eq(workspaces.id, wsId));
+  const [ws] = await db.select({ options: workspaces.industryOptions, settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, wsId));
+  if (ws && (!ws.options.includes('food') || ws.settings?.markingEnabled !== true)) {
+    const nextOptions = ws.options.includes('food') ? ws.options : [...ws.options, 'food'];
+    await db.update(workspaces).set({
+      industryOptions: nextOptions,
+      settings: { ...(ws.settings ?? {}), markingEnabled: true },
+    }).where(eq(workspaces.id, wsId));
   }
 
   await ensureCostItems(db, wsId);
