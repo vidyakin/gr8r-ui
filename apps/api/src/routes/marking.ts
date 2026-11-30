@@ -1,17 +1,19 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
-  attachProductionMarkingCodes, attachWriteoffCodes, bulkUpdateProductMarking, cancelMarkingOrder, createAuthChallenge, createMarkingOrder,
-  exportMarkingCodes, importMarkingGtin, listMarkingCodeEvents, listMarkingCodes, listMarkingDocuments, listMarkingOrders,
-  listMarkingSettings, listMarkingSyncRuns, listUnintroduced, markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder,
-  prepareProductionMarking, prepareWriteoffRetire, printMarkingCodes, productionMarkingState, sendProductionMarking, sendWriteoffRetire,
-  submitMarkingOrder, syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature, writeoffRetireState,
+  attachProductionMarkingCodes, attachShipmentCodes, attachWriteoffCodes, bulkUpdateProductMarking, cancelMarkingOrder,
+  createAuthChallenge, createMarkingOrder, exportMarkingCodes, exportShipmentUpdXml, importMarkingGtin, listMarkingCodeEvents,
+  listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns, listUnintroduced,
+  markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder, prepareProductionMarking, prepareWriteoffRetire,
+  printMarkingCodes, productionMarkingState, sendProductionMarking, sendWriteoffRetire, shipmentMarkingView, submitMarkingOrder,
+  syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature, writeoffRetireState,
 } from '@erp/db';
 import {
   idParam, markingAuthVerify, markingCodeEventsParams, markingCodeExport, markingCodePrint, markingCodesQuery,
   markingDocumentsQuery, markingImportGtin, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery,
   markingOrganization, markingOverviewQuery, markingProductionAttach, markingProductionSend, markingProductsBulk, markingSettingsUpdate,
-  markingSyncRunsQuery, markingUnintroducedQuery, markingWriteoffAttach, markingWriteoffParams, markingWriteoffSend,
+  markingShipmentAttach, markingShipmentParams, markingShipmentUpdQuery, markingSyncRunsQuery, markingUnintroducedQuery,
+  markingWriteoffAttach, markingWriteoffParams, markingWriteoffSend,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
@@ -118,4 +120,18 @@ export const markingRoutes = new Hono<AppEnv>()
   // Отправка подписанного документа в ЧЗ: коды переходят в «выведен из оборота»
   .post('/writeoff/:docId/send', write, zValidator('param', markingWriteoffParams, validationHook),
     zValidator('json', markingWriteoffSend, validationHook), async c =>
-      c.json(await sendWriteoffRetire(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))));
+      c.json(await sendWriteoffRetire(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))))
+  /* ---------- отгрузка: подбор кодов в реализации и УПД XML (задача 1382, п. 12) ---------- */
+  .get('/shipment/:docId', zValidator('param', markingShipmentParams, validationHook), async c =>
+    c.json(await shipmentMarkingView(c.var.db, c.var.workspaceId, c.req.valid('param').docId)))
+  // подбор и сканирование кодов строки: возвращает состояние подбора всего документа
+  .post('/shipment/:docId/attach', write, zValidator('param', markingShipmentParams, validationHook), zValidator('json', markingShipmentAttach, validationHook), async c =>
+    c.json(await attachShipmentCodes(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))))
+  // УПД XML (формат ФНС 5.03) — файл в windows-1251: коды уходят через оператора ЭДО клиента
+  .get('/shipment/:docId/upd-xml', zValidator('param', markingShipmentParams, validationHook), zValidator('query', markingShipmentUpdQuery, validationHook), async c => {
+    const file = await exportShipmentUpdXml(c.var.db, ctxOf(c), c.req.valid('param').docId, { volumeForm: c.req.valid('query').volumeForm });
+    c.header('Content-Type', file.contentType);
+    c.header('Content-Disposition', `attachment; filename="${file.filename}"`);
+    c.header('X-Content-Type-Options', 'nosniff');
+    return c.body(file.bytes);
+  });

@@ -88,6 +88,9 @@ export const markingCodes = pgTable('marking_codes', {
   batchId: uuid('batch_id'),
   productionDocId: uuid('production_doc_id'),
   productionLineId: uuid('production_line_id'),
+  /** Реализация, в УПД которой уходит код (задача 1382, п. 12 плана): подбор — как серийных номеров */
+  shipmentDocId: uuid('shipment_doc_id'),
+  shipmentLineId: uuid('shipment_line_id'),
   status: text('status', { enum: MARKING_CODE_STATUSES }).notNull().default('received'),
   ownerInn: text('owner_inn'),
   ownerChangedAt: ts('owner_changed_at'),
@@ -110,6 +113,9 @@ export const markingCodes = pgTable('marking_codes', {
   foreignKey({ columns: [t.workspaceId, t.productionDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_production_doc_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.productionLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'marking_codes_production_line_fk' }).onDelete('set null'),
   foreignKey({ columns: [t.workspaceId, t.retireDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_retire_doc_fk' }).onDelete('set null'),
+  // ON DELETE SET NULL гасит только ссылку (workspace_id остаётся): см. packages/db/test/fk-set-null.test.ts
+  foreignKey({ columns: [t.workspaceId, t.shipmentDocId], foreignColumns: [documents.workspaceId, documents.id], name: 'marking_codes_shipment_doc_fk' }).onDelete('set null'),
+  foreignKey({ columns: [t.workspaceId, t.shipmentLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'marking_codes_shipment_line_fk' }).onDelete('set null'),
   check('marking_codes_kind_chk', sql`${t.markingKind} in ('unit','set')`),
   check('marking_codes_status_chk', sql`${t.status} in ('received','printed','applied','introduced','transferred','retired','rejected')`),
   index('marking_codes_group_status_idx').on(t.workspaceId, t.organizationId, t.markingGroup, t.status),
@@ -118,6 +124,7 @@ export const markingCodes = pgTable('marking_codes', {
   // Коды строки выпуска: блок маркировки в документе и отчёт «Не введено в оборот» (задача 1379)
   index('marking_codes_production_idx').on(t.workspaceId, t.productionDocId),
   index('marking_codes_retire_doc_idx').on(t.workspaceId, t.retireDocId),
+  index('marking_codes_shipment_idx').on(t.workspaceId, t.shipmentDocId),
 ]);
 
 export const markingEvents = pgTable('marking_events', {

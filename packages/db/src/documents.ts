@@ -50,6 +50,7 @@ import { recordEvent } from './events';
 import { counterpartyCodeFor, partnerArticlesFor } from './partner-articles';
 import { assertSameWarehouseTransfer, resolveWarehouseBins } from './warehouse-bins';
 import { assertMarkingQuantities } from './marking';
+import { assertShipmentMarkingReady, releaseShipmentCodes } from './marking-shipment';
 import { applyStockMoves, defaultPostingCost, documentCosts, documentLineCosts, loadInventorySettings, revertStockMoves, sourceMoveCosts, sourceMoveProductCosts, syncReservations, type MoveRequest } from './stock';
 import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, sourceKitComponentsOf, type DocumentLineKitItemView, type ExpandedKitComponent } from './product-kits';
 import { syncWorkOrderResources } from './planning';
@@ -1115,6 +1116,8 @@ export async function postDocument(db: Db, ctx: DocCtx, id: string): Promise<str
   }
   const lines = await recalcLines(db, doc);
   await assertMarkingQuantities(db, ctx.workspaceId, doc.organizationId, lines.map(l => ({ productId: l.productId, qty: dec(l.qty) })));
+  // маркировка (задача 1382, п. 12): отгрузка поэкземплярного товара требует кодов по количеству строки
+  if (type === 'realization') await assertShipmentMarkingReady(db, ctx, doc, lines);
   // статью затрат несут только строки-услуги поступления — товар двигает склад, услуга становится косвенной затратой
   await assertServiceCostItems(db, type, lines);
   const hook = DOCUMENT_HOOKS[type];
@@ -1309,6 +1312,9 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   }
   // свои проверки типа документа: например, промежуточный этап нельзя снимать, если следующий уже выполнен
   if (!opts.repost) await DOCUMENT_HOOKS[type]?.beforeUnpost?.(db, ctx, doc);
+  // маркировка (задача 1382): отмена проведения освобождает привязанные коды — их можно отгрузить другим документом.
+  // При repost документ сразу проводится заново, поэтому привязка остаётся.
+  if (!opts.repost) await releaseShipmentCodes(db, ctx, id);
   // отмена проведения возвращает движения склада (у внутренних документов — обе стороны перемещения)
   await revertStockMoves(db, ctx.workspaceId, id, await loadInventorySettings(db, ctx.workspaceId));
   // прослеживаемость партий (задача 1253): связи документа больше не действительны

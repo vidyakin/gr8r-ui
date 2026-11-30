@@ -34,6 +34,7 @@ import { usePriceKinds, useResolvePrices } from '../pricing/data';
 import { useBillingBreakdown, useContracts } from './billing-data';
 import { WorkOrderPanel } from './work-orders';
 import { SerialsButton } from './serials-ui';
+import { MarkingCodesButton, UpdXmlButton, shipmentLinesById, useMarkingShipment, type ShipmentMarking } from './marking-shipment';
 import { BatchButton } from './batch-ui';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
@@ -283,6 +284,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const contracts = useContracts({ companyId: doc.counterpartyId ?? undefined });
   const breakdown = useBillingBreakdown(showTotals && doc.type === 'invoice' ? doc.id : undefined);
   const approval = useApprovalOfObject('document', doc.id); // согласование по маршруту (1199): вкладка и ворота проведения
+  // маркировка (задача 1382): коды подбираются в реализации, УПД XML выгружается из шапки документа
+  const markingShipment = useMarkingShipment(doc.id, doc.type === 'realization');
   const units = useUnits();
   const members = useWorkspace().data.members;
   const workCenters = useSnapshot().data?.workCenters ?? [];
@@ -292,6 +295,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const contractOptions = (contracts.data?.items ?? []).map(c => ({ value: c.id, label: c.number ? `${c.number}${c.isService ? ` · ${t('docs.serviceContract')}` : ''}` : c.companyName }));
   const editable = canWrite && doc.status === 'draft';
   const linesEditable = editable && showTotals;
+  /** Состояние подбора кодов по строкам реализации: lineId → строка (только маркируемые товары) */
+  const markingLines = React.useMemo(() => shipmentLinesById(markingShipment.data as ShipmentMarking | undefined), [markingShipment.data]);
   /** Внутренний документ: без контрагента, свой склад и статья затрат */
   const internal = meta.party === null;
   const usesWarehouse = !!meta.stock || !!meta.stockRole || meta.production || doc.type === 'customer_order';
@@ -988,6 +993,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
                       </td>
                       </>}
                       <td>
+                        {(() => {
+                          const marking = markingLines.get(l.key);
+                          if (!marking) return null;
+                          return <MarkingCodesButton doc={doc} line={marking} lineId={l.key} name={l.name} editable={linesEditable} />;
+                        })()}
                         {srv?.trackSerials && (
                           <SerialsButton doc={doc} lineId={l.key} productId={l.productId ?? ''} name={l.name} qty={l.qty} serials={doc.serials ?? []} editable={linesEditable} warehouseId={doc.warehouse?.id ?? null} incoming={meta.stock === 'in' || meta.stockRole === 'in' || srv.stockRole === 'in'} />
                         )}
@@ -1272,6 +1282,9 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             </Button>
           )}
           {isReceipt && <Button disabled={!form.lines.some(l => l.productId)} onClick={() => setLabelsOpen(true)}>{t('catalog.labels.title')}</Button>}
+          {doc.type === 'realization' && markingShipment.data?.marked && (
+            <UpdXmlButton doc={doc} ready={markingShipment.data.ready} />
+          )}
           {canPrint && !!printForms.length && (
             <Menu>
               <MenuTrigger asChild>
