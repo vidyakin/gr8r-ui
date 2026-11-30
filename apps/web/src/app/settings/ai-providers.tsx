@@ -97,7 +97,7 @@ export function AiProvidersSection({ title }: { title: string }) {
   const t = useT();
   const isAdmin = useIsAdmin();
   const { ws, ready, adapters, models } = useAiProviders(isAdmin);
-  const writable = useLicense().data?.states.ai_employees === 'active';
+  const writable = useLicense().data?.states.ai_employees.state === 'active';
   const qc = useQueryClient();
   const [adapter, setAdapter] = useState<AiAdapter | null>();
   const [model, setModel] = useState<AiModelProfile | null>();
@@ -118,7 +118,7 @@ export function AiProvidersSection({ title }: { title: string }) {
   });
   return (
     <>
-      <SettingsHead title={title} />
+      <SettingsHead title={title} lead={t('aiEmployees.providersLead')} />
       {!isAdmin ? <Alert tone="info">{t('secrets.onlyAdmins')}</Alert> : ready && (
         <>
           {(adapters.isError || models.isError) && <Alert tone="warn">{errorMessage(adapters.error ?? models.error)}</Alert>}

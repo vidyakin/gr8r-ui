@@ -7,17 +7,17 @@
 
 | Модуль | Зрелость | Фич | Архитектура | Сверен (commit) |
 | --- | --- | ---: | --- | --- |
-| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `5ff324a19e` |
+| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `f4dbd6b3e2` |
 | **Проекты и задачи** (`tasks`) | Полный рабочий контур (доска, список, календарь, таймлайн, табель, Whiteboards) | 3 | [work.md](architecture/work.md) | `5ff324a19e` |
-| **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `51000510eb` |
+| **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `f4dbd6b3e2` |
 | **Документы и КП** (`docs`) | Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика | 3 | [documents.md](architecture/documents.md), [countries.md](architecture/countries.md) | `5ff324a19e` |
 | **Услуги и сервис** (`services`) | Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг) | 3 | [services.md](architecture/services.md) | `5ff324a19e` |
-| **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 7 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md) | `682e057702` |
+| **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 8 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md) | `f4dbd6b3e2` |
 | **Торговля, склад и финансы** (`sales`) | Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства | 3 | [documents.md](architecture/documents.md), [payments.md](architecture/payments.md) | `5ff324a19e` |
 | **Логистика и автопарк** (`logistics`) | Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок | 2 | [fleet.md](architecture/fleet.md), [delivery.md](architecture/delivery.md) | `5ff324a19e` |
-| **Автоматизации и интеграции** (`automations`) | Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData | 3 | [automations.md](architecture/automations.md), [integrations-1c.md](architecture/integrations-1c.md) | `5ff324a19e` |
+| **Автоматизации и интеграции** (`automations`) | Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData | 3 | [automations.md](architecture/automations.md), [integrations-1c.md](architecture/integrations-1c.md) | `f4dbd6b3e2` |
 | **Зарплата и начисления** (`payroll`) | Рабочий контур управленческих начислений (оклад, табель, сдельщина, рейсы, % продаж) | 1 | [payroll.md](architecture/payroll.md) | `5ff324a19e` |
-| **ИИ-сотрудники** (`ai_employees`) | ИИ-команды заказчиков, ассистенты отделов и ручное согласование | 4 | [ai-employees.md](architecture/ai-employees.md) | `b719a63cc5` |
+| **ИИ-сотрудники** (`ai_employees`) | ИИ-команды заказчиков, ассистенты отделов и ручное согласование | 4 | [ai-employees.md](architecture/ai-employees.md) | `f4dbd6b3e2` |
 
 ## Ядро и платформа (`core`)
 
@@ -93,6 +93,7 @@
 | --- | --- | --- | --- |
 | **Спецификации (BOM), версии по датам и аналоги материалов** | Многоуровневый состав с защитой от циклов, параметрические формулы, версии BOM по датам (valid_from/to) и аналоги материалов с приоритетом и коэффициентом замены. | `/production` | #1486 |
 | **Подмодуль PLM и инженерные нормы спецификаций** | Несколько ревизий одного кода изделия, подготовительное время работ и пересчёт норм в складские единицы. На полном тарифе модуль включается в настройках производства. | `/plm` | #1490 |
+| **Импорт PLM Exchange с предварительным сравнением** | API принимает JSON, XML и XLSX. Пакет остаётся в буфере до применения. Сравнение показывает сопоставления, новые ревизии и конфликты перед атомарным обновлением. | — | #1491 |
 | **Сквозной многоуровневый MRP I, MOQ и Pegging** | Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя. | `/production/needs` | #1482, #1483, #1484 |
 | **Closed-Loop MRP: «Сигналы MRP» и ночной воркер** | Автоматический расчёт исключений (expedite, de_expedite, cancel, shortage, late_order), фоновый ночной воркер с уведомлениями, триггер автоматизаций trigger.mrp_signal и действия в 1 клик. | `/production/needs` | #1485, #1488 |
 | **MRP II и базовый APS: конечная мощность, переналадка и CTP** | Обратное планирование (Backward Scheduling), время переналадки (setup_hours), альтернативные участки, пакетное перепланирование по конечной мощности (APS dryRun/apply) и расчёт даты CTP. | `/production/planner` | #1487, #1489 |

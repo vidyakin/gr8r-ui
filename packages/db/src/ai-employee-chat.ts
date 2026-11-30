@@ -1,9 +1,8 @@
 import { appendAiAgentTurn, createAiAgentSession, getAiAgentSession, listAiAgentMessages } from './ai-agent';
 import { createAiEmployeeArtifact, previousAiEmployeeArtifact } from './ai-employee-artifacts';
-import { aiEmployeeKbItems, citedSources, getAiEmployee, getAiEmployeeVersion, runAiEmployee } from './ai-employees';
+import { aiEmployeeKbItems, citedSources, getAiEmployee, getAiEmployeeVersion, runAiEmployee, type AiEmployeeMemberCtx } from './ai-employees';
 import type { aiAgentMessages, aiEmployees } from './schema';
 import type { Db } from './client';
-import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 
 const sourceIds = (message: typeof aiAgentMessages.$inferSelect) =>
@@ -16,7 +15,7 @@ async function readableEmployeeMessages(db: Db, employee: typeof aiEmployees.$in
   return messages.filter(message => message.role === 'user' || sourceIds(message).every(id => allowed.has(id)));
 }
 
-export async function getAiEmployeeChat(db: Db, ctx: DocCtx, employeeId: string, sessionId: string) {
+export async function getAiEmployeeChat(db: Db, ctx: AiEmployeeMemberCtx, employeeId: string, sessionId: string) {
   const employee = await getAiEmployee(db, ctx, employeeId);
   const session = await getAiAgentSession(db, ctx, sessionId, false, employee.id);
   const messages = await readableEmployeeMessages(db, employee, session.id, 50);
@@ -26,7 +25,7 @@ export async function getAiEmployeeChat(db: Db, ctx: DocCtx, employeeId: string,
   }));
 }
 
-export async function chatWithAiEmployee(db: Db, ctx: DocCtx, employeeId: string, input: { question: string; sessionId?: string; artifactId?: string }, fetchImpl?: typeof fetch) {
+export async function chatWithAiEmployee(db: Db, ctx: AiEmployeeMemberCtx, employeeId: string, input: { question: string; sessionId?: string; artifactId?: string }, fetchImpl?: typeof fetch) {
   const employee = await getAiEmployee(db, ctx, employeeId);
   const session = input.sessionId
     ? await getAiAgentSession(db, ctx, input.sessionId, true, employee.id)

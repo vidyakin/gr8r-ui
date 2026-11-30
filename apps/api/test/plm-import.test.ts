@@ -29,7 +29,7 @@ async function create(client: Client, path: string, body: unknown) {
   return response.body;
 }
 
-async function uploadFile(client: Client, name: string, content: BlobPart) {
+async function uploadFile(client: Client, name: string, content: string | Uint8Array<ArrayBuffer>) {
   const form = new FormData();
   form.set('file', new Blob([content]), name);
   return client.form('POST', uploadPath, form);
@@ -93,7 +93,7 @@ test('JSON, XML и XLSX дают один канонический пакет, �
     where i.workspace_id = ${client.workspaceId} and i.code = 'PLM-001'`;
   expect(stored).toMatchObject({ stage: 'Сборка', is_final: true });
   const lines = await admin`select kind, setup_hours, hours, stage_id from bom_lines where item_id = ${stored!.id} order by sort_order`;
-  expect(lines).toEqual([
+  expect([...lines]).toEqual([
     { kind: 'material', setup_hours: '0.000', hours: '0.000', stage_id: expect.any(String) },
     { kind: 'work', setup_hours: '0.250', hours: '0.500', stage_id: lines[0]!.stage_id },
   ]);
@@ -151,7 +151,8 @@ test('обнаруживает циклы в пакете и через преж
   });
   expect(throughErp.diff.conflicts).toContainEqual(expect.objectContaining({ code: 'bom_cycle' }));
   expect((await client.post(`${batch(throughErp.id)}/apply`)).body.error.code).toBe('bom_cycle');
-  expect(await admin`select child_item_id from bom_lines where item_id = ${a.id}`).toEqual([{ child_item_id: b.id }]);
+  const children = await admin`select child_item_id from bom_lines where item_id = ${a.id}`;
+  expect([...children]).toEqual([{ child_item_id: b.id }]);
   expect(await admin`select id from bom_lines where item_id = ${b.id}`).toHaveLength(0);
 });
 
@@ -211,7 +212,7 @@ test('после включения PLM переиспользует товар�
   expect(next.diff.newRevisions).toEqual([{ item: ref('code', 'B'), previousRevisions: ['A'] }]);
   await apply(client, next.id);
   const versions = await admin`select code, revision, product_id from manufactured_items where product_id = ${codeProduct.id} order by revision`;
-  expect(versions).toEqual([{ code: 'OLD-CODE', revision: 'A', product_id: codeProduct.id }, { code: 'OLD-CODE', revision: 'B', product_id: codeProduct.id }]);
+  expect([...versions]).toEqual([{ code: 'OLD-CODE', revision: 'A', product_id: codeProduct.id }, { code: 'OLD-CODE', revision: 'B', product_id: codeProduct.id }]);
 });
 
 test('ручные link и create, пересчёт unit_factor, аудит и удаление только собственной связи', async () => {
@@ -272,7 +273,7 @@ test('две ревизии одной позиции в пакете получ
   const specs = await admin`select i.code, i.name, i.revision, p.id as product_id
     from manufactured_items i join products p on p.id = i.product_id
     where i.workspace_id = ${client.workspaceId} and p.sku = 'VERSIONS' order by i.revision`;
-  expect(specs).toEqual([
+  expect([...specs]).toEqual([
     { code: 'VERSION-CODE', name: 'Деталь А', revision: 'A', product_id: expect.any(String) },
     { code: 'VERSION-CODE', name: 'Деталь Б', revision: 'B', product_id: specs[0]!.product_id },
   ]);

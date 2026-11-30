@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { aiArtifactNote, type AiEmployeeArtifactDecision, type AiEmployeeArtifactResult } from '@erp/shared';
-import { aiEmployeeKbItems, getAiEmployee } from './ai-employees';
+import { aiEmployeeKbItems, getAiEmployee, type AiEmployeeMemberCtx } from './ai-employees';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
@@ -29,7 +29,7 @@ function assertArtifactAvailable(access: boolean) {
   if (!access) throw new DomainError(404, 'not_found', 'AI artifact not found');
 }
 
-async function findArtifact(db: Db, ctx: DocCtx, employee: Employee, id: string) {
+async function findArtifact(db: Db, ctx: AiEmployeeMemberCtx, employee: Employee, id: string) {
   const [row] = await db.select().from(aiEmployeeArtifacts).where(and(
     artifactScope(employee), eq(aiEmployeeArtifacts.id, id),
     administrator(ctx) ? undefined : eq(aiEmployeeArtifacts.createdBy, ctx.memberId),
@@ -56,7 +56,7 @@ async function artifactChanged(db: Db, ctx: DocCtx, artifact: Artifact, action: 
   });
 }
 
-export async function listAiEmployeeArtifacts(db: Db, ctx: DocCtx, employeeId: string) {
+export async function listAiEmployeeArtifacts(db: Db, ctx: AiEmployeeMemberCtx, employeeId: string) {
   const employee = await getAiEmployee(db, ctx, employeeId, { manage: true });
   const rows = await db.select().from(aiEmployeeArtifacts).where(and(
     artifactScope(employee), administrator(ctx) ? undefined : eq(aiEmployeeArtifacts.createdBy, ctx.memberId),
@@ -72,7 +72,7 @@ export async function listAiEmployeeArtifacts(db: Db, ctx: DocCtx, employeeId: s
   return { items, folders };
 }
 
-export async function previousAiEmployeeArtifact(db: Db, ctx: DocCtx, employee: Employee, id: string) {
+export async function previousAiEmployeeArtifact(db: Db, ctx: AiEmployeeMemberCtx, employee: Employee, id: string) {
   const previous = await findArtifact(db, ctx, employee, id);
   await lockArtifactSeries(db, previous);
   await assertLatestArtifact(db, employee, previous);
@@ -80,7 +80,7 @@ export async function previousAiEmployeeArtifact(db: Db, ctx: DocCtx, employee: 
 }
 
 export async function createAiEmployeeArtifact(
-  db: Db, ctx: DocCtx, employee: Employee, runId: string, kind: Artifact['kind'], artifact: AiEmployeeArtifactResult,
+  db: Db, ctx: AiEmployeeMemberCtx, employee: Employee, runId: string, kind: Artifact['kind'], artifact: AiEmployeeArtifactResult,
   sourceItemIds: string[], previous?: Artifact,
 ) {
   const id = uuidv7();
@@ -101,7 +101,7 @@ type ArtifactWrites = {
 };
 
 export async function decideAiEmployeeArtifact(
-  db: Db, ctx: DocCtx, employeeId: string, id: string, input: AiEmployeeArtifactDecision, write: ArtifactWrites,
+  db: Db, ctx: AiEmployeeMemberCtx, employeeId: string, id: string, input: AiEmployeeArtifactDecision, write: ArtifactWrites,
 ) {
   const employee = await getAiEmployee(db, ctx, employeeId, { manage: true, lock: true });
   const candidate = await findArtifact(db, ctx, employee, id);

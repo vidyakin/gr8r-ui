@@ -84,7 +84,7 @@ function CompanyView({ company: co, tab }: { company: Company; tab: string }) {
   const acts = activitiesOfCompany(data, co.id);
   const isAdmin = useIsAdmin();
   const aiEnabled = useModuleReady('ai_employees');
-  const aiState = useLicense().data?.states.ai_employees;
+  const aiState = useLicense().data?.states.ai_employees.state;
   const canCreateAiTeam = isAdmin && aiState === 'active';
   const counts: Record<string, number | undefined> = { deals: deals.length, contacts: stats.contacts, activity: acts.length };
 

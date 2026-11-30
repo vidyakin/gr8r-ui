@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
-import { MemoryFileStore, setFileStore } from '@erp/db';
-import { addMember, admin, Client, drainJobs } from './helpers';
+import { addMember, admin, Client, drainJobs, ensureMemoryFileStore } from './helpers';
 
 test('артефакты публикуются только после подтверждения, с идемпотентностью и переиндексацией версии', async () => {
   const owner = new Client();
   await owner.signup();
-  setFileStore(new MemoryFileStore());
+  ensureMemoryFileStore();
   const member = await addMember(owner);
   const project = await owner.project();
   const [folder, unrelated] = await Promise.all([
@@ -14,7 +13,7 @@ test('артефакты публикуются только после подт
   ]);
   let version = 0;
   const provider = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: async request => {
-    expect((await request.json()).response_format).toEqual({ type: 'json_object' });
+    expect(await request.json()).toHaveProperty('response_format', { type: 'json_object' });
     version++;
     return Response.json({
       choices: [{ message: { content: JSON.stringify({

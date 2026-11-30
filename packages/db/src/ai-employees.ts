@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { aiEmployeeArtifactResult, type AiEmployeeArtifactResult, type AiEmployeeCitation, type AiEmployeeDetails, type AiEmployeeTemplateKey, type AiEmployeeVersionInput } from '@erp/shared';
+import { aiEmployeeArtifactResult, type AiEmployeeArtifactResult, type AiEmployeeCitation, type AiEmployeeDetails, type AiEmployeeTemplateKey, type AiEmployeeVersionInput, type Role } from '@erp/shared';
 import { runAiCompletion, type AiProviderMessage } from './ai-employee-providers';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
@@ -10,6 +10,8 @@ import { aiAdapters, aiEmployees, aiEmployeeRuns, aiEmployeeVersions, aiModelPro
 
 type Employee = typeof aiEmployees.$inferSelect;
 type Version = typeof aiEmployeeVersions.$inferSelect;
+
+export type AiEmployeeMemberCtx = DocCtx & { memberId: string; role: Role };
 
 const wsEmployee = (workspaceId: string) => and(eq(aiEmployees.workspaceId, workspaceId), isNull(aiEmployees.archivedAt));
 
@@ -84,7 +86,7 @@ async function noteEmployeeChange(db: Db, ctx: DocCtx, id: string, action: strin
   await recordEvent(db, { workspaceId: ctx.workspaceId, actorId: ctx.memberId, entity: 'ai_employee', type: 'ai_employee.' + action, recordId: id });
 }
 
-async function insertEmployeeVersion(db: Db, ctx: DocCtx, employee: Employee, versionNum: number, input: AiEmployeeVersionInput & { styleProfileJson?: unknown }) {
+async function insertEmployeeVersion(db: Db, ctx: AiEmployeeMemberCtx, employee: Employee, versionNum: number, input: AiEmployeeVersionInput & { styleProfileJson?: unknown }) {
   const [version] = await db.insert(aiEmployeeVersions).values({
     ...input, workspaceId: ctx.workspaceId, employeeId: employee.id, createdBy: ctx.memberId, versionNum,
   }).returning();
@@ -92,7 +94,7 @@ async function insertEmployeeVersion(db: Db, ctx: DocCtx, employee: Employee, ve
   return version!;
 }
 
-export async function createAiEmployee(db: Db, ctx: DocCtx, details: AiEmployeeDetails, version: AiEmployeeVersionInput, template?: { clientTeamId: string; templateKey: AiEmployeeTemplateKey }) {
+export async function createAiEmployee(db: Db, ctx: AiEmployeeMemberCtx, details: AiEmployeeDetails, version: AiEmployeeVersionInput, template?: { clientTeamId: string; templateKey: AiEmployeeTemplateKey }) {
   const values = await validateAiEmployeeDetails(db, ctx.workspaceId, details, template?.clientTeamId ?? null);
   const [row] = await db.insert(aiEmployees).values({ ...values, ...template, workspaceId: ctx.workspaceId }).returning();
   const created = await insertEmployeeVersion(db, ctx, row!, 1, version);
@@ -130,7 +132,7 @@ export async function listAiEmployeeVersions(db: Db, ctx: DocCtx, id: string) {
   return db.select().from(aiEmployeeVersions).where(versionScope(employee)).orderBy(desc(aiEmployeeVersions.versionNum));
 }
 
-export async function addAiEmployeeVersion(db: Db, ctx: DocCtx, id: string, input: AiEmployeeVersionInput & { styleProfileJson?: unknown; baseVersionId?: string }) {
+export async function addAiEmployeeVersion(db: Db, ctx: AiEmployeeMemberCtx, id: string, input: AiEmployeeVersionInput & { styleProfileJson?: unknown; baseVersionId?: string }) {
   const employee = await getAiEmployee(db, ctx, id, { manage: true, lock: true });
   const { baseVersionId, ...versionInput } = input;
   if (baseVersionId && baseVersionId !== employee.currentVersionId) {

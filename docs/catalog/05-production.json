@@ -27,6 +27,14 @@
       "task": "#1490"
     },
     {
+      "id": "plm-exchange",
+      "title": "Импорт PLM Exchange с предварительным сравнением",
+      "summary": "API принимает JSON, XML и XLSX. Пакет остаётся в буфере до применения. Сравнение показывает сопоставления, новые ревизии и конфликты перед атомарным обновлением.",
+      "aiSummary": "The PLM Exchange API stages JSON, XML, and XLSX import packages, previews item matches, revisions and conflicts, and applies the reviewed changes atomically.",
+      "status": "live",
+      "task": "#1491"
+    },
+    {
       "id": "multilevel-mrp-lot-sizing",
       "title": "Сквозной многоуровневый MRP I, MOQ и Pegging",
       "summary": "Поуровневый неттинг Low-Level Code (ГП → ПФ → сырьё), сдвиг дат по рабочему календарю на lead_days + буфер ОТК, MOQ и кратность партии, спрос со смет и планов объектов, Pegging до заказа покупателя.",
@@ -99,6 +107,9 @@
     ]
   },
   "codePaths": [
+    "apps/api/src/routes/plm.ts",
+    "packages/db/src/plm-import.ts",
+    "packages/shared/src/plm-upload.ts",
     "packages/shared/src/replenishment.ts",
     "packages/shared/src/mrp-signals.ts",
     "packages/shared/src/planning.ts",
@@ -108,5 +119,5 @@
     "apps/api/src/routes/production.ts",
     "apps/worker/src/mrp.ts"
   ],
-  "verified": "682e057702"
+  "verified": "f4dbd6b3e2"
 }

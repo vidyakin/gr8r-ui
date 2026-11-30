@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { MemoryFileStore, setFileStore } from '@erp/db';
 import { executeRun } from '../../worker/src/flows/engine';
 import { runAiEmployeeAction } from '../../worker/src/flows/ai-employee';
 import { defaultOptions, processEventsOnce } from '../../worker/src/worker';
-import { addMember, admin, Client, sql } from './helpers';
+import { addMember, admin, Client, ensureMemoryFileStore, sql } from './helpers';
 
 type Node = [id: string, type: string, params: Record<string, unknown>];
 async function publish(owner: Client, name: string, spec: Node[]) {
@@ -18,7 +17,7 @@ async function publish(owner: Client, name: string, spec: Node[]) {
 }
 
 test('ассистенты отделов, детерминированный узел, ручное подтверждение и отчёт расходов', async () => {
-  setFileStore(new MemoryFileStore());
+  ensureMemoryFileStore();
   const owner = new Client();
   await owner.signup();
   const ws = owner.workspaceId!;
@@ -118,7 +117,11 @@ test('ассистенты отделов, детерминированный у
     ]);
     const note = await owner.post('/kb/items', { folderId: folder.body.id, title: 'Актуальная инструкция' });
     expect(note.status).toBe(201);
-    await processEventsOnce(sql, defaultOptions({ log: () => {} }));
+    const worker = defaultOptions({ log: () => {} });
+    // Предыдущие тесты могут оставить в общем outbox больше одной пачки событий.
+    for (let i = 0; i < 20; i++) {
+      if (!await processEventsOnce(sql, worker)) break;
+    }
     const events = await owner.get('/flow-runs?flowId=' + eventFlow);
     expect(events.body.items).toHaveLength(1);
     await executeRun(sql, ws, events.body.items[0].id);
