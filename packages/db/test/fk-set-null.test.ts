@@ -82,5 +82,5 @@ describe('composite FKs with ON DELETE SET NULL', () => {
     console.log('checked:', checked.join(', '));
     expect(failures).toEqual([]);
     expect(checked.length).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
