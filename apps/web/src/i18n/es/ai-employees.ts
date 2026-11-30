@@ -15,6 +15,7 @@ export const aiEmployees = {
   temperature: "Temperatura",
   monthlyBudgetLimit: "Presupuesto mensual (USD)",
   connected: "Conexión verificada",
+  providersLead: "Conecta un proveedor y configura perfiles de modelos con tarifas por token y presupuestos mensuales.",
   adapters: "Proveedores",
   addAdapter: "Añadir proveedor",
   check: "Verificar conexión",

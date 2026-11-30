@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { AI_EMPLOYEE_TEMPLATES, AI_EMPLOYEE_TEMPLATE_KEYS, aiEmployeeBootstrap, type AiEmployeeTemplateKey } from '@erp/shared';
 import { Alert, Button, Checkbox, Dialog, DialogContent, Field, Select, Skeleton, toast } from '@/components/ui';
 import { useT } from '@/i18n';

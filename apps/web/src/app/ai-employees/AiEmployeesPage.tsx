@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Sparkles } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
 import { Alert, Button, EmptyState, Field, Skeleton, Textarea, toast } from '@/components/ui';
 import { Panel } from '@/components/erp/panel';
 import { useT } from '@/i18n';
@@ -105,7 +106,7 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
   const t = useT();
   const isAdmin = useIsAdmin();
   const { active } = useSession();
-  const canWrite = useLicense().data?.states.ai_employees === 'active';
+  const canWrite = useLicense().data?.states.ai_employees.state === 'active';
   const employees = useAiEmployees(filter);
   const knowledge = useAiClientKnowledge(filter);
   const [params, setParams] = useSearchParams();
@@ -143,9 +144,9 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
               </li>
             ))}
           </ul>
-        ) : <EmptyState title={t('aiEmployees.empty')} />}
+        ) : <EmptyState icon={<Sparkles size={20} />} title={t('aiEmployees.empty')} />}
       </Panel>
-      {selected && active?.role !== 'guest' && <EmployeeChat key={selected.id} employee={selected} writable={!!canWrite && active?.role !== 'guest'} />}
+      {selected && active?.role !== 'guest' && <EmployeeChat key={selected.id} employee={selected} writable={canWrite} />}
       {knowledge.isError && <Alert tone="warn">{errorMessage(knowledge.error)}</Alert>}
       {filter && !!knowledge.data?.folders.length && (
         <Panel title={t('aiEmployees.folders')}>
@@ -156,7 +157,7 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
         </Panel>
       )}
       {isAdmin && canWrite && openWizard && <ClientTeamWizard defaults={filter} close={() => showWizard(false)} pick={pickEmployee} />}
-      {isAdmin && config !== undefined && <EmployeeEditor key={config?.id ?? 'new'} employee={config} write={!!canWrite} close={() => setEditing(undefined)} />}
+      {isAdmin && config !== undefined && <EmployeeEditor key={config?.id ?? 'new'} employee={config} write={canWrite} close={() => setEditing(undefined)} />}
     </div>
   );
 }

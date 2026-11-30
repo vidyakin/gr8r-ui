@@ -15,6 +15,7 @@ export const aiEmployees = {
   temperature: "Температура",
   monthlyBudgetLimit: "Бюджет на месяц (USD)",
   connected: "Подключение работает",
+  providersLead: "Подключите провайдера и настройте профили моделей с тарифами за токены и месячными бюджетами.",
   adapters: "Провайдеры",
   addAdapter: "Добавить провайдера",
   check: "Проверить подключение",

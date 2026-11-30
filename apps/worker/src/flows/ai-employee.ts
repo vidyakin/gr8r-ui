@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import {
   aiEmployeeArtifacts, aiEmployeeFlowInvocations, aiEmployeeKbItems, createAiEmployeeArtifact, DomainError,
   getAiEmployee, getAiEmployeeVersion, loadHiddenFields, members, readMyModules, runAiEmployee, withContext,
-  type Db, type DocCtx, type Sql,
+  type AiEmployeeMemberCtx, type Db, type Sql,
 } from '@erp/db';
 import { maskFields, resolveTemplates, type AiEmployeeFlowResult, type FlowContext, type FlowGraph } from '@erp/shared';
 import { loadRecord } from './records';
@@ -12,7 +12,7 @@ const failed = (errorCode: string, runId: string | null = null): AiEmployeeFlowR
 
 type Employee = Awaited<ReturnType<typeof getAiEmployee>>;
 
-async function safeQuestion(db: Db, ctx: DocCtx, employee: Employee, flow: FlowContext, template: string) {
+async function safeQuestion(db: Db, ctx: AiEmployeeMemberCtx, employee: Employee, flow: FlowContext, template: string) {
   const { kind, entity, recordId, event, firedAt, scheduledFor } = flow.trigger;
   let record: Record<string, unknown> | undefined;
   if (entity && recordId) {

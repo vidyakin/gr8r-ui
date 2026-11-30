@@ -62,7 +62,7 @@ export function parsePlmXml(input: string | Uint8Array): PlmExchangePackage {
     if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) throw new PlmParseError('PLM XML declarations are forbidden');
     return new DOMParser({ onError: onErrorStopParsing }).parseFromString(xml, 'application/xml').documentElement;
   }, 'XML');
-  if (!root || !['plmExchange', 'plmExchangePackage'].includes(root.localName)) throw new PlmParseError('Expected the PLM XML root plmExchange');
+  if (!root || (root.localName !== 'plmExchange' && root.localName !== 'plmExchangePackage')) throw new PlmParseError('Expected the PLM XML root plmExchange');
   const ecn = child(root, 'ecn');
   const ecnFields = xmlFields(ecn, ['number', 'title']);
   const list = (container: string, tag: string, from = root, required = false) => {

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { MemoryFileStore, setFileStore, replaceKbChunks, retrieveKbChunksForRag, searchKbFts, withContext } from '@erp/db';
-import { addMember, Client, sql } from './helpers';
+import { replaceKbChunks, retrieveKbChunksForRag, searchKbFts, withContext } from '@erp/db';
+import { addMember, Client, ensureMemoryFileStore, sql } from './helpers';
 
 test('агент Завода А читает свои подпапки и не видит чанки Завода Б или другого арендатора', async () => {
-  setFileStore(new MemoryFileStore());
+  ensureMemoryFileStore();
   const owner = new Client();
   await owner.signup();
   const tenant = new Client();

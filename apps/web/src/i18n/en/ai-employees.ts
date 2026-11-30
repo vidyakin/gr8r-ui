@@ -15,6 +15,7 @@ export const aiEmployees = {
   temperature: "Temperature",
   monthlyBudgetLimit: "Monthly budget (USD)",
   connected: "Connection verified",
+  providersLead: "Connect a provider and configure model profiles with token prices and monthly budgets.",
   adapters: "Providers",
   addAdapter: "Add provider",
   check: "Check connection",

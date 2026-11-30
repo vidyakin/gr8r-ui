@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { FileText } from 'lucide-react';
+import { Link } from 'react-router';
 import { aiArtifactNote, type AiEmployeeArtifactDecision, type AiEmployeeArtifactResult } from '@erp/shared';
 import { Alert, Button, ConfirmDialog, EmptyState, Field, Select, Skeleton, toast } from '@/components/ui';
 import { Panel } from '@/components/erp/panel';
@@ -133,7 +134,7 @@ export function EmployeeArtifacts({ id, writable, revise }: {
     <Panel title={t('aiEmployees.artifacts')}>
       <div className="grid gap-3 p-3">
         {query.isPending ? <Skeleton w="100%" h={55} /> : query.isError ? <Alert tone="warn">{errorMessage(query.error)}</Alert> : !artifact ? (
-          <EmptyState title={t('aiEmployees.noArtifacts')} />
+          <EmptyState icon={<FileText size={20} />} title={t('aiEmployees.noArtifacts')} />
         ) : (
           <>
             <Field label={t('aiEmployees.artifactVersion')}>{props => (

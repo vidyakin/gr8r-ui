@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AI_EMPLOYEE_TEMPLATES, type AiEmployeeBootstrap } from '@erp/shared';
-import { createAiEmployee } from './ai-employees';
+import { createAiEmployee, type AiEmployeeMemberCtx } from './ai-employees';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
@@ -9,7 +9,7 @@ import { createKbFolder } from './kb';
 import { kbFolderScope } from './kb-search';
 import { aiEmployeeClientTeams, aiEmployees, companies, kbFolders, kbItems, projects } from './schema';
 
-export async function bootstrapAiClientTeam(db: Db, ctx: DocCtx, input: AiEmployeeBootstrap) {
+export async function bootstrapAiClientTeam(db: Db, ctx: AiEmployeeMemberCtx, input: AiEmployeeBootstrap) {
   const { companyId, projectId, modelProfileId, locale, roles } = input;
   const ws = ctx.workspaceId;
   await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${[ws, 'ai-client-team', companyId, projectId].join(':')}, 0))`);

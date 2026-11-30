@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { analyzeContentSamples, composeAgentInstruction, type AiEmployeeSampleInput } from '@erp/shared';
-import { aiEmployeeKbDocuments, aiEmployeeKbItems, getAiEmployee, getAiEmployeeVersion, runAiEmployee } from './ai-employees';
+import { aiEmployeeKbDocuments, aiEmployeeKbItems, getAiEmployee, getAiEmployeeVersion, runAiEmployee, type AiEmployeeMemberCtx } from './ai-employees';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
@@ -56,7 +56,7 @@ export async function draftAiEmployeeInstruction(db: Db, ctx: DocCtx, employeeId
   };
 }
 
-export async function testAiEmployee(db: Db, ctx: DocCtx, employeeId: string, question: string) {
+export async function testAiEmployee(db: Db, ctx: AiEmployeeMemberCtx, employeeId: string, question: string) {
   const employee = await getAiEmployee(db, ctx, employeeId, { manage: true });
   const version = await getAiEmployeeVersion(db, employee);
   const result = await runAiEmployee(db, employee, version, question, { memberId: ctx.memberId });

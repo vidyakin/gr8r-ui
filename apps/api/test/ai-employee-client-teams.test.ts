@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { MemoryFileStore, setFileStore } from '@erp/db';
-import { addMember, admin, Client } from './helpers';
+import { addMember, admin, Client, ensureMemoryFileStore } from './helpers';
 
 test('мастер переиспользует папку и роли, удерживает границы заказчиков и учитывает закрытость проекта', async () => {
-  setFileStore(new MemoryFileStore());
+  ensureMemoryFileStore();
   const owner = new Client();
   await owner.signup();
   const member = await addMember(owner);

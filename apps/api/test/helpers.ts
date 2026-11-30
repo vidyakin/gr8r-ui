@@ -1,5 +1,5 @@
 /* Помощники тестов API: общее приложение на тестовой БД и «браузер» с cookie-банкой. */
-import { adminDatabaseUrl, createSql, databaseUrl, uuidv7 } from '@erp/db';
+import { adminDatabaseUrl, createSql, databaseUrl, getFileStore, MemoryFileStore, setFileStore, uuidv7 } from '@erp/db';
 import { defaultOptions, processJobsOnce } from '../../worker/src/worker';
 import { createApp } from '../src/app';
 import type { AppConfig } from '../src/types';
@@ -100,6 +100,11 @@ export async function addMember(owner: Client, role: 'admin' | 'member' | 'guest
 }
 
 export const testConfig =(over: Partial<AppConfig>) => ({ logRequests: false, ...over });
+
+/** Общая очередь индексации может читать файлы, загруженные предыдущим тестом. */
+export function ensureMemoryFileStore(): void {
+  if (!(getFileStore() instanceof MemoryFileStore)) setFileStore(new MemoryFileStore());
+}
 
 /** Прогоняет очередь jobs воркером (с DDL-подключением), пока в ней есть готовые задачи: так в тестах появляются индексы полей */
 export async function drainJobs(): Promise<number> {

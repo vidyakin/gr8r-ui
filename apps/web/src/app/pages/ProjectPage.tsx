@@ -44,7 +44,7 @@ function ProjectView({ project: p, tab }: { project: Project; tab: string }) {
   const navigate = useNavigate();
   const api = useListView();
   const aiEnabled = useModuleReady('ai_employees');
-  const aiState = useLicense().data?.states.ai_employees;
+  const aiState = useLicense().data?.states.ai_employees.state;
   const isAdmin = useIsAdmin();
   const views = data.savedViews.filter(v => v.project === p.id);
   const projectForms = useProjectForms();
