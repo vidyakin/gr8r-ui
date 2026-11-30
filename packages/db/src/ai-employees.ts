@@ -1,11 +1,11 @@
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { aiEmployeeArtifactResult, type AiEmployeeArtifactResult, type AiEmployeeCitation, type AiEmployeeDetails, type AiEmployeeVersionInput } from '@erp/shared';
+import { aiEmployeeArtifactResult, type AiEmployeeArtifactResult, type AiEmployeeCitation, type AiEmployeeDetails, type AiEmployeeTemplateKey, type AiEmployeeVersionInput } from '@erp/shared';
 import { runAiCompletion, type AiProviderMessage } from './ai-employee-providers';
 import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
-import { kbFolderScope, retrieveKbChunksForRag } from './kb-search';
+import { kbFolderScope, retrieveKbChunksForRag, type KbClientScope } from './kb-search';
 import { aiAdapters, aiEmployees, aiEmployeeRuns, aiEmployeeVersions, aiModelProfiles, companies, departments, kbFolders, kbItems, projects } from './schema';
 
 type Employee = typeof aiEmployees.$inferSelect;
@@ -40,7 +40,7 @@ export function listAiEmployees(db: Db, ctx: DocCtx, filter: { companyId?: strin
   )).orderBy(aiEmployees.name);
 }
 
-async function validateAiEmployeeDetails(db: Db, workspaceId: string, details: AiEmployeeDetails) {
+async function validateAiEmployeeDetails(db: Db, workspaceId: string, details: AiEmployeeDetails, clientTeamId: string | null) {
   const profile = await db.select({ id: aiModelProfiles.id }).from(aiModelProfiles).innerJoin(aiAdapters, and(
     eq(aiAdapters.workspaceId, aiModelProfiles.workspaceId), eq(aiAdapters.id, aiModelProfiles.adapterId), isNull(aiAdapters.archivedAt),
   )).where(and(eq(aiModelProfiles.workspaceId, workspaceId), eq(aiModelProfiles.id, details.modelProfileId), isNull(aiModelProfiles.archivedAt)));
@@ -48,8 +48,9 @@ async function validateAiEmployeeDetails(db: Db, workspaceId: string, details: A
 
   const folderIds = [...new Set(details.kbFolderIds)];
   const departmentIds = [...new Set(details.departmentIds)];
+  const scope: KbClientScope = { companyId: details.companyId, projectId: details.projectId, clientTeamId };
   const [folders, depts, company, project] = await Promise.all([
-    folderIds.length ? db.select({ id: kbFolders.id }).from(kbFolders).where(and(eq(kbFolders.workspaceId, workspaceId), inArray(kbFolders.id, folderIds), isNull(kbFolders.archivedAt))) : [],
+    folderIds.length ? db.select({ id: kbFolders.id }).from(kbFolders).where(and(eq(kbFolders.workspaceId, workspaceId), inArray(kbFolders.id, folderIds), sql`${kbFolders.id} in (${kbFolderScope(workspaceId, folderIds, scope)})`)) : [],
     departmentIds.length ? db.select({ id: departments.id }).from(departments).where(and(eq(departments.workspaceId, workspaceId), inArray(departments.id, departmentIds), isNull(departments.archivedAt))) : [],
     details.companyId ? db.select({ id: companies.id }).from(companies).where(and(eq(companies.workspaceId, workspaceId), eq(companies.id, details.companyId), isNull(companies.archivedAt))) : [],
     details.projectId ? db.select({ id: projects.id }).from(projects).where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, details.projectId), isNull(projects.archivedAt))) : [],
@@ -72,17 +73,20 @@ async function insertEmployeeVersion(db: Db, ctx: DocCtx, employee: Employee, ve
   return version!;
 }
 
-export async function createAiEmployee(db: Db, ctx: DocCtx, details: AiEmployeeDetails, version: AiEmployeeVersionInput) {
-  const values = await validateAiEmployeeDetails(db, ctx.workspaceId, details);
-  const [row] = await db.insert(aiEmployees).values({ ...values, workspaceId: ctx.workspaceId }).returning();
+export async function createAiEmployee(db: Db, ctx: DocCtx, details: AiEmployeeDetails, version: AiEmployeeVersionInput, template?: { clientTeamId: string; templateKey: AiEmployeeTemplateKey }) {
+  const values = await validateAiEmployeeDetails(db, ctx.workspaceId, details, template?.clientTeamId ?? null);
+  const [row] = await db.insert(aiEmployees).values({ ...values, ...template, workspaceId: ctx.workspaceId }).returning();
   const created = await insertEmployeeVersion(db, ctx, row!, 1, version);
   await noteEmployeeChange(db, ctx, row!.id, 'created');
   return { ...row!, currentVersionId: created.id };
 }
 
 export async function updateAiEmployee(db: Db, ctx: DocCtx, id: string, details: AiEmployeeDetails) {
-  await getAiEmployee(db, ctx, id, { manage: true, lock: true });
-  const values = await validateAiEmployeeDetails(db, ctx.workspaceId, details);
+  const existing = await getAiEmployee(db, ctx, id, { manage: true, lock: true });
+  if (existing.clientTeamId && (existing.companyId !== details.companyId || existing.projectId !== details.projectId)) {
+    throw new DomainError(422, 'ai_employee_scope', 'A client team employee cannot be reassigned');
+  }
+  const values = await validateAiEmployeeDetails(db, ctx.workspaceId, details, existing.clientTeamId);
   const [row] = await db.update(aiEmployees).set({ ...values, updatedAt: new Date() }).where(and(wsEmployee(ctx.workspaceId), eq(aiEmployees.id, id))).returning();
   await noteEmployeeChange(db, ctx, id, 'updated');
   return row!;
@@ -131,7 +135,7 @@ export async function activateAiEmployeeVersion(db: Db, ctx: DocCtx, id: string,
 function employeeKnowledgeScope(employee: Employee) {
   return and(
     eq(kbItems.workspaceId, employee.workspaceId), isNull(kbItems.archivedAt),
-    sql`${kbItems.folderId} in (${kbFolderScope(employee.workspaceId, employee.kbFolderIds)})`,
+    sql`${kbItems.folderId} in (${kbFolderScope(employee.workspaceId, employee.kbFolderIds, employee)})`,
   );
 }
 
@@ -149,7 +153,7 @@ export function aiEmployeeKbDocuments(db: Db, employee: Employee) {
 
 async function retrieveEmployeeChunks(db: Db, employee: Employee, question: string) {
   if (!employee.kbFolderIds.length) return [];
-  const params = { q: question, folderScope: employee.kbFolderIds };
+  const params = { q: question, folderScope: employee.kbFolderIds, clientScope: employee };
   const exact = await retrieveKbChunksForRag(db, employee.workspaceId, params);
   if (exact.length) return exact;
   const terms = [...new Set(question.match(/[\p{L}\p{N}]{3,}/gu) ?? [])].slice(0, 15);

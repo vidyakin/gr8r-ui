@@ -74,7 +74,7 @@ function Fields({ employee, busy, submit }: {
         { key: 'projectId', rows: visibleProjects(data), label: t('aiEmployees.project') },
       ] as const).map(({ key, rows, label }) => (
         <Field key={key} label={label}>{props => (
-          <Select {...props} value={form[key] ?? none} onValueChange={value => set(key, value === none ? null : value)}
+          <Select {...props} disabled={!!employee?.clientTeamId} value={form[key] ?? none} onValueChange={value => set(key, value === none ? null : value)}
             options={[{ value: none, label: t('aiEmployees.noSelection') }, ...rows.map(row => ({ value: row.id, label: row.name }))]} />
         )}</Field>
       ))}

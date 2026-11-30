@@ -79,4 +79,9 @@ export const aiEmployees = {
   revising: "Revisando {title}",
   confirm: "Confirmar",
   artifactConfirm: {"submit": "¿Enviar el borrador?", "save_document": "¿Aprobar y guardar esta versión en la base de conocimiento?", "create_tasks": "¿Aprobar y crear las tareas propuestas?", "reject": "¿Rechazar esta versión?"},
+  clientTeam: "Equipo de IA",
+  bootstrap: "Crear un equipo de IA para un cliente",
+  bootstrapHint: "Seleccione cliente, modelo y roles. Se crea una carpeta de conocimiento separada para el cliente o proyecto.",
+  createTeam: "Crear equipo",
+  teamRoles: "Roles del equipo",
 };

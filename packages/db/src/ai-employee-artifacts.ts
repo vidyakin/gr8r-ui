@@ -67,7 +67,7 @@ export async function listAiEmployeeArtifacts(db: Db, ctx: DocCtx, employeeId: s
   const folders = administrator(ctx) && employee.kbFolderIds.length ? await db.select({
     id: kbFolders.id, name: kbFolders.name, parentId: kbFolders.parentId,
   }).from(kbFolders).where(and(
-    eq(kbFolders.workspaceId, ctx.workspaceId), sql`${kbFolders.id} in (${kbFolderScope(ctx.workspaceId, employee.kbFolderIds)})`,
+    eq(kbFolders.workspaceId, ctx.workspaceId), sql`${kbFolders.id} in (${kbFolderScope(ctx.workspaceId, employee.kbFolderIds, employee)})`,
   )).orderBy(kbFolders.name) : [];
   return { items, folders };
 }
@@ -139,7 +139,7 @@ export async function decideAiEmployeeArtifact(
   await assertLatestArtifact(db, employee, artifact);
   const [folder] = await db.select({ id: kbFolders.id }).from(kbFolders).where(and(
     eq(kbFolders.workspaceId, ctx.workspaceId), eq(kbFolders.id, input.folderId),
-    sql`${kbFolders.id} in (${kbFolderScope(ctx.workspaceId, employee.kbFolderIds)})`,
+    sql`${kbFolders.id} in (${kbFolderScope(ctx.workspaceId, employee.kbFolderIds, employee)})`,
   )).for('share');
   if (!folder) throw new DomainError(422, 'ai_artifact_target', 'The destination folder is not in the employee knowledge scope');
   const [published] = await db.select().from(aiEmployeeArtifacts).where(and(

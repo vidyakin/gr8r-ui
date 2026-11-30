@@ -19,7 +19,7 @@ export function useAiProviders(admin: boolean) {
 }
 
 export type AiEmployeeSummary = Pick<AiEmployeeDetails, 'name' | 'roleTitle' | 'avatar' | 'isActive'> & { id: string };
-export type AiEmployeeConfig = AiEmployeeSummary & AiEmployeeDetails & { currentVersionId: string };
+export type AiEmployeeConfig = AiEmployeeSummary & AiEmployeeDetails & { currentVersionId: string; clientTeamId: string | null };
 export type AiEmployee = AiEmployeeSummary | AiEmployeeConfig;
 export type AiEmployeeVersion = AiEmployeeVersionInput & {
   id: string; versionNum: number; createdAt: string; styleProfileJson: unknown;
@@ -56,5 +56,18 @@ export function useEmployeeVersions(id: string) {
   return useQuery({
     queryKey: [...aiKey(ws, 'versions'), id], enabled: ready,
     queryFn: () => call<AiEmployeeVersion[]>(ws, 'GET', '/ai-employees/' + id + '/versions'),
+  });
+}
+
+export function useAiClientKnowledge(filter: { companyId?: string; projectId?: string } | undefined) {
+  const ws = useWsId();
+  const ready = useModuleReady('ai_employees');
+  const query = new URLSearchParams(filter).toString();
+  return useQuery({
+    queryKey: [...aiKey(ws, 'client-knowledge'), query], enabled: ready && !!query,
+    queryFn: () => call<{
+      folders: { id: string; name: string }[];
+      docs: { id: string; title: string; folderId: string | null }[];
+    }>(ws, 'GET', '/ai-employees/client-knowledge?' + query),
   });
 }

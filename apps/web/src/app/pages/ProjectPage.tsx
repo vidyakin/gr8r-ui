@@ -20,6 +20,9 @@ import { ProjectFilesTab } from '../components/files-view';
 import { ViewToolbar, useListView, type ViewApi } from '../components/view-toolbar';
 import { MemberStack } from '../components/workspace';
 import { useProjectForms, useTaskForm } from '../overlays';
+import { useIsAdmin } from '../catalog/data';
+import { AiEmployeeTeam } from '../ai-employees/AiEmployeesPage';
+import { useLicense, useModuleReady } from '../licensing/data';
 import { useT } from '@/i18n';
 
 const PTABS: string[] = ['overview', 'board', 'list', 'table', 'calendar', 'timeline', 'files', 'activity'];
@@ -40,6 +43,9 @@ function ProjectView({ project: p, tab }: { project: Project; tab: string }) {
   const { data, dispatch } = useWorkspace();
   const navigate = useNavigate();
   const api = useListView();
+  const aiEnabled = useModuleReady('ai_employees');
+  const aiState = useLicense().data?.states.ai_employees;
+  const isAdmin = useIsAdmin();
   const views = data.savedViews.filter(v => v.project === p.id);
   const projectForms = useProjectForms();
   const goTab = (t: string) => navigate(`/projects/${p.id}/${t}`);
@@ -62,6 +68,8 @@ function ProjectView({ project: p, tab }: { project: Project; tab: string }) {
         }}
       />
     );
+  } else if (tab === 'ai-team') {
+    body = aiEnabled ? <AiEmployeeTeam filter={{ projectId: p.id }} /> : <Page404 />;
   } else if (tab === 'files') {
     body = <ProjectFilesTab project={p} />;
   } else if (tab === 'timeline') {
@@ -109,6 +117,9 @@ function ProjectView({ project: p, tab }: { project: Project; tab: string }) {
             <IconButton size="sm" label={tr('pages.project.settings')} onClick={() => projectForms.edit(p.id)}>
               <Settings size={15} />
             </IconButton>
+            {isAdmin && aiState === 'active' && <Button asChild size="sm" className="hide-m">
+              <Link to={`/projects/${p.id}/ai-team?createTeam=1`}>{tr('aiEmployees.createTeam')}</Link>
+            </Button>}
             <ProjectMenu project={p} />
           </div>
         </div>
@@ -118,6 +129,9 @@ function ProjectView({ project: p, tab }: { project: Project; tab: string }) {
               {tr(`pages.project.tabs.${k}` as 'pages.project.tabs.board')}
             </Link>
           ))}
+          {aiEnabled && <Link to={`/projects/${p.id}/ai-team`} className={cn('tab', tab === 'ai-team' && 'on')} aria-current={tab === 'ai-team' ? 'page' : undefined}>
+            {tr('aiEmployees.clientTeam')}
+          </Link>}
           {views.map(v => (
             <Link key={v.id} to={`/projects/${p.id}/v:${v.id}`} className={cn('tab', tab === 'v:' + v.id && 'on')} aria-current={tab === 'v:' + v.id ? 'page' : undefined}>
               <ListFilter size={14} />

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Button, EmptyState, Field, Skeleton, Textarea, toast } from '@/components/ui';
 import { Panel } from '@/components/erp/panel';
 import { useT } from '@/i18n';
@@ -9,8 +9,9 @@ import { errorMessage } from '../data/api';
 import { useSession } from '../data/session';
 import { useLicense, useModuleReady } from '../licensing/data';
 import { call, useWsId } from '../meta/data';
-import { aiKey, useAiEmployees, type AiEmployee, type AiEmployeeConfig, type EmployeeChatMessage, type EmployeeChatReply } from './data';
+import { aiKey, useAiClientKnowledge, useAiEmployees, type AiEmployee, type AiEmployeeConfig, type EmployeeChatMessage, type EmployeeChatReply } from './data';
 import { EmployeeArtifacts, employeeArtifactsKey, type EmployeeArtifact } from './EmployeeArtifacts';
+import { ClientTeamWizard } from './ClientTeamWizard';
 import { EmployeeEditor } from './EmployeeEditor';
 
 function MessageText({ message }: { message: EmployeeChatMessage }) {
@@ -92,6 +93,15 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
   const { active } = useSession();
   const canWrite = useLicense().data?.states.ai_employees === 'active';
   const employees = useAiEmployees(filter);
+  const knowledge = useAiClientKnowledge(filter);
+  const [params, setParams] = useSearchParams();
+  const openWizard = params.get('createTeam') === '1';
+  const showWizard = (show: boolean) => setParams(current => {
+    const next = new URLSearchParams(current);
+    if (show) next.set('createTeam', '1');
+    else next.delete('createTeam');
+    return next;
+  }, { replace: true });
   const [employeeId, pickEmployee] = useState<string>();
   const [editing, setEditing] = useState<string | null>();
   const selected = employees.data?.find(employee => employee.id === employeeId);
@@ -100,9 +110,10 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
   return (
     <div className="grid gap-4 p-4">
       <Panel title={t('sections.ai_employees')} actions={isAdmin && (
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
           <Link to="/settings/ai-providers">{t('settings.nav.items.aiProviders')}</Link>
-          {canWrite && <Button size="sm" onClick={() => setEditing(null)}>{t('aiEmployees.addEmployee')}</Button>}
+          {canWrite && <Button size="sm" onClick={() => showWizard(true)}>{t('aiEmployees.bootstrap')}</Button>}
+          {canWrite && !filter && <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>{t('aiEmployees.addEmployee')}</Button>}
         </div>
       )}>
         {employees.isPending ? <Skeleton w="100%" h={60} /> : employees.isError ? (
@@ -121,6 +132,16 @@ export function AiEmployeeTeam({ filter }: { filter?: { companyId?: string; proj
         ) : <EmptyState title={t('aiEmployees.empty')} />}
       </Panel>
       {selected && active?.role !== 'guest' && <EmployeeChat key={selected.id} employee={selected} writable={!!canWrite && active?.role !== 'guest'} />}
+      {knowledge.isError && <Alert tone="warn">{errorMessage(knowledge.error)}</Alert>}
+      {filter && !!knowledge.data?.folders.length && (
+        <Panel title={t('aiEmployees.folders')}>
+          <ul className="grid gap-2 p-3">
+            {knowledge.data.folders.map(folder => <li key={folder.id}><Link to={'/documents?folder=' + folder.id}>{folder.name}</Link></li>)}
+            {knowledge.data.docs.map(doc => <li key={doc.id}><Link to={'/documents?item=' + doc.id + (doc.folderId ? '&folder=' + doc.folderId : '')}>{doc.title}</Link></li>)}
+          </ul>
+        </Panel>
+      )}
+      {isAdmin && canWrite && openWizard && <ClientTeamWizard defaults={filter} close={() => showWizard(false)} pick={pickEmployee} />}
       {isAdmin && config !== undefined && <EmployeeEditor key={config?.id ?? 'new'} employee={config} write={!!canWrite} close={() => setEditing(undefined)} />}
     </div>
   );

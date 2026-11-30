@@ -79,4 +79,9 @@ export const aiEmployees = {
   revising: "Revising {title}",
   confirm: "Confirm",
   artifactConfirm: {"submit": "Submit this draft?", "save_document": "Approve and save this version to the knowledge base?", "create_tasks": "Approve and create the proposed tasks?", "reject": "Reject this version?"},
+  clientTeam: "AI team",
+  bootstrap: "Set up a client AI team",
+  bootstrapHint: "Choose a client, a model and the roles to create. A separate knowledge base folder is created for this client or project.",
+  createTeam: "Create team",
+  teamRoles: "Team roles",
 };

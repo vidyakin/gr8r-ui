@@ -2,11 +2,11 @@ import { Hono, type Context } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import {
-  activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
+  bootstrapAiClientTeam, listAiClientKnowledge, activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
   getAiEmployee, getAiEmployeeChat, listAiEmployees, listAiEmployeeVersions, updateAiEmployee,
   decideAiEmployeeArtifact, listAiEmployeeArtifacts, addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
 } from '@erp/db';
-import { aiEmployeeArtifactDecision, aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
+import { aiEmployeeBootstrap, aiEmployeeArtifactDecision, aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
 import { AppError } from '../errors';
 import { callApi, type WriteMethod } from '../mcp/call';
 import { ctxOf, validationHook } from '../crud';
@@ -46,6 +46,14 @@ export const aiEmployeeRoutes = (getApp: () => Hono<AppEnv>) => new Hono<AppEnv>
     const ctx = ctxOf(c);
     const rows = await listAiEmployees(ctx.db, ctx, c.req.valid('query'));
     return c.json(rows.map(row => publicEmployee(row, ctx.role)));
+  })
+  .get('/client-knowledge', zValidator('query', filter.refine(value => !!(value.companyId || value.projectId)), validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await listAiClientKnowledge(ctx.db, ctx, c.req.valid('query')));
+  })
+  .post('/bootstrap-client-team', admin, zValidator('json', aiEmployeeBootstrap, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await bootstrapAiClientTeam(ctx.db, ctx, c.req.valid('json')), 201);
   })
   .get('/:id', byId, async c => {
     const ctx = ctxOf(c);

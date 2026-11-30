@@ -1093,6 +1093,13 @@
       "when": 1797476400000,
       "tag": "0166_ai_employee_artifacts",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797562800000,
+      "tag": "0167_ai_employee_client_teams",
+      "breakpoints": true
     }
   ]
 }

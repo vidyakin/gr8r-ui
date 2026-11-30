@@ -1,6 +1,6 @@
-import { check, foreignKey, index, integer, numeric, pgTable, text, unique, uuid, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, integer, numeric, pgTable, text, unique, uuid, uniqueIndex, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS, AI_EMPLOYEE_ARTIFACT_KINDS, type AiEmployeeArtifactResult } from '@erp/shared';
+import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS, AI_EMPLOYEE_ARTIFACT_KINDS, type AiEmployeeArtifactResult, AI_EMPLOYEE_TEMPLATE_KEYS } from '@erp/shared';
 import { archivedAt, createdAt, pk, ts, updatedAt } from './columns';
 import { companies } from './crm';
 import { projects } from './work';
@@ -90,11 +90,15 @@ export const aiEmployees = pgTable('ai_employees', {
   kbFolderIds: uuid('kb_folder_ids').array().notNull().default(sql`'{}'::uuid[]`),
   allowedTools: text('allowed_tools').array().notNull().default(sql`'{}'::text[]`),
   currentVersionId: uuid('current_version_id'),
+  clientTeamId: uuid('client_team_id'),
+  templateKey: text('template_key', { enum: AI_EMPLOYEE_TEMPLATE_KEYS }),
   isActive: boolean('is_active').notNull().default(true),
   archivedAt: archivedAt(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t): PgTableExtraConfigValue[] => [
+  uniqueIndex('ai_employees_client_team_role_uq').on(t.workspaceId, t.clientTeamId, t.templateKey).where(sql`${t.archivedAt} is null`),
+  foreignKey({ columns: [t.workspaceId, t.clientTeamId], foreignColumns: [aiEmployeeClientTeams.workspaceId, aiEmployeeClientTeams.id], name: 'ai_employees_client_team_fk' }),
   unique('ai_employees_workspace_id_id_key').on(t.workspaceId, t.id),
   foreignKey({ columns: [t.workspaceId, t.modelProfileId], foreignColumns: [aiModelProfiles.workspaceId, aiModelProfiles.id], name: 'ai_employees_workspace_id_model_profile_id_fkey' }),
   foreignKey({ columns: [t.workspaceId, t.companyId], foreignColumns: [companies.workspaceId, companies.id], name: 'ai_employees_workspace_id_company_id_fkey' }).onDelete('set null'),
@@ -172,4 +176,20 @@ export const aiEmployeeArtifacts = pgTable('ai_employee_artifacts', {
   check('ai_employee_artifacts_kind_check', sql`${t.kind} in ('tz','protocol','tasks_proposal','client_reply','analysis')`),
   check('ai_employee_artifacts_version_num_check', sql`${t.versionNum} > 0`),
   check('ai_employee_artifacts_status_check', sql`${t.status} in ('draft','pending_approval','approved','rejected')`),
+]);
+
+export const aiEmployeeClientTeams = pgTable('ai_employee_client_teams', {
+  id: pk(),
+  workspaceId: wsCol(),
+  companyId: uuid('company_id').notNull(),
+  projectId: uuid('project_id'),
+  folderId: uuid('folder_id').notNull(),
+  createdAt: createdAt(),
+}, t => [
+  unique('ai_employee_client_teams_workspace_id_id_key').on(t.workspaceId, t.id),
+  unique('ai_employee_client_teams_workspace_id_company_id_project_id_key').on(t.workspaceId, t.companyId, t.projectId).nullsNotDistinct(),
+  unique('ai_employee_client_teams_workspace_id_folder_id_key').on(t.workspaceId, t.folderId),
+  foreignKey({ columns: [t.workspaceId, t.companyId], foreignColumns: [companies.workspaceId, companies.id], name: 'ai_employee_client_teams_workspace_id_company_id_fkey' }),
+  foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [projects.workspaceId, projects.id], name: 'ai_employee_client_teams_workspace_id_project_id_fkey' }),
+  foreignKey({ columns: [t.workspaceId, t.folderId], foreignColumns: [kbFolders.workspaceId, kbFolders.id], name: 'ai_employee_client_teams_workspace_id_folder_id_fkey' }),
 ]);

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { localeSchema } from '../i18n';
+import { AI_EMPLOYEE_TEMPLATE_KEYS } from '../ai-employee-templates';
 import { dec } from '../decimal';
 
 export const AI_ADAPTER_PROVIDERS = ['openai', 'openrouter', 'vllm', 'ollama', 'custom'] as const;
@@ -140,3 +142,14 @@ export const aiEmployeeArtifactDecision = z.discriminatedUnion('action', [
 
 export type AiEmployeeArtifactResult = z.infer<typeof aiEmployeeArtifactResult>;
 export type AiEmployeeArtifactDecision = z.infer<typeof aiEmployeeArtifactDecision>;
+
+export const aiEmployeeBootstrap = z.object({
+  companyId: z.string().uuid(),
+  projectId: z.string().uuid().nullable().default(null),
+  modelProfileId: z.string().uuid(),
+  locale: localeSchema.default('en'),
+  roles: z.array(z.enum(AI_EMPLOYEE_TEMPLATE_KEYS)).min(1).max(AI_EMPLOYEE_TEMPLATE_KEYS.length)
+    .refine(roles => new Set(roles).size === roles.length),
+});
+
+export type AiEmployeeBootstrap = z.infer<typeof aiEmployeeBootstrap>;
