@@ -7,6 +7,7 @@ import { Button, ConfirmDialog, Menu, MenuCheckboxItem, MenuContent, MenuItem, M
 import { EntityDrawer } from '@/components/erp/entity-drawer';
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
 import { diffDays, fmtDate, parse, today } from '../lib/dates';
+import { ClickToCallButton } from './CallDetails';
 import { ActivityComposer, ActivityFeed, ActivityRow, CompanyLink, CompanyLogo, ContactLink, DateField, DealLink, OwnerField, PipelineField, StageField, StageHistory, StageIcon } from './components';
 import { money, pct } from './format';
 import { activitiesOfContact, activitiesOfDeal, company as findCompany, contact as findContact, contactsOfCompany, dealsOfContact, deal as findDeal, isOverdueDeal, probability, weighted } from './selectors';
@@ -358,7 +359,7 @@ export function ContactDrawer({ id }: { id: string }) {
         { icon: Building2, label: t('crm.companies.col.company'), value: <CompanyLink id={c.company} logo /> },
         { icon: Briefcase, label: t('crm.contacts.col.title'), value: c.title ? <span>{c.title}</span> : <span className="faint">—</span> },
         ...(!hidden.includes('contact.email') ? [{ icon: Mail, label: t('crm.contacts.col.email'), value: c.email ? <a className="crm-link" href={`mailto:${c.email}`}>{c.email}</a> : <span className="faint">—</span> }] : []),
-        ...(!hidden.includes('contact.phone') ? [{ icon: Phone, label: t('crm.contacts.col.phone'), value: c.phone ? <span className="num">{c.phone}</span> : <span className="faint">—</span> }] : []),
+        ...(!hidden.includes('contact.phone') ? [{ icon: Phone, label: t('crm.contacts.col.phone'), value: c.phone ? <span className="flex flex-wrap items-center gap-2"><span className="num">{c.phone}</span><ClickToCallButton phone={c.phone} contactId={c.id} /></span> : <span className="faint">—</span> }] : []),
         { icon: User, label: t('crm.deals.col.owner'), value: <OwnerField value={c.owner} onChange={owner => dispatch({ type: 'contact/update', id: c.id, patch: { owner } })} /> },
         ...customRows.map(r => ({ icon: r.icon, label: r.label, value: r.node })),
       ]}

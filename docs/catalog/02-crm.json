@@ -17,6 +17,14 @@
       "status": "live"
     },
     {
+      "id": "telephony",
+      "title": "Телефония, расшифровка и ИИ-резюме",
+      "summary": "Mango Office, МегаФон ВАТС и универсальный вебхук. Журнал звонков, карточка входящего, исходящий звонок из CRM, запись в S3, расшифровка через Parakeet v3 или совместимый STT и ИИ-резюме.",
+      "aiSummary": "Mango Office, MegaFon PBX and generic webhooks. Call journal, incoming call alerts, click-to-call, S3 recordings, Parakeet v3 or compatible STT, and AI summaries.",
+      "uiRoute": "/crm/calls",
+      "status": "live"
+    },
+    {
       "id": "utm-romi-sales-plan",
       "title": "Рекламные каналы, ROMI и планы продаж",
       "summary": "UTM-атрибуция от лида до проведённой реализации, расчёт конверсии, стоимости клиента и ROMI, сценарные планы продаж.",
@@ -54,7 +62,8 @@
     "docs": [
       "docs/architecture/crm.md",
       "docs/architecture/cases.md",
-      "docs/architecture/positions.md"
+      "docs/architecture/positions.md",
+      "docs/architecture/telephony.md"
     ],
     "tables": [
       "companies",
@@ -63,12 +72,17 @@
       "deals",
       "pipelines",
       "cases",
-      "ai_chat_sessions"
+      "ai_chat_sessions",
+      "telephony_connections",
+      "telephony_extensions",
+      "crm_calls"
     ],
     "workers": [
       "deal-overdue",
       "case-sla",
-      "next-contacts"
+      "next-contacts",
+      "telephony.download_recording",
+      "telephony.transcribe"
     ]
   },
   "codePaths": [
@@ -78,5 +92,5 @@
     "apps/api/src/routes/ai-chats.ts",
     "apps/api/src/landing-ai"
   ],
-  "verified": "5ff324a19e"
+  "verified": "df2cf66a8b"
 }

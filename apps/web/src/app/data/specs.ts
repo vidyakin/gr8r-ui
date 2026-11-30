@@ -1,6 +1,7 @@
 /* Описания коллекций: как строка API превращается в локальную сущность (id — uuid, время — epoch-миллисекунды, «пустое» — '' / undefined)
    и как локальное изменение превращается в запрос. Таблицы `fields` — «локальное поле → поля API»; ими пользуются и создание, и PATCH.
    Граница слоя здесь: компоненты и reducer видят прежнюю модель данных (types.ts), сервер — свою. */
+import type { TelephonyCallDetails } from '@erp/shared';
 import type { InferResponseType } from 'hono/client';
 import type { Api } from './api';
 import { ok } from './api';
@@ -409,7 +410,7 @@ export function buildSpecs(ws: string, statusIds: Map<string, string>) {
   const crmActivities = list<CrmActivity>({
     name: 'crmActivities',
     query: { sort: '-createdAt' },
-    from: ((r: Rows['crmActivities']): CrmActivity => ({
+    from: ((r: Rows['crmActivities'] & { call?: TelephonyCallDetails | null }): CrmActivity => ({
       id: r.id,
       type: r.type,
       subject: r.subject,
@@ -423,6 +424,7 @@ export function buildSpecs(ws: string, statusIds: Map<string, string>) {
       done: r.done ?? undefined,
       body: r.body ?? undefined,
       emailId: r.emailMessageId ?? undefined,
+      call: r.type === 'call' ? r.call ?? undefined : undefined,
     })) as never,
     fields: { type: v => ({ type: v }), subject: v => ({ subject: v }), deal: v => ({ dealId: v ?? null }), company: v => ({ companyId: v ?? null }), contact: v => ({ contactId: v ?? null }), due: v => ({ dueDate: v ?? null }), done: v => ({ done: v ?? null }), body: v => ({ body: v ?? null }) },
     // Служебные записи («Stage changed…») создаёт сервер при смене этапа; локальные копии не отправляются

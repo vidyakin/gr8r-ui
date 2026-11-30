@@ -4,6 +4,8 @@ import * as React from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Button, Dialog, DialogClose, DialogContent, Textarea, toast } from '@/components/ui';
 import { parseNumber, useT } from '@/i18n';
+import { useSectionAccess } from '../positions/access';
+import { SECTIONS } from '../routes';
 import { useWorkspace } from '../data/store';
 import { useTaskDrawer } from '../overlays';
 import { ContactDrawer, DealDrawer } from './drawers';
@@ -155,7 +157,8 @@ export function CrmOverlays({ children }: { children: React.ReactNode }) {
   const taskDrawer = useTaskDrawer();
   const navigate = useNavigate();
   const t = useT();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const access = useSectionAccess();
   const [drawer, setDrawer] = React.useState<Drawer>(null);
   const [dlg, setDlg] = React.useState<Dlg>(null);
   const latest = React.useRef({ data, me: ws.me });
@@ -170,15 +173,35 @@ export function CrmOverlays({ children }: { children: React.ReactNode }) {
     [taskDrawer],
   );
 
-  // Смена страницы закрывает карточку (ссылка на компанию, переход в другой раздел)
-  const first = React.useRef(true);
-  React.useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
+  const openLinkedRecord = React.useEffectEvent((id: string, section: 'crmContacts' | 'crmDeals') => {
+    if (!access.id(section)) return;
+    const contact = section === 'crmContacts';
+    if ((contact ? data.contacts : data.deals).some(record => record.id === id)) {
+      openDrawer({ id, kind: contact ? 'contact' : 'deal' });
+    } else {
+      toast.error(t('telephony.entity.unavailable'));
     }
-    setDrawer(null);
-  }, [pathname]);
+  });
+  const previousPath = React.useRef(pathname);
+  const openedUrl = React.useRef('');
+  React.useEffect(() => {
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname;
+      setDrawer(null);
+    }
+
+    const url = pathname + search;
+    if (url === openedUrl.current) return;
+    openedUrl.current = url;
+    const section = pathname === SECTIONS.crmContacts.path ? 'crmContacts' : pathname === SECTIONS.crmDeals.path ? 'crmDeals' : null;
+    if (!section) return;
+    const params = new URLSearchParams(search);
+    const id = params.get('open');
+    if (!id) return;
+    openLinkedRecord(id, section);
+    params.delete('open');
+    void navigate({ pathname, search: params.toString() }, { replace: true });
+  }, [navigate, pathname, search]);
 
   // Карточка удалённой сделки или контакта закрывается сама
   const gone = drawer && !(drawer.kind === 'deal' ? data.deals : data.contacts).some(x => x.id === drawer.id);

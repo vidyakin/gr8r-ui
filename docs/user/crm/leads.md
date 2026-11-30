@@ -5,12 +5,14 @@ module: crm
 sources:
   - apps/web/src/app/leads/*.tsx
   - apps/web/src/app/leads/data.ts
+  - apps/web/src/app/leads/LeadCard.tsx
+  - apps/web/src/app/leads/LeadsPage.tsx
   - apps/web/src/app/settings/leads.tsx
   - apps/web/src/app/crm/AttributionFields.tsx
   - apps/api/src/routes/leads.ts
   - apps/api/src/routes/hooks.ts
   - apps/web/src/app/email/*.tsx
-verified: c4b253eeb1
+verified: df2cf66a8b
 screenshots: []
 ---
 
@@ -71,6 +73,8 @@ screenshots: []
 Сконвертированные лиды не объединяются.
 
 ### Вести историю общения
+
+Чтобы позвонить сохранённому лиду через АТС, нажмите **Позвонить** рядом с телефоном. Длительность, запись и расшифровка звонка доступны в касаниях, когда их передаст телефония. См. [Звонки](calls.md).
 
 В карточке в блоке «Касания» выберите тип (заметка, звонок, письмо, встреча), запишите итог и нажмите «Добавить».
 

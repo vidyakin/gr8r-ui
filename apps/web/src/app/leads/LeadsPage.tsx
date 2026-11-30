@@ -1,6 +1,7 @@
 import { useHiddenFields } from '../positions/data';
 /* CRM → Leads (задача 1175): таблица и доска по статусам, поиск и фильтр по ответственному; карточка лида — LeadCard */
 import * as React from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { Plus, SquareKanban, Table2, UserPlus } from 'lucide-react';
 import { Button, EmptyState, Input, Segmented, Select, toast } from '@/components/ui';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
@@ -25,6 +26,19 @@ export function LeadsPage() {
   const [owner, setOwner] = React.useState('all');
   const [mode, setMode] = React.useState<'board' | 'table'>('board');
   const [open, setOpen] = React.useState<string | 'new' | null>(null);
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const openedSearch = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (search === openedSearch.current) return;
+    openedSearch.current = search;
+    const params = new URLSearchParams(search);
+    const id = params.get('open');
+    if (!id) return;
+    setOpen(id);
+    params.delete('open');
+    void navigate({ pathname, search: params.toString() }, { replace: true });
+  }, [navigate, pathname, search]);
   const [convertId, setConvertId] = React.useState<string | null>(null);
   const statuses = useLeadStatuses();
   const leadsQ = useLeads(q.trim());

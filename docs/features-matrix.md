@@ -9,7 +9,7 @@
 | --- | --- | ---: | --- | --- |
 | **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `5ff324a19e` |
 | **Проекты и задачи** (`tasks`) | Полный рабочий контур (доска, список, календарь, таймлайн, табель, Whiteboards) | 3 | [work.md](architecture/work.md) | `5ff324a19e` |
-| **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 5 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md) | `5ff324a19e` |
+| **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `df2cf66a8b` |
 | **Документы и КП** (`docs`) | Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика | 3 | [documents.md](architecture/documents.md), [countries.md](architecture/countries.md) | `5ff324a19e` |
 | **Услуги и сервис** (`services`) | Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг) | 3 | [services.md](architecture/services.md) | `5ff324a19e` |
 | **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 6 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md) | `5ff324a19e` |
@@ -52,12 +52,13 @@
 | Возможность | Описание | Экран (UI) | Задача |
 | --- | --- | --- | --- |
 | **Лиды, воронки и сделки** | Формы сайта с защитой от дублей и honeypot, распределение по кругу, множественные воронки с вероятностями, обязательными полями, нормативом сроков и причинами проигрыша. | `/crm/deals` | — |
+| **Телефония, расшифровка и ИИ-резюме** | Mango Office, МегаФон ВАТС и универсальный вебхук. Журнал звонков, карточка входящего, исходящий звонок из CRM, запись в S3, расшифровка через Parakeet v3 или совместимый STT и ИИ-резюме. | `/crm/calls` | — |
 | **Рекламные каналы, ROMI и планы продаж** | UTM-атрибуция от лида до проведённой реализации, расчёт конверсии, стоимости клиента и ROMI, сценарные планы продаж. | `/crm/ad-report` | — |
 | **Обращения клиентов (тикеты и SLA)** | Список и канбан обращений из почты, веб-форм и вручную, контроль сроков SLA по приоритету с уведомлениями и триггерами автоматизаций, создание заказ-наряда из обращения. | `/crm/cases` | — |
 | **Встраиваемый ИИ-виджет и мультиязычные чаты** | Виджет на любой сайт одной строкой <script>, визуальный редактор скриптов продаж, перевод на менеджера в мультиязычные чаты с автопереводом и создание лида или задачи в 1 клик. | `/crm/ai-chats` | — |
 | **Права на записи (RLS) и полные права на поля (FLS)** | Видимость записей по должностям («Все» / «Отдел и подотделы» / «Только свои») и независимые права чтения/записи на каждое системное и кастомное поле. | `/settings/positions` | #1439 |
 
-**Таблицы БД:** `companies`, `contacts`, `leads`, `deals`, `pipelines`, `cases`, `ai_chat_sessions` · **Воркеры:** `deal-overdue`, `case-sla`, `next-contacts`
+**Таблицы БД:** `companies`, `contacts`, `leads`, `deals`, `pipelines`, `cases`, `ai_chat_sessions`, `telephony_connections`, `telephony_extensions`, `crm_calls` · **Воркеры:** `deal-overdue`, `case-sla`, `next-contacts`, `telephony.download_recording`, `telephony.transcribe`
 
 ## Документы и КП (`docs`)
 

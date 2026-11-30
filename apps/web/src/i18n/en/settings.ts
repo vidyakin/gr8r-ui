@@ -61,6 +61,7 @@ export const settings = {
       leadForms: 'Lead forms',
       cases: 'Cases',
       leadSources: 'Lead sources',
+      telephony: 'Telephony',
       integrations: 'Integrations',
       mail: 'Mail',
       notifEmail: 'Email',

@@ -10,11 +10,13 @@ sources:
   - apps/web/src/app/docs/JournalPage.tsx
   - apps/web/src/app/money/PayControls.tsx
   - apps/web/src/app/money/PaymentPage.tsx
-verified: 21f33aa159
+verified: df2cf66a8b
 screenshots: []
 ---
 
 # Как довести клиента от лида до оплаты
+
+В карточке лида можно [позвонить через подключённую АТС](../crm/calls.md) и вернуться к записи через ленту касаний.
 
 ## Что получится
 
