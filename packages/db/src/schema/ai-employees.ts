@@ -1,6 +1,6 @@
 import { check, foreignKey, index, integer, numeric, pgTable, text, unique, uuid, boolean, jsonb, type PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS } from '@erp/shared';
+import { AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS } from '@erp/shared';
 import { archivedAt, createdAt, pk, updatedAt } from './columns';
 import { companies } from './crm';
 import { projects } from './work';
@@ -13,7 +13,7 @@ export const aiAdapters = pgTable('ai_adapters', {
   id: pk(),
   workspaceId: wsCol(),
   name: text('name').notNull(),
-  provider: text('provider', { enum: AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS }).notNull(),
+  provider: text('provider', { enum: AI_ADAPTER_PROVIDERS, AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS }).notNull(),
   baseUrl: text('base_url').notNull(),
   secretName: text('secret_name'),
   isActive: boolean('is_active').notNull().default(true),
@@ -107,7 +107,7 @@ export const aiEmployeeVersions = pgTable('ai_employee_versions', {
   employeeId: uuid('employee_id').notNull(),
   versionNum: integer('version_num').notNull(),
   systemPrompt: text('system_prompt').notNull(),
-  outputSchemaKind: text('output_schema_kind', { enum: AI_EMPLOYEE_OUTPUTS }).notNull(),
+  outputSchemaKind: text('output_schema_kind', { enum: AI_EMPLOYEE_OUTPUTS, AI_EMPLOYEE_SAMPLE_KINDS }).notNull(),
   styleProfileJson: jsonb('style_profile_json'),
   createdBy: uuid('created_by').notNull(),
   createdAt: createdAt(),
@@ -117,4 +117,19 @@ export const aiEmployeeVersions = pgTable('ai_employee_versions', {
   foreignKey({ columns: [t.workspaceId, t.employeeId], foreignColumns: [aiEmployees.workspaceId, aiEmployees.id], name: 'ai_employee_versions_workspace_id_employee_id_fkey' }).onDelete('cascade'),
   check('ai_employee_versions_version_num_check', sql`${t.versionNum} > 0`),
   check('ai_employee_versions_output_schema_kind_check', sql`${t.outputSchemaKind} in ('answer','tz','protocol','tasks_proposal','client_reply','analysis')`),
+]);
+
+export const aiEmployeeSamples = pgTable('ai_employee_samples', {
+  id: pk(),
+  workspaceId: wsCol(),
+  employeeId: uuid('employee_id').notNull(),
+  title: text('title').notNull(),
+  content: text('content').notNull(),
+  kind: text('kind', { enum: AI_EMPLOYEE_SAMPLE_KINDS }).notNull(),
+  sourceItemId: uuid('source_item_id'),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({ columns: [t.workspaceId, t.employeeId], foreignColumns: [aiEmployees.workspaceId, aiEmployees.id], name: 'ai_employee_samples_workspace_id_employee_id_fkey' }).onDelete('cascade'),
+  index('ai_employee_samples_employee_idx').on(t.workspaceId, t.employeeId, t.createdAt.desc()),
+  check('ai_employee_samples_kind_check', sql`${t.kind} in ('tz','reply','protocol','spec')`),
 ]);

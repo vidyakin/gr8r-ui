@@ -4,8 +4,9 @@ import { z } from 'zod';
 import {
   activateAiEmployeeVersion, addAiEmployeeVersion, archiveAiEmployee, chatWithAiEmployee, createAiEmployee,
   getAiEmployee, getAiEmployeeChat, listAiEmployees, listAiEmployeeVersions, updateAiEmployee,
+  addAiEmployeeSample, draftAiEmployeeInstruction, listAiEmployeeSamples, testAiEmployee,
 } from '@erp/db';
-import { aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeVersionInput, idParam } from '@erp/shared';
+import { aiEmployeeChat, aiEmployeeCreate, aiEmployeeDetails, aiEmployeeSampleInput, aiEmployeeSampleSelection, aiEmployeeVersionSave, idParam } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
 import type { AppEnv } from '../types';
@@ -50,7 +51,7 @@ export const aiEmployeeRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     return c.json(await listAiEmployeeVersions(ctx.db, ctx, c.req.valid('param').id));
   })
-  .post('/:id/versions', admin, byId, zValidator('json', aiEmployeeVersionInput, validationHook), async c => {
+  .post('/:id/versions', admin, byId, zValidator('json', aiEmployeeVersionSave, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await addAiEmployeeVersion(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json')), 201);
   })
@@ -67,4 +68,20 @@ export const aiEmployeeRoutes = new Hono<AppEnv>()
   .post('/:id/chat', member, byId, zValidator('json', aiEmployeeChat, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await chatWithAiEmployee(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json')));
+  })
+  .get('/:id/samples', admin, byId, async c => {
+    const ctx = ctxOf(c);
+    return c.json(await listAiEmployeeSamples(ctx.db, ctx, c.req.valid('param').id));
+  })
+  .post('/:id/samples', admin, byId, zValidator('json', aiEmployeeSampleInput, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await addAiEmployeeSample(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json')), 201);
+  })
+  .post('/:id/compose-instruction', admin, byId, zValidator('json', aiEmployeeSampleSelection, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await draftAiEmployeeInstruction(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json').sampleIds));
+  })
+  .post('/:id/test-run', admin, byId, zValidator('json', aiEmployeeChat.pick({ question: true }), validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await testAiEmployee(ctx.db, ctx, c.req.valid('param').id, c.req.valid('json').question));
   });

@@ -43,6 +43,8 @@ export const errors = {
   invalid_field_permission: 'The field permission refers to an unknown or duplicate field',
   section_forbidden: 'This section is hidden by your positions. Ask the administrator for access',
   ai_employee_scope: "A selected model, folder, department, company or project is unavailable.",
+  ai_employee_sample_source: "A selected sample or knowledge base document is unavailable.",
+  ai_employee_version_changed: "The current instruction changed. Generate the draft again.",
   ai_provider_origin: "This provider address is not allowed.",
   ai_provider_inactive: "This provider is disabled.",
   ai_provider_secret_missing: "Enter an API key for this provider.",

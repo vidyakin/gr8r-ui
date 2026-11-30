@@ -44,6 +44,8 @@ export const errors: Widen<typeof E> = {
   invalid_field_permission: 'Право задано для неизвестного или повторяющегося поля',
   section_forbidden: 'Раздел скрыт вашей должностью. Попросите администратора открыть доступ',
   ai_employee_scope: "Выбранная модель, папка, подразделение, компания или проект недоступны.",
+  ai_employee_sample_source: "Выбранный пример или документ базы знаний недоступен.",
+  ai_employee_version_changed: "Текущая инструкция изменилась. Соберите черновик заново.",
   ai_provider_origin: "Адрес провайдера не разрешён.",
   ai_provider_inactive: "Провайдер отключён.",
   ai_provider_secret_missing: "Укажите ключ API провайдера.",

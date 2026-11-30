@@ -13,6 +13,8 @@ import { getFolderPath, useKbTree, type KbFolder } from '../kb/data';
 import { call, useWsId } from '../meta/data';
 import { aiKey, useAiProviders, useEmployeeVersions, type AiEmployeeConfig, type AiEmployeeVersion } from './data';
 
+import { EmployeeSamples } from './EmployeeSamples';
+
 const none = 'none';
 
 function Fields({ employee, busy, submit }: {
@@ -160,7 +162,7 @@ export function EmployeeEditor({ employee, write, close }: {
   const ws = useWsId();
   const qc = useQueryClient();
   const [confirm, setConfirm] = useState(false);
-  const [tab, setTab] = useState<'details' | 'versions'>('details');
+  const [tab, setTab] = useState<'details' | 'versions' | 'samples'>(write ? 'details' : 'versions');
   const save = useMutation({
     mutationFn: ({ method, body }: { method: string; body?: unknown }) =>
       call(ws, method, '/ai-employees' + (employee ? '/' + employee.id : ''), body),
@@ -174,9 +176,10 @@ export function EmployeeEditor({ employee, write, close }: {
           <div className="flex gap-2 mb-3">
             {write && <Button variant={tab === 'details' ? 'primary' : 'ghost'} onClick={() => setTab('details')}>{t('aiEmployees.details')}</Button>}
             <Button variant={tab === 'versions' ? 'primary' : 'ghost'} onClick={() => setTab('versions')}>{t('aiEmployees.versions')}</Button>
+            <Button variant={tab === 'samples' ? 'primary' : 'ghost'} onClick={() => setTab('samples')}>{t('aiEmployees.samplesAndTest')}</Button>
           </div>
         )}
-        {employee && (!write || tab === 'versions') ? <Versions employee={employee} write={write} /> : (
+        {employee && tab === 'samples' ? <EmployeeSamples id={employee.id} write={write} /> : employee && (!write || tab === 'versions') ? <Versions employee={employee} write={write} /> : (
           <Fields employee={employee} busy={save.isPending} submit={body => save.mutate({ method: employee ? 'PUT' : 'POST', body })} />
         )}
         {employee && write && tab === 'details' && <Button className="mt-3" variant="ghost" onClick={() => setConfirm(true)}>{t('aiEmployees.archive')}</Button>}

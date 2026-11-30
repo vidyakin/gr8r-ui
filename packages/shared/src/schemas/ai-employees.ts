@@ -86,3 +86,33 @@ export interface AiEmployeeCitation {
   title: string;
   folderId: string | null;
 }
+
+export const AI_EMPLOYEE_SAMPLE_KINDS = ['tz', 'reply', 'protocol', 'spec'] as const;
+const sampleKind = z.enum(AI_EMPLOYEE_SAMPLE_KINDS);
+export const aiEmployeeSampleInput = z.union([
+  z.object({ kind: sampleKind, title: z.string().trim().min(1).max(300), content: z.string().trim().min(1).max(40_000) }).strict(),
+  z.object({ kind: sampleKind, itemId: z.string().uuid() }).strict(),
+]);
+export const aiEmployeeSampleSelection = z.object({
+  sampleIds: z.array(z.string().uuid()).min(3).max(5).refine(ids => new Set(ids).size === ids.length),
+});
+
+export const aiEmployeeStyleProfile = z.object({
+  sampleCount: z.number().int().min(3).max(5),
+  sampleKinds: z.array(sampleKind).max(4),
+  sentenceWords: z.number().int().min(1).max(100),
+  paragraphLines: z.number().int().min(1).max(20),
+  headings: z.boolean(),
+  bullets: z.boolean(),
+  numberedLists: z.boolean(),
+  directAddress: z.boolean(),
+  closingActions: z.boolean(),
+});
+
+export const aiEmployeeVersionSave = aiEmployeeVersionInput.extend({
+  baseVersionId: z.string().uuid().optional(),
+  styleProfileJson: aiEmployeeStyleProfile.optional(),
+});
+export type AiEmployeeStyleProfile = z.infer<typeof aiEmployeeStyleProfile>;
+export type AiEmployeeSampleInput = z.infer<typeof aiEmployeeSampleInput>;
+export type AiEmployeeSampleKind = z.infer<typeof sampleKind>;

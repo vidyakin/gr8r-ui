@@ -27,7 +27,7 @@ test('агент Завода А читает свои подпапки и не 
   const factoryB = await folder(owner, 'Завод Б');
   const external = await folder(tenant, 'Чужой воркспейс');
   const docA = await note(owner, partsA, 'Спецификация А маркер_только_завод_а');
-  await note(owner, factoryB, 'Спецификация Б маркер_только_завод_б');
+  const docB = await note(owner, factoryB, 'Спецификация Б маркер_только_завод_б');
   await note(tenant, external, 'Спецификация маркер_чужой_воркспейс');
 
   await withContext(sql, context(owner), async db => {
@@ -86,6 +86,33 @@ test('агент Завода А читает свои подпапки и не 
     expect(noKnowledge.body.citations).toEqual([]);
     expect(payloads[3]).not.toContain('маркер_только_завод_а');
     expect(payloads[3]).toContain('Инструкция v1');
+
+    expect((await owner.put(base, details)).status).toBe(200);
+    const expected = await owner.get(base + '/samples');
+    expect(expected.body.documents.map((doc: { id: string }) => doc.id)).toEqual([docA]);
+    expect((await owner.post(base + '/samples', { kind: 'spec', itemId: docB })).body.error.code).toBe('ai_employee_sample_source');
+    const sample = await owner.post(base + '/samples', { kind: 'spec', itemId: docA });
+    expect(sample.status).toBe(201);
+    const ids = [sample.body.id];
+    for (const title of ['Пример протокола', 'Пример ТЗ']) {
+      const createdSample = await owner.post(base + '/samples', { title, kind: 'protocol', content: '## Результат\n- Решение проверено.\n\nСледующие шаги:\n1. Вы согласуете изменения.' });
+      expect(createdSample.status).toBe(201);
+      ids.push(createdSample.body.id);
+    }
+    expect((await owner.post(base + '/compose-instruction', { sampleIds: ids.slice(0, 2) })).status).toBe(400);
+    const draft = await owner.post(base + '/compose-instruction', { sampleIds: ids });
+    expect(draft.status).toBe(200);
+    expect(draft.body.styleProfileJson).toMatchObject({ sampleCount: 3, headings: true, numberedLists: true, closingActions: true });
+    expect(draft.body.systemPrompt).toContain('Инструкция v1');
+    expect(draft.body.systemPrompt).not.toContain('маркер_только_завод_а');
+    expect((await owner.post(base + '/versions', draft.body)).body.styleProfileJson).toEqual(draft.body.styleProfileJson);
+    expect((await owner.post(base + '/versions', draft.body)).body.error.code).toBe('ai_employee_version_changed');
+    const sandbox = await owner.post(base + '/test-run', { question: 'Покажи спецификацию' });
+    expect(sandbox.status).toBe(200);
+    expect(sandbox.body.run).toMatchObject({ promptTokens: 10, completionTokens: 4, costUsd: '0.000000000000', status: 'succeeded' });
+    expect(sandbox.body.run.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(sandbox.body.chunks.map((chunk: { itemId: string }) => chunk.itemId)).toEqual([docA]);
+    expect((await colleague.post(base + '/test-run', { question: 'спецификация' })).status).toBe(403);
   } finally {
     await provider.stop(true);
     if (oldOrigins === undefined) delete process.env.AI_EMPLOYEE_PROVIDER_ORIGINS;

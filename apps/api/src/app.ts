@@ -143,6 +143,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   guarded.post('/ai-agent/sessions/:id/messages', requireSession, limitAiAgentTurns());
   const limitEmployeeTurn = limitAiAgentTurns();
   guarded.post('/ai-employees/:id/chat', requireSession, limitEmployeeTurn);
+  guarded.post('/ai-employees/:id/test-run', requireSession, limitEmployeeTurn);
   guarded.post('/ai-adapters/:id/check', requireSession, limitEmployeeTurn);
   for (const p of TENANT_PATHS) {
     // каждый корневой путь принадлежит модулю (@erp/shared licensing): путь без модуля — ошибка сборки, а не дыра в запрете

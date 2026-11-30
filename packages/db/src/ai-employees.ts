@@ -108,11 +108,15 @@ export async function listAiEmployeeVersions(db: Db, ctx: DocCtx, id: string) {
   return db.select().from(aiEmployeeVersions).where(versionScope(employee)).orderBy(desc(aiEmployeeVersions.versionNum));
 }
 
-export async function addAiEmployeeVersion(db: Db, ctx: DocCtx, id: string, input: AiEmployeeVersionInput & { styleProfileJson?: unknown }) {
+export async function addAiEmployeeVersion(db: Db, ctx: DocCtx, id: string, input: AiEmployeeVersionInput & { styleProfileJson?: unknown; baseVersionId?: string }) {
   const employee = await getAiEmployee(db, ctx, id, { manage: true, lock: true });
+  const { baseVersionId, ...versionInput } = input;
+  if (baseVersionId && baseVersionId !== employee.currentVersionId) {
+    throw new DomainError(409, 'ai_employee_version_changed', 'AI employee instruction has changed');
+  }
   const [latest] = await db.select({ number: aiEmployeeVersions.versionNum }).from(aiEmployeeVersions).where(versionScope(employee))
     .orderBy(desc(aiEmployeeVersions.versionNum)).limit(1);
-  const version = await insertEmployeeVersion(db, ctx, employee, (latest?.number ?? 0) + 1, input);
+  const version = await insertEmployeeVersion(db, ctx, employee, (latest?.number ?? 0) + 1, versionInput);
   await noteEmployeeChange(db, ctx, id, 'version_changed');
   return version;
 }
@@ -125,12 +129,23 @@ export async function activateAiEmployeeVersion(db: Db, ctx: DocCtx, id: string,
   return version;
 }
 
+function employeeKnowledgeScope(employee: Employee) {
+  return and(
+    eq(kbItems.workspaceId, employee.workspaceId), isNull(kbItems.archivedAt),
+    sql`${kbItems.folderId} in (${kbFolderScope(employee.workspaceId, employee.kbFolderIds)})`,
+  );
+}
+
 export function aiEmployeeKbItems(db: Db, employee: Employee, itemIds: string[]) {
   if (!employee.kbFolderIds.length || !itemIds.length) return Promise.resolve([]);
-  return db.select().from(kbItems).where(and(
-    eq(kbItems.workspaceId, employee.workspaceId), inArray(kbItems.id, itemIds), isNull(kbItems.archivedAt),
-    sql`${kbItems.folderId} in (${kbFolderScope(employee.workspaceId, employee.kbFolderIds)})`,
-  ));
+  return db.select().from(kbItems).where(and(employeeKnowledgeScope(employee), inArray(kbItems.id, itemIds)));
+}
+
+export function aiEmployeeKbDocuments(db: Db, employee: Employee) {
+  if (!employee.kbFolderIds.length) return Promise.resolve([]);
+  return db.select({ id: kbItems.id, title: kbItems.title, folderId: kbItems.folderId,
+    hasText: sql<boolean>`${kbItems.indexStatus} = 'ready' and btrim(${kbItems.plainText}) <> ''`,
+  }).from(kbItems).where(employeeKnowledgeScope(employee)).orderBy(kbItems.title);
 }
 
 async function retrieveEmployeeChunks(db: Db, employee: Employee, question: string) {

@@ -142,3 +142,4 @@ export * from './ai-agent';
 export * from './telephony';
 export * from './ai-employee-providers';
 export * from './ai-employees';
+export * from './ai-employee-samples';
