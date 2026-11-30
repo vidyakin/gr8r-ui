@@ -12,6 +12,7 @@ export const sections: Widen<typeof S> = {
   projects: 'Проекты',
   tasks: 'Задачи',
   whiteboards: 'Доски',
+  ai_employees: "ИИ-сотрудники",
   documents: 'Документы',
   chats: 'Чаты',
   calendar: 'Календарь',

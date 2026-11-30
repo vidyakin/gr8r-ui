@@ -19,6 +19,7 @@ import { LeadFormsSection, LeadStatusesSection } from '../settings/leads';
 import { CasesSettingsSection } from '../settings/cases';
 import { DealPipelinesSection, LostReasonsSection } from '../settings/deal-pipelines';
 import { LeadSourcesSection } from '../settings/lead-sources';
+import { AiProvidersSection } from '../settings/ai-providers';
 import { TelephonySettingsSection } from '../settings/telephony-settings';
 import { IntegrationsSection } from '../settings/integrations';
 import { MailSection } from '../settings/mail';
@@ -90,6 +91,8 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <LeadSourcesSection title={title} />;
     case 'mail':
       return <MailSection title={title} />;
+    case 'ai-providers':
+      return <AiProvidersSection title={title} />;
     case 'telephony':
       return <TelephonySettingsSection title={title} />;
     case 'integrations':

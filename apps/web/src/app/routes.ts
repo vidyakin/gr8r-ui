@@ -109,6 +109,7 @@ export const SECTIONS = {
   projects: { path: '/projects', name: 'Projects', icon: FolderKanban },
   tasks: { path: '/tasks', name: 'Tasks', icon: ListChecks },
   whiteboards: { path: '/whiteboards', name: 'Whiteboards', icon: PenTool },
+  ai_employees: { path: '/ai-employees', name: 'AI employees', icon: Sparkles },
   documents: { path: '/documents', name: 'Documents', icon: BookOpen },
   chats: { path: '/chats', name: 'Chats', icon: MessageSquare },
   calendar: { path: '/calendar', name: 'Calendar', icon: Calendar },

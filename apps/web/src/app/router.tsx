@@ -165,6 +165,7 @@ const AutomationsPage = lazyPage(() => import('./automations/AutomationsPage'), 
 const FlowEditorPage = lazyPage(() => import('./automations/FlowEditorPage'), 'FlowEditorPage');
 const WhiteboardsPage = lazyPage(() => import('./whiteboards/WhiteboardsPage'), 'WhiteboardsPage');
 const WhiteboardEditorPage = lazyPage(() => import('./whiteboards/WhiteboardEditorPage'), 'WhiteboardEditorPage');
+const AiEmployeesPage = lazyPage(() => import('./ai-employees/AiEmployeesPage'), 'AiEmployeesPage');
 const KbPage = lazyPage(() => import('./kb/KbPage'), 'KbPage');
 const WeighingsPage = lazyPage(() => import('./mining/WeighingsPage'), 'WeighingsPage');
 const ChatsPage = lazyPage(() => import('./chats/ChatsPage'), 'ChatsPage');
@@ -203,6 +204,7 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.tasks.path, element: <TasksPage /> },
   { path: SECTIONS.whiteboards.path, element: <WhiteboardsPage /> },
   { path: `${SECTIONS.whiteboards.path}/:id`, element: <WhiteboardEditorPage /> },
+  { path: SECTIONS.ai_employees.path, element: <AiEmployeesPage /> },
   { path: SECTIONS.documents.path, element: <KbPage /> },
   { path: SECTIONS.chats.path, element: <ChatsPage /> },
   { path: SECTIONS.weighings.path, element: <WeighingsPage /> },

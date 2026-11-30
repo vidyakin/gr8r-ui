@@ -114,6 +114,7 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       // Интерактивные доски: список и открытая карточка доски
       if (e.type.startsWith('whiteboard.')) batch.add(['ws', ws, 'whiteboards']);
       // Документы (база знаний и файлы): дерево и статус индексации
+      if (e.type.startsWith('ai_adapter.') || e.type.startsWith('ai_model_profile.')) batch.add(['ws', ws, 'ai-employees']);
       if (e.type.startsWith('kb.') || e.entity === 'kb_folder' || e.entity === 'kb_item') batch.add(['ws', ws, 'kb']);
       // Весовая (модуль «Добыча»): журнал взвешиваний
       if (e.type.startsWith('weighing.')) batch.add(['ws', ws, 'weighings']);

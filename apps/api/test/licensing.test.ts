@@ -89,7 +89,7 @@ describe('запрет по модулю', () => {
 
   test('тариф «только ядро»: прямой вызов API выключенного модуля — 403 module_disabled, ядро работает', async () => {
     expect((await license(tenant, corePlan)).status).toBe(200);
-    for (const path of ['/deals', '/leads', '/documents', '/payments', '/production/needs', '/work-orders', '/flows', '/payroll', '/bank-connections', '/fleet', '/trips']) {
+    for (const path of ['/deals', '/leads', '/documents', '/payments', '/production/needs', '/work-orders', '/flows', '/payroll', '/bank-connections', '/fleet', '/trips', '/ai-employees', '/ai-adapters', '/ai-model-profiles']) {
       const r = await tenant.get(path);
       expect(r.status, path).toBe(403);
       expect(r.body.error.code, path).toBe('module_disabled');

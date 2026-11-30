@@ -36,6 +36,7 @@ export const settings: Widen<typeof S> = {
       operator: 'Operador',
     },
     items: {
+      aiProviders: "Proveedores y modelos de IA",
       workspace: 'Espacio de trabajo',
       appearance: 'Apariencia',
       language: 'Idioma',

@@ -13,6 +13,7 @@ export const licensing = {
     automations: { name: 'Automations', description: 'Visual flows: triggers, conditions and actions.' },
     integrations: { name: 'Integrations', description: 'Bank connections and online payments. Requires Money.' },
     docflow: { name: 'Document flow', description: 'Internal documents, approvals and files.' },
+    ai_employees: { name: "AI employees", description: "AI employees configured with workspace knowledge and model budgets." },
     transport: { name: 'Transport', description: 'Fleet: vehicles, drivers, waybills, fuel, service and fines. Requires Trade.' },
   },
   disabled: {
@@ -74,6 +75,7 @@ export const licensing = {
     automations: { a: 'Visual flows with triggers and actions', b: 'Conditions, delays and branches', c: 'HTTP requests to other systems' },
     integrations: { a: 'Bank statements by API', b: 'Online payments with YooKassa', c: 'Payment links on invoices' },
     docflow: { a: 'Internal documents and approvals', b: 'Files and versions', c: 'Document routes' },
+    ai_employees: { a: "OpenAI compatible providers", b: "Model profiles and spending limits", c: "Knowledge based assistants" },
     transport: { a: 'Vehicles, drivers and document terms', b: 'Waybills and fuel against the norm', c: 'Service, repairs and fines' },
   },
   upgrade: {

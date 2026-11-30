@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -37,9 +37,9 @@ export const MODULES: readonly ModuleDef[] = [
       '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/organizations', '/bank-accounts', '/warehouses', '/cost-items',
       '/companies', '/contacts', '/positions', '/departments', '/product-kinds', '/secrets', '/ai-agent', '/security', '/license', '/api-tokens', '/webhooks', '/project-templates', '/mailboxes', '/emails', '/whiteboards', '/chats', '/kb',
     ],
-    sections: ['home', 'inbox', 'email', 'mytasks', 'favorites', 'notifications', 'overview', 'projects', 'tasks', 'calendar', 'timeline', 'members', 'activity', 'archive', 'search', 'settings', 'upgrade', 'system', 'catalog', 'crmCompanies', 'crmContacts', 'whiteboards', 'chats', 'kb'],
+    sections: ['home', 'inbox', 'email', 'mytasks', 'favorites', 'notifications', 'overview', 'projects', 'tasks', 'calendar', 'timeline', 'members', 'activity', 'archive', 'search', 'settings', 'upgrade', 'system', 'catalog', 'crmCompanies', 'crmContacts', 'whiteboards', 'chats', 'documents', 'changelog'],
     settings: ['workspace', 'appearance', 'language', 'datetime', 'members', 'teams', 'projects', 'permissions', 'data-model', 'organizations', 'warehouses', 'cost-items', 'positions', 'departments', 'product-kinds', 'project-templates', 'mail', 'integrations'],
-    jobs: ['noop', 'index.create', 'index.drop', 'module_request.notify', 'email.send', 'email.sync'],
+    jobs: ['noop', 'index.create', 'index.drop', 'module_request.notify', 'email.send', 'email.sync', 'kb.index_item'],
   }),
   def({
     id: 'crm',
@@ -66,11 +66,12 @@ export const MODULES: readonly ModuleDef[] = [
     requires: ['trade'],
     paths: ['/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/order-calculations', '/other-costs', '/material-allocations', '/defect-reasons'],
     sections: [
-      'production', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
+      'production', 'suppliers', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
       'productionResources', 'productionClosing', 'productionWip', 'productionReports', 'otherCosts', 'materialAllocation', 'workCenters', 'defectReasons',
     ],
     settings: ['production'],
     jobs: ['production.close_period'],
+    nodes: ['trigger.mrp_signal'],
   }),
   // Строительство и монтаж — подмодуль производства (docs/architecture/construction.md): объекты, сметы, смены, акты, субподряд, прогноз
   def({
@@ -136,6 +137,12 @@ export const MODULES: readonly ModuleDef[] = [
     sections: ['fleet', 'fleetVehicles', 'fleetDrivers', 'fleetDocuments', 'fleetWaybills', 'fleetFuel', 'fleetService', 'fleetFines', 'trips', 'dispatch', 'driverWorkplace', 'transportOrders', 'rateSchedules', 'transportAnalytics'],
     jobs: ['routing.geocode', 'routing.distribute', 'routing.optimize', 'transport.waybill_pdf'],
     nodes: ['trigger.fleet_document_expiring', 'trigger.trip_status'],
+  }),
+  def({
+    id: 'ai_employees',
+    paths: ['/ai-employees', '/ai-adapters', '/ai-model-profiles'],
+    sections: ['ai_employees'],
+    settings: ['ai-providers'],
   }),
   // Документооборот (сессия 48): согласование по маршрутам (задача 1199, docs/architecture/approvals.md); разделы меню, узлы и задачи добавят следующие инкременты
   def({

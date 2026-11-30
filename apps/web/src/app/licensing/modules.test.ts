@@ -23,6 +23,8 @@ describe('licensing: интерфейс', () => {
     expect(moduleOfSectionPath('/production/needs', paths)).toBe('production');
     expect(moduleOfSectionPath('/crm/companies', paths)).toBeNull(); // справочник контрагентов — ядро
     expect(moduleOfSectionPath('/tasks', paths)).toBeNull();
+    expect(moduleOfSectionPath('/ai-employees', paths)).toBe('ai_employees');
+    expect(MODULE_OF_SETTING.get('ai-providers')).toBe('ai_employees');
   });
 
   test('у каждого модуля есть название и описание в обоих языках', () => {

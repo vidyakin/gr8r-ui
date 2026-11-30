@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { dec } from '../decimal';
+
+export const AI_ADAPTER_PROVIDERS = ['openai', 'openrouter', 'vllm', 'ollama', 'custom'] as const;
+export const AI_ADAPTER_SECRET_PREFIX = 'ai-provider.';
+export const AI_PROVIDER_DEFAULT_URL = {
+  openai: 'https://api.openai.com/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
+  vllm: '',
+  ollama: '',
+  custom: '',
+} as const;
+
+const usd = z.string().regex(/^\d{1,8}(?:\.\d{1,6})?$/);
+export const aiAdapterInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  provider: z.enum(AI_ADAPTER_PROVIDERS),
+  baseUrl: z.string().trim().url().max(500),
+  apiKey: z.string().trim().min(1).max(8192).regex(/^[!-~]+$/).nullable().optional(),
+  isActive: z.boolean().default(true),
+});
+
+export const aiModelProfileInput = z.object({
+  adapterId: z.string().uuid(),
+  name: z.string().trim().min(1).max(120),
+  modelId: z.string().trim().min(1).max(300),
+  inputPricePer1m: usd,
+  outputPricePer1m: usd,
+  maxTokens: z.number().int().min(1).max(65536),
+  temperature: z.string().regex(/^[012](?:\.\d{1,3})?$/).refine(value => dec(value) <= dec('2')),
+  monthlyBudgetLimit: usd.nullable(),
+});
+
+export type AiAdapterInput = z.infer<typeof aiAdapterInput>;
+export type AiModelProfileInput = z.infer<typeof aiModelProfileInput>;
+
+export function aiRunCost(
+  profile: Pick<AiModelProfileInput, 'inputPricePer1m' | 'outputPricePer1m'>,
+  promptTokens: number,
+  completionTokens: number,
+): string {
+  const scaled = dec(profile.inputPricePer1m) * BigInt(promptTokens) + dec(profile.outputPricePer1m) * BigInt(completionTokens);
+  const digits = scaled.toString().padStart(13, '0');
+  return `${digits.slice(0, -12)}.${digits.slice(-12)}`;
+}
+
+const usageSchema = z.object({
+  prompt_tokens: z.number().int().min(0).max(2_147_483_647),
+  completion_tokens: z.number().int().min(0).max(2_147_483_647),
+});
+export const aiCompletionResponse = z.object({
+  choices: z.array(z.object({ message: z.object({ content: z.string().max(500_000) }) })).min(1),
+  usage: usageSchema,
+});

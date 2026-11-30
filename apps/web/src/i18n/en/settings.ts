@@ -34,6 +34,7 @@ export const settings = {
       operator: 'Operator',
     },
     items: {
+      aiProviders: "AI providers and models",
       workspace: 'Workspace',
       appearance: 'Appearance',
       language: 'Language',

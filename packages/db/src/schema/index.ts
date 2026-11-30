@@ -51,3 +51,4 @@ export * from './supplier-portal';
 export * from './kb';
 export * from './ai-agent';
 export * from './telephony';
+export * from './ai-employees';
