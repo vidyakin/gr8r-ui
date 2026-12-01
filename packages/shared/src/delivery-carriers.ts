@@ -8,7 +8,7 @@ export const CARRIER_SECRET_PREFIX = 'carrier.';
 export const CARRIER_SETTING_KEY = 'carriers';
 export const DELIVERY_CARRIER_TRACK_JOB = 'delivery.carrier_track';
 
-export const CARRIER_PROVIDER_IDS = ['cdek', 'yandex_delivery'] as const;
+export const CARRIER_PROVIDER_IDS = ['cdek', 'yandex_delivery', 'dellin', 'pek', 'russian_post', 'boxberry'] as const;
 export type CarrierProviderId = (typeof CARRIER_PROVIDER_IDS)[number];
 
 export type CarrierMode = 'door' | 'pickup';
@@ -50,6 +50,42 @@ export const CARRIER_PROVIDERS: Record<CarrierProviderId, CarrierProviderMeta> =
     supportsFreight: false,
     secrets: { required: ['token'], optional: ['platform_id'] },
   },
+  dellin: {
+    id: 'dellin',
+    name: 'Деловые Линии',
+    modes: ['door', 'pickup'],
+    baseUrl: 'https://api.dellin.ru',
+    supportsSandbox: false,
+    supportsFreight: true,
+    secrets: { required: ['appkey'], optional: ['login', 'password'] },
+  },
+  pek: {
+    id: 'pek',
+    name: 'ПЭК',
+    modes: ['door', 'pickup'],
+    baseUrl: 'https://kabinet.pecom.ru/api/v1',
+    supportsSandbox: false,
+    supportsFreight: true,
+    secrets: { required: ['login', 'api_key'], optional: [] },
+  },
+  russian_post: {
+    id: 'russian_post',
+    name: 'Почта России',
+    modes: ['door', 'pickup'],
+    baseUrl: 'https://otpravka-api.pochta.ru',
+    supportsSandbox: false,
+    supportsFreight: false,
+    secrets: { required: ['token', 'key'], optional: [] },
+  },
+  boxberry: {
+    id: 'boxberry',
+    name: 'Boxberry',
+    modes: ['door', 'pickup'],
+    baseUrl: 'https://api.boxberry.ru',
+    supportsSandbox: false,
+    supportsFreight: false,
+    secrets: { required: ['token'], optional: [] },
+  },
 };
 
 export const isCarrierProviderId = (v: unknown): v is CarrierProviderId =>
@@ -78,9 +114,11 @@ export const defaultCarrierSettings = (s?: Partial<CarrierProviderSettings> | nu
   defaultTariff: s?.defaultTariff ?? '',
 });
 
+export type CarrierErrorKind = 'auth' | 'transient' | 'validation' | 'provider' | 'permanent';
+
 export class CarrierApiError extends Error {
   constructor(
-    public readonly kind: 'auth' | 'transient' | 'permanent',
+    public readonly kind: CarrierErrorKind,
     message: string,
     public readonly status?: number,
   ) {
@@ -93,10 +131,19 @@ export function checkCarrierReply(r: HttpReply, what: string): void {
   if (r.status >= 200 && r.status < 300) return;
   if (r.status === 401 || r.status === 403) throw new CarrierApiError('auth', `${what}: access denied (HTTP ${r.status})`, r.status);
   if (r.status === 408 || r.status === 425 || r.status === 429 || r.status >= 500) throw new CarrierApiError('transient', `${what}: HTTP ${r.status}`, r.status);
-  throw new CarrierApiError('permanent', `${what}: HTTP ${r.status}`, r.status);
+  if (r.status === 400 || r.status === 422) throw new CarrierApiError('validation', `${what}: HTTP ${r.status}`, r.status);
+  throw new CarrierApiError('provider', `${what}: HTTP ${r.status}`, r.status);
 }
 
-export interface CarrierQuoteRequest {
+export interface CarrierFreightParams {
+  volumeM3?: string;
+  places?: number;
+  pallets?: number;
+  oversized?: boolean;
+  rigidPackaging?: boolean;
+}
+
+export interface CarrierQuoteRequest extends CarrierFreightParams {
   fromCity?: string;
   fromAddress?: string;
   toCity?: string;
@@ -129,7 +176,7 @@ export interface CarrierCreateShipmentItem {
   weightKg?: string;
 }
 
-export interface CarrierCreateShipmentRequest {
+export interface CarrierCreateShipmentRequest extends CarrierFreightParams {
   orderNumber: string;
   tariffCode?: string;
   mode?: CarrierMode;

@@ -8,6 +8,7 @@ import { fmtAmount, useT } from '@/i18n';
 import { fmtDateTime } from '@/i18n/format';
 import { errorMessage } from '../data/api';
 import { useWsId } from '../meta/data';
+import { buildCarrierCargoPayload, CarrierFreightFields, emptyCarrierCargo } from './CarrierFreightFields';
 import { useDocsApi } from './data';
 import { openCarrierLabel, useCarrierProviders, type CarrierPickupPoint, type CarrierQuoteOption, type DeliveryItem } from './delivery-data';
 
@@ -29,6 +30,7 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
   const [query, setQuery] = React.useState('');
   const [quotes, setQuotes] = React.useState<CarrierQuoteOption[]>([]);
   const [points, setPoints] = React.useState<CarrierPickupPoint[]>([]);
+  const [cargo, setCargo] = React.useState(emptyCarrierCargo);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
@@ -38,6 +40,8 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
   }, [item.shipment?.provider, item.methodCarrierProvider, providerList, provider]);
 
   const activeProvider = provider !== NONE ? (provider as CarrierProviderId) : null;
+  const activeMeta = activeProvider ? (providerList.find(p => p.id === activeProvider) ?? CARRIER_PROVIDERS[activeProvider]) : null;
+  const supportsFreight = activeMeta?.supportsFreight ?? false;
 
   const fetchQuotes = async () => {
     if (!activeProvider) return;
@@ -49,6 +53,7 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
       pickupPointCode: pickup?.code,
       weightKg: Number(item.weightKg) > 0 ? item.weightKg : '1',
       mode: pickup ? 'pickup' : mode,
+      ...buildCarrierCargoPayload(cargo, supportsFreight),
     })) as { items?: CarrierQuoteOption[] } | null;
     setBusy(false);
     if (r?.items) {
@@ -82,6 +87,7 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
       pickupPointCode: pickup?.code,
       pickupPointAddress: pickup?.address,
       updateOurCost: true,
+      ...buildCarrierCargoPayload(cargo, supportsFreight),
     });
     setBusy(false);
     if (r) toast(t('delivery.carrier.shipmentCreated'));
@@ -166,6 +172,24 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
                 />
               )}
             </Field>
+            <Field label={t('delivery.carrier.mode')}>
+              {p => (
+                <Select
+                  id={p.id}
+                  value={pickup ? 'pickup' : mode}
+                  onValueChange={v => {
+                    const next = v as 'door' | 'pickup';
+                    setMode(next);
+                    if (next === 'door') setPickup(null);
+                  }}
+                  aria-label={t('delivery.carrier.mode')}
+                  options={[
+                    { value: 'door', label: t('delivery.carrier.modeDoor') },
+                    { value: 'pickup', label: t('delivery.carrier.modePickup') },
+                  ]}
+                />
+              )}
+            </Field>
             <Field label={t('delivery.carrier.defaultTariff')}>
               {p => <Input {...p} value={tariffCode} onChange={e => setTariffCode(e.target.value)} />}
             </Field>
@@ -177,6 +201,8 @@ export function DeliveryCarrierPanel({ item, canWrite, onPickQuote }: { item: De
               {t('delivery.carrier.createShipment')}
             </Button>
           </div>
+
+          {activeProvider && <CarrierFreightFields value={cargo} onChange={setCargo} supportsFreight={supportsFreight} />}
 
           <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <Field label={t('delivery.carrier.pickupCity')}>{p => <Input {...p} value={city} onChange={e => setCity(e.target.value)} />}</Field>
