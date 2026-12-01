@@ -1177,6 +1177,13 @@
       "when": 1798513200000,
       "tag": "0178_wms_address_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798599600000,
+      "tag": "0179_wms_orders",
+      "breakpoints": true
     }
   ]
 }
