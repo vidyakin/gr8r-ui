@@ -7,6 +7,7 @@ export const licensing: Widen<typeof L> = {
     core: { name: 'Núcleo', description: 'Tareas, proyectos, catálogos, entidades personalizadas y ajustes. Siempre incluido.' },
     crm: { name: 'CRM', description: 'Leads, operaciones, embudos de ventas y publicidad.' },
     trade: { name: 'Comercio', description: 'Ventas, compras, almacén, precios y presupuestos comerciales.' },
+    wms: { name: 'Almacenamiento por ubicaciones (WMS)', description: 'Zonas, estanterías, capacidad de ubicaciones, reglas de ubicación y análisis ABC/XYZ. Requiere «Comercio».' },
     production: { name: 'Producción', description: 'Órdenes de producción, planes, etapas, recursos y cierre del mes. Requiere «Comercio».' },
     construction: { name: 'Construcción', description: 'Obras, presupuestos, turnos, certificaciones, subcontratación y previsión. Requiere «Producción».' },
     marking: {"name": "Marcado de productos", "description": "Conexión a Chestny ZNAK y marcado de productos lácteos y cosméticos. Requiere Producción."},
@@ -71,6 +72,7 @@ export const licensing: Widen<typeof L> = {
   features: {
     crm: { a: 'Leads desde formularios web y anuncios', b: 'Operaciones, embudos y actividades', c: 'Informes publicitarios y plan de ventas' },
     trade: { a: 'Documentos de venta y compra, formatos de impresión', b: 'Existencias en almacén, inventario y números de serie', c: 'Listas de precios y presupuestos comerciales' },
+    wms: { a: 'Zonas, estanterías y generador de ubicaciones', b: 'Reglas de ubicación con límites de peso y estrategias', c: 'Análisis ABC/XYZ para asignación óptima de zonas' },
     production: { a: 'Órdenes de producción, planes y etapas', b: 'Listas de materiales, recursos y planificador', c: 'Producción en curso y cierre del mes' },
     construction: { a: 'Obras con hitos y presupuesto', b: 'Presupuestos, certificaciones y certificaciones de subcontratistas', c: 'Turnos, partes de avance y previsión' },
     marking: {"a": "Configuración y comprobación de la conexión", "b": "Grupos de productos e importación de GTIN", "c": "Registro de códigos de marcado"},

@@ -1170,6 +1170,13 @@
       "when": 1798426800000,
       "tag": "0177_delivery_carriers",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798513200000,
+      "tag": "0178_wms_address_storage",
+      "breakpoints": true
     }
   ]
 }

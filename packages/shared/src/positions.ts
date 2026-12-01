@@ -39,6 +39,7 @@ export const SECTION_OF_API_PATH: ReadonlyMap<string, PositionSection> = new Map
   ['/bom-lines', 'production'],
   ['/plm', 'production'],
   ['/marking', 'marking'],
+  ['/wms', 'stock'],
   ['/whiteboards', 'projects'],
   ['/chats', 'projects'],
   ['/kb', 'projects'],
