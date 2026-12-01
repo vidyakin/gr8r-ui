@@ -57,6 +57,7 @@ function CarrierProviderCard({ provider, readOnly }: { provider: CarrierProvider
     <div className="panel" style={{ padding: 12 }}>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <strong>{provider.name}</strong>
+        {provider.supportsFreight && <Badge tone="neutral">{t('delivery.carrier.freightSupported')}</Badge>}
         <Badge tone={provider.configured ? 'green' : 'neutral'}>
           {provider.configured ? t('delivery.carrier.configured') : t('delivery.carrier.notConfigured')}
         </Badge>

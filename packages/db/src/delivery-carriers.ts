@@ -341,6 +341,14 @@ export interface CreateCarrierShipmentInput {
   mode?: 'door' | 'pickup';
   pickupPointCode?: string;
   pickupPointAddress?: string;
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
+  volumeM3?: string;
+  places?: number;
+  pallets?: number;
+  oversized?: boolean;
+  rigidPackaging?: boolean;
   updateOurCost?: boolean;
   declaredValue?: string;
   comment?: string;
@@ -389,6 +397,14 @@ export async function createCarrierShipment(
     recipientPhone: d.contactPhone || '+70000000000',
     recipientEmail: d.contactEmail || undefined,
     weightKg: dec(d.weightKg) > 0n ? d.weightKg : '1.000',
+    ...(input.lengthCm !== undefined ? { lengthCm: input.lengthCm } : {}),
+    ...(input.widthCm !== undefined ? { widthCm: input.widthCm } : {}),
+    ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}),
+    ...(input.volumeM3 !== undefined ? { volumeM3: input.volumeM3 } : {}),
+    ...(input.places !== undefined ? { places: input.places } : {}),
+    ...(input.pallets !== undefined ? { pallets: input.pallets } : {}),
+    ...(input.oversized !== undefined ? { oversized: input.oversized } : {}),
+    ...(input.rigidPackaging !== undefined ? { rigidPackaging: input.rigidPackaging } : {}),
     declaredValue: input.declaredValue ?? doc?.total ?? '0',
     comment: input.comment ?? d.comment,
     items: lineRows.map(l => ({
