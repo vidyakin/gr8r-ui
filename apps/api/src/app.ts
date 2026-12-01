@@ -42,6 +42,7 @@ import { productionWorkbenchRoutes } from './routes/production-workbench';
 import { companyRoutes, contactRoutes, crmActivityRoutes, crmAiRoutes, dealRoutes } from './routes/crm';
 import { bankAccountRoutes, companyBankRoutes, companyPartnerRoutes, productPartnerRoutes, costItemRoutes, documentRoutes, organizationBankRoutes, organizationRoutes, stockRoutes, warehouseRoutes } from './routes/documents';
 import { wmsRoutes } from './routes/wms';
+import { wmsOrderRoutes } from './routes/wms-orders';
 import { salesProfitRoutes } from './routes/sales-profit';
 import { supplierRatingRoutes } from './routes/supplier-ratings';
 import { componentOwnerRoutes, processorReportRoutes, processorTransferRoutes, tollingRoutes } from './routes/tolling';
@@ -295,6 +296,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/stock', batchQualityRoutes)
     .route('/stock', traceabilityRoutes)
     .route('/wms', wmsRoutes)
+    .route('/wms', wmsOrderRoutes)
     .route('/flows', flowRoutes)
     .route('/flow-runs', flowRunRoutes)
     .route('/supplier-ratings', supplierRatingRoutes)

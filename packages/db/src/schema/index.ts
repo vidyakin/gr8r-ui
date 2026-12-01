@@ -56,3 +56,4 @@ export * from './ai-employees';
 
 export * from './marking';
 export * from './wms';
+export * from './wms-orders';
