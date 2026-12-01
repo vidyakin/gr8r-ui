@@ -3,12 +3,12 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { DomainError, deleteSecret, listSecrets, readSecret, secretsAvailable, setSecret } from '@erp/db';
-import { AI_ADAPTER_SECRET_PREFIX, CRPT_SECRET_PREFIX, MAILBOX_SECRET_PREFIX, TELEGRAM_TOKEN_SECRET, secretKeyParam, secretSet, telegramGetMe } from '@erp/shared';
+import { AI_ADAPTER_SECRET_PREFIX, CARRIER_SECRET_PREFIX, CRPT_SECRET_PREFIX, MAILBOX_SECRET_PREFIX, TELEGRAM_TOKEN_SECRET, secretKeyParam, secretSet, telegramGetMe } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { requireRole } from '../middleware';
 import type { AppEnv } from '../types';
 
-const reservedPrefixes = [MAILBOX_SECRET_PREFIX, AI_ADAPTER_SECRET_PREFIX, CRPT_SECRET_PREFIX];
+const reservedPrefixes = [MAILBOX_SECRET_PREFIX, AI_ADAPTER_SECRET_PREFIX, CRPT_SECRET_PREFIX, CARRIER_SECRET_PREFIX];
 const admin = requireRole('admin');
 const docCtx = (c: ReturnType<typeof ctxOf>) => ({ workspaceId: c.workspaceId, memberId: c.memberId, role: c.role });
 

@@ -28,10 +28,11 @@ import { assertPeriodOpen } from './cost-closing';
 import { requestGeocode, syncStopCoords } from './routing';
 import { memberHasFunction, memberIdsWithFunction } from './positions';
 import { updateDocument, type DocCtx } from './documents';
-import { companies, contacts, costItems, deliveries, deliveryMethods, documentLines, documents, fleetTrips, fleetTripStops, members, products } from './schema';
+import { companies, contacts, costItems, deliveries, deliveryMethods, deliveryShipments, documentLines, documents, fleetTrips, fleetTripStops, members, products } from './schema';
 
 export type DeliveryRow = typeof deliveries.$inferSelect;
 export type DeliveryMethodRow = typeof deliveryMethods.$inferSelect;
+export type DeliveryShipmentRow = typeof deliveryShipments.$inferSelect;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isAdmin = (role: Role | undefined) => role === 'owner' || role === 'admin';
@@ -44,6 +45,8 @@ export interface DeliveryMethodInput {
   kind?: 'own_courier' | 'courier_service' | 'third_party';
   productId?: string | null;
   carrierCompanyId?: string | null;
+  carrierProvider?: string | null;
+  carrierTariffCode?: string | null;
   clientRate?: Partial<DeliveryRateInput>;
   costRate?: Partial<DeliveryRateInput>;
   freeFrom?: string | null;
@@ -76,7 +79,7 @@ export async function createDeliveryMethod(db: Db, ctx: DocCtx, input: DeliveryM
   await assertMethodRefs(db, input);
   const [row] = await db
     .insert(deliveryMethods)
-    .values({ workspaceId: ctx.workspaceId, name: input.name, kind: input.kind ?? 'own_courier', productId: input.productId ?? null, carrierCompanyId: input.carrierCompanyId ?? null, clientRate: rate(input.clientRate), costRate: rate(input.costRate), freeFrom: input.freeFrom ?? null })
+    .values({ workspaceId: ctx.workspaceId, name: input.name, kind: input.kind ?? 'own_courier', productId: input.productId ?? null, carrierCompanyId: input.carrierCompanyId ?? null, carrierProvider: input.carrierProvider ?? null, carrierTariffCode: input.carrierTariffCode ?? null, clientRate: rate(input.clientRate), costRate: rate(input.costRate), freeFrom: input.freeFrom ?? null })
     .returning();
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'delivery_method.created', entity: 'delivery_method', recordId: row!.id, actorId: ctx.memberId, payload: { name: input.name } });
   return row!;
@@ -91,6 +94,8 @@ export async function updateDeliveryMethod(db: Db, ctx: DocCtx, id: string, inpu
   if (input.kind !== undefined) set.kind = input.kind;
   if (input.productId !== undefined) set.productId = input.productId;
   if (input.carrierCompanyId !== undefined) set.carrierCompanyId = input.carrierCompanyId;
+  if (input.carrierProvider !== undefined) set.carrierProvider = input.carrierProvider;
+  if (input.carrierTariffCode !== undefined) set.carrierTariffCode = input.carrierTariffCode;
   if (input.clientRate !== undefined) set.clientRate = rate({ ...cur.clientRate, ...input.clientRate });
   if (input.costRate !== undefined) set.costRate = rate({ ...cur.costRate, ...input.costRate });
   if (input.freeFrom !== undefined) set.freeFrom = input.freeFrom;
@@ -519,11 +524,31 @@ export async function inheritDelivery(db: Db, ctx: DocCtx, orderId: string, real
 
 /* ---------------- карточка доставки документа ---------------- */
 
+export interface DeliveryShipmentView {
+  id: string;
+  provider: string;
+  externalId: string;
+  trackingNumber: string;
+  tariffCode: string | null;
+  pickupPointCode: string | null;
+  pickupPointAddress: string | null;
+  carrierStatus: string;
+  quotedPrice: string | null;
+  billedAmount: string | null;
+  reconcileStatus: 'pending' | 'matched' | 'mismatch';
+  reconcileDiff: string | null;
+  hasLabel: boolean;
+  trackingHistory: DeliveryShipmentRow['trackingHistory'];
+  lastSyncedAt: Date | null;
+}
+
 export interface DeliveryView extends Omit<DeliveryRow, 'ourCost' | 'expenseAmount'> {
   /** Себестоимость и расход видят admin и owner */
   ourCost: string | null;
   expenseAmount: string | null;
   methodName: string | null;
+  methodCarrierProvider: string | null;
+  methodCarrierTariffCode: string | null;
   courierName: string | null;
   carrierName: string | null;
   documentType: string;
@@ -531,22 +556,62 @@ export interface DeliveryView extends Omit<DeliveryRow, 'ourCost' | 'expenseAmou
   documentDate: string;
   documentTotal: string;
   counterpartyName: string | null;
+  shipment: DeliveryShipmentView | null;
 }
 
 const viewSelect = {
   d: deliveries,
   methodName: deliveryMethods.name,
+  methodCarrierProvider: deliveryMethods.carrierProvider,
+  methodCarrierTariffCode: deliveryMethods.carrierTariffCode,
   courierName: members.name,
   carrierName: companies.name,
   documentType: documents.type,
   documentNumber: documents.number,
   documentDate: documents.date,
   documentTotal: documents.total,
+  s: deliveryShipments,
 };
 
-function toView(r: { d: DeliveryRow; methodName: string | null; courierName: string | null; carrierName: string | null; documentType: string; documentNumber: string | null; documentDate: string; documentTotal: string; counterpartyName?: string | null }, role: Role | undefined): DeliveryView {
+function toShipmentView(s: DeliveryShipmentRow | null | undefined, cost: boolean): DeliveryShipmentView | null {
+  if (!s) return null;
+  return {
+    id: s.id,
+    provider: s.provider,
+    externalId: s.externalId,
+    trackingNumber: s.trackingNumber,
+    tariffCode: s.tariffCode,
+    pickupPointCode: s.pickupPointCode,
+    pickupPointAddress: s.pickupPointAddress,
+    carrierStatus: s.carrierStatus,
+    quotedPrice: cost ? s.quotedPrice : null,
+    billedAmount: cost ? s.billedAmount : null,
+    reconcileStatus: s.reconcileStatus,
+    reconcileDiff: cost ? s.reconcileDiff : null,
+    hasLabel: !!s.labelData,
+    trackingHistory: s.trackingHistory ?? [],
+    lastSyncedAt: s.lastSyncedAt,
+  };
+}
+
+function toView(r: { d: DeliveryRow; methodName: string | null; methodCarrierProvider?: string | null; methodCarrierTariffCode?: string | null; courierName: string | null; carrierName: string | null; documentType: string; documentNumber: string | null; documentDate: string; documentTotal: string; counterpartyName?: string | null; s?: DeliveryShipmentRow | null }, role: Role | undefined): DeliveryView {
   const cost = isAdmin(role);
-  return { ...r.d, ourCost: cost ? r.d.ourCost : null, expenseAmount: cost ? r.d.expenseAmount : null, methodName: r.methodName ?? null, courierName: r.courierName ?? null, carrierName: r.carrierName ?? null, documentType: r.documentType, documentNumber: r.documentNumber, documentDate: r.documentDate, documentTotal: r.documentTotal, counterpartyName: r.counterpartyName ?? null };
+  return {
+    ...r.d,
+    ourCost: cost ? r.d.ourCost : null,
+    expenseAmount: cost ? r.d.expenseAmount : null,
+    methodName: r.methodName ?? null,
+    methodCarrierProvider: r.methodCarrierProvider ?? null,
+    methodCarrierTariffCode: r.methodCarrierTariffCode ?? null,
+    courierName: r.courierName ?? null,
+    carrierName: r.carrierName ?? null,
+    documentType: r.documentType,
+    documentNumber: r.documentNumber,
+    documentDate: r.documentDate,
+    documentTotal: r.documentTotal,
+    counterpartyName: r.counterpartyName ?? null,
+    shipment: toShipmentView(r.s, cost),
+  };
 }
 
 /** Доставка документа; у заказа, чья доставка перешла к реализации, — ссылка на неё (movedTo) */
@@ -558,6 +623,7 @@ export async function deliveryOfDocument(db: Db, ctx: DocCtx, documentId: string
     .leftJoin(deliveryMethods, eq(deliveryMethods.id, deliveries.methodId))
     .leftJoin(members, eq(members.id, deliveries.courierMemberId))
     .leftJoin(companies, eq(companies.id, deliveries.carrierCompanyId))
+    .leftJoin(deliveryShipments, eq(deliveryShipments.deliveryId, deliveries.id))
     .where(eq(deliveries.documentId, documentId))
     .limit(1);
   const scope = await courierScope(db, ctx);
@@ -611,6 +677,7 @@ export async function listDeliveries(db: Db, ctx: DocCtx, q: DeliveryListQuery) 
     .leftJoin(deliveryMethods, eq(deliveryMethods.id, deliveries.methodId))
     .leftJoin(members, eq(members.id, deliveries.courierMemberId))
     .leftJoin(companies, eq(companies.id, deliveries.carrierCompanyId))
+    .leftJoin(deliveryShipments, eq(deliveryShipments.deliveryId, deliveries.id))
     .where(where);
   const rows = await base.orderBy(asc(day), asc(deliveries.windowFrom), asc(deliveries.createdAt)).limit(q.limit ?? 200).offset(q.offset ?? 0);
   const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(deliveries).innerJoin(documents, eq(documents.id, deliveries.documentId)).where(where);

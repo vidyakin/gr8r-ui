@@ -128,6 +128,12 @@ export const errors = {
   delivery_product_required: 'The delivery method has no service for the document line',
   delivery_email_invalid: 'Enter a valid email address for delivery notifications',
   delivery_notify_no_recipient: 'Set a recipient phone or email before sending a notification',
+  carrier_secret_missing: 'Configure carrier API credentials in Settings → Delivery methods first',
+  carrier_provider_required: 'Select a carrier provider for this delivery or delivery method',
+  carrier_shipment_exists: 'A carrier shipment has already been created for this delivery',
+  carrier_auth_failed: 'Carrier authentication failed. Check API credentials in Settings',
+  carrier_unavailable: 'Carrier service is temporarily unavailable. Please try again',
+  carrier_request_failed: 'The carrier rejected the request. Check address, weight and tariff settings',
   period_out_of_range: 'A plan line is outside the project horizon',
   invalid_rate: 'The discount rate cannot be negative',
   // брак и возвратные отходы (задача 1136)

@@ -2,14 +2,15 @@
    у участников. Цена и себестоимость считаются по тарифу: база + за км + за кг, не меньше минимума; бесплатно от суммы документа. */
 import * as React from 'react';
 import { Plus, Truck } from 'lucide-react';
-import { DELIVERY_KINDS, type DeliveryKind, type DeliveryRateInput } from '@erp/shared';
+import { DELIVERY_KINDS, type CarrierProviderId, type DeliveryKind, type DeliveryRateInput } from '@erp/shared';
 import { Alert, Badge, Button, Dialog, DialogClose, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, toast } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useIsAdmin } from '../catalog/data';
 import { useDocsApi } from '../docs/data';
-import { useCouriers, useDeliveryMethods, type DeliveryMethod } from '../docs/delivery-data';
+import { useCarrierProviders, useCouriers, useDeliveryMethods, type DeliveryMethod } from '../docs/delivery-data';
 import { useProducts } from '../catalog/data';
 import { CounterpartyPicker } from '../docs/pickers';
+import { DeliveryCarriersBlock } from './DeliveryCarriersBlock';
 import { SettingsHead, SRow } from './parts';
 
 const NONE = 'none';
@@ -21,18 +22,21 @@ interface Draft {
   productId: string;
   carrierCompanyId: string;
   carrierName: string;
+  carrierProvider: string;
+  carrierTariffCode: string;
   clientRate: DeliveryRateInput;
   costRate: DeliveryRateInput;
   freeFrom: string;
 }
 
 const emptyRate = (): DeliveryRateInput => ({ base: '0', perKm: '0', perKg: '0', min: '0' });
-const blank = (): Draft => ({ name: '', kind: 'own_courier', productId: NONE, carrierCompanyId: '', carrierName: '', clientRate: emptyRate(), costRate: emptyRate(), freeFrom: '' });
-const fromMethod = (m: DeliveryMethod): Draft => ({ name: m.name, kind: m.kind, productId: m.productId ?? NONE, carrierCompanyId: m.carrierCompanyId ?? '', carrierName: m.carrierName ?? '', clientRate: m.clientRate, costRate: m.costRate, freeFrom: m.freeFrom ?? '' });
+const blank = (): Draft => ({ name: '', kind: 'own_courier', productId: NONE, carrierCompanyId: '', carrierName: '', carrierProvider: NONE, carrierTariffCode: '', clientRate: emptyRate(), costRate: emptyRate(), freeFrom: '' });
+const fromMethod = (m: DeliveryMethod): Draft => ({ name: m.name, kind: m.kind, productId: m.productId ?? NONE, carrierCompanyId: m.carrierCompanyId ?? '', carrierName: m.carrierName ?? '', carrierProvider: m.carrierProvider ?? NONE, carrierTariffCode: m.carrierTariffCode ?? '', clientRate: m.clientRate, costRate: m.costRate, freeFrom: m.freeFrom ?? '' });
 
 function MethodForm({ draft, onChange, disabled }: { draft: Draft; onChange: (d: Draft) => void; disabled: boolean }) {
   const t = useT();
   const products = useProducts({ kind: 'service' });
+  const carriers = useCarrierProviders();
   const rate = (which: 'clientRate' | 'costRate', title: string) => (
     <div>
       <div className="label" style={{ marginBottom: 4 }}>{title}</div>
@@ -56,9 +60,19 @@ function MethodForm({ draft, onChange, disabled }: { draft: Draft; onChange: (d:
           {p => <Select id={p.id} disabled={disabled} value={draft.productId} onValueChange={v => onChange({ ...draft, productId: v })} aria-label={t('delivery.settings.service')} options={[{ value: NONE, label: t('delivery.settings.noService') }, ...((products.data ?? []).map(x => ({ value: x.id, label: x.name })))]} />}
         </Field>
         {draft.kind !== 'own_courier' && (
-          <Field label={t('delivery.settings.carrier')}>
-            {p => <CounterpartyPicker id={p.id} disabled={disabled} value={draft.carrierName} placeholder={t('delivery.settings.noCarrier')} onPick={c => onChange({ ...draft, carrierCompanyId: c.id, carrierName: c.name })} />}
-          </Field>
+          <>
+            <Field label={t('delivery.settings.carrier')}>
+              {p => <CounterpartyPicker id={p.id} disabled={disabled} value={draft.carrierName} placeholder={t('delivery.settings.noCarrier')} onPick={c => onChange({ ...draft, carrierCompanyId: c.id, carrierName: c.name })} />}
+            </Field>
+            <Field label={t('delivery.settings.carrierProvider')}>
+              {p => <Select id={p.id} disabled={disabled} value={draft.carrierProvider} onValueChange={v => onChange({ ...draft, carrierProvider: v })} aria-label={t('delivery.settings.carrierProvider')} options={[{ value: NONE, label: t('delivery.settings.noCarrierProvider') }, ...((carriers.data ?? []).map(x => ({ value: x.id, label: x.name })))]} />}
+            </Field>
+            {draft.carrierProvider !== NONE && (
+              <Field label={t('delivery.settings.carrierTariffCode')}>
+                {p => <Input {...p} disabled={disabled} value={draft.carrierTariffCode} onChange={e => onChange({ ...draft, carrierTariffCode: e.target.value })} />}
+              </Field>
+            )}
+          </>
         )}
         <Field label={t('delivery.settings.freeFrom')} hint={t('delivery.settings.freeHint')}>{p => <Input {...p} inputMode="decimal" disabled={disabled} value={draft.freeFrom} onChange={e => onChange({ ...draft, freeFrom: e.target.value })} />}</Field>
       </div>
@@ -73,6 +87,8 @@ const body = (d: Draft) => ({
   kind: d.kind,
   productId: d.productId === NONE ? null : d.productId,
   carrierCompanyId: d.kind === 'own_courier' ? null : d.carrierCompanyId || null,
+  carrierProvider: d.kind === 'own_courier' || d.carrierProvider === NONE ? null : (d.carrierProvider as CarrierProviderId),
+  carrierTariffCode: d.kind === 'own_courier' || d.carrierProvider === NONE ? null : d.carrierTariffCode.trim() || null,
   clientRate: d.clientRate,
   costRate: d.costRate,
   freeFrom: d.freeFrom.trim() === '' ? null : d.freeFrom,
@@ -192,6 +208,7 @@ export function DeliveryMethodsSection({ title }: { title: string }) {
           ))}
         </div>
       </div>
+      <DeliveryCarriersBlock readOnly={!isAdmin} />
     </>
   );
 }
