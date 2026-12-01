@@ -99,36 +99,37 @@ export function WmsBalancesTab({ warehouseId }: { warehouseId: string }) {
         filters={filters}
         sort={{ options: columns.filter(c => c.value).map(c => ({ id: c.id, name: c.header })), value: table.sort.id, dir: table.sort.dir, onChange: table.setSort }}
         columns={columnsMenu(columns, table)}
-      >
-        <Select
-          size="sm"
-          aria-label={t('wms.balances.col.zone')}
-          value={zoneId || 'all'}
-          onValueChange={v => setZoneId(v === 'all' ? '' : v)}
-          options={[{ value: 'all', label: t('wms.balances.allZones') }, ...(zones.data ?? []).map(z => ({ value: z.id, label: `${z.code} · ${z.name}` }))]}
-        />
-        <Select
-          size="sm"
-          aria-label={t('wms.balances.col.rack')}
-          value={rackId || 'all'}
-          onValueChange={v => setRackId(v === 'all' ? '' : v)}
-          options={[{ value: 'all', label: t('wms.balances.allRacks') }, ...(racks.data ?? []).map(r => ({ value: r.id, label: r.code }))]}
-        />
-        <Select
-          size="sm"
-          aria-label="ABC"
-          value={abcClass || 'all'}
-          onValueChange={v => setAbcClass(v === 'all' ? '' : v)}
-          options={[{ value: 'all', label: t('wms.balances.allAbc') }, ...ABC_CLASSES.map(c => ({ value: c, label: `ABC: ${c}` }))]}
-        />
-        <Select
-          size="sm"
-          aria-label="XYZ"
-          value={xyzClass || 'all'}
-          onValueChange={v => setXyzClass(v === 'all' ? '' : v)}
-          options={[{ value: 'all', label: t('wms.balances.allXyz') }, ...XYZ_CLASSES.map(c => ({ value: c, label: `XYZ: ${c}` }))]}
-        />
-      </FilterBar>
+        extra={<>
+          <Select
+            size="sm"
+            aria-label={t('wms.balances.col.zone')}
+            value={zoneId || 'all'}
+            onValueChange={v => setZoneId(v === 'all' ? '' : v)}
+            options={[{ value: 'all', label: t('wms.balances.allZones') }, ...(zones.data ?? []).map(z => ({ value: z.id, label: `${z.code} · ${z.name}` }))]}
+          />
+          <Select
+            size="sm"
+            aria-label={t('wms.balances.col.rack')}
+            value={rackId || 'all'}
+            onValueChange={v => setRackId(v === 'all' ? '' : v)}
+            options={[{ value: 'all', label: t('wms.balances.allRacks') }, ...(racks.data ?? []).map(r => ({ value: r.id, label: r.code }))]}
+          />
+          <Select
+            size="sm"
+            aria-label="ABC"
+            value={abcClass || 'all'}
+            onValueChange={v => setAbcClass(v === 'all' ? '' : v)}
+            options={[{ value: 'all', label: t('wms.balances.allAbc') }, ...ABC_CLASSES.map(c => ({ value: c, label: `ABC: ${c}` }))]}
+          />
+          <Select
+            size="sm"
+            aria-label="XYZ"
+            value={xyzClass || 'all'}
+            onValueChange={v => setXyzClass(v === 'all' ? '' : v)}
+            options={[{ value: 'all', label: t('wms.balances.allXyz') }, ...XYZ_CLASSES.map(c => ({ value: c, label: `XYZ: ${c}` }))]}
+          />
+        </>}
+      />
       {balances.isPending ? (
         <div className="p-4"><Skeleton w="100%" h={48} /></div>
       ) : (

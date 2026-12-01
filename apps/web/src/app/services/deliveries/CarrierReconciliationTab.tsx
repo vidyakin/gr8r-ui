@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { FileCheck2, RefreshCw } from 'lucide-react';
-import { CARRIER_PROVIDERS, type CarrierProviderId } from '@erp/shared';
+import { CARRIER_PROVIDERS } from '@erp/shared';
 import { Alert, Badge, Button, EmptyState, Field, Input, Select, Skeleton, toast, type Tone } from '@/components/ui';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
 import { DateInput } from '@/components/erp/date-picker';
@@ -73,9 +73,9 @@ export function CarrierReconciliationTab() {
         value: r => r.documentNumber ?? '',
         cell: r => (r.documentId ? <Link className="crm-link" to={`/documents/${r.documentId}`}>{r.documentNumber ?? r.documentId.slice(0, 8)}</Link> : <span className="faint">—</span>),
       },
-      { id: 'expected', header: t('delivery.carrier.reconcileCol.expected'), width: 110, align: 'r', value: r => r.expectedAmount ?? '', cell: r => <span className="num">{r.expectedAmount !== null ? fmtAmount(r.expectedAmount) : '—'}</span> },
-      { id: 'billed', header: t('delivery.carrier.reconcileCol.billed'), width: 110, align: 'r', value: r => r.billedAmount, cell: r => <span className="num">{fmtAmount(r.billedAmount)}</span> },
-      { id: 'diff', header: t('delivery.carrier.reconcileCol.diff'), width: 110, align: 'r', value: r => r.diffAmount, cell: r => <span className="num">{fmtAmount(r.diffAmount)}</span> },
+      { id: 'expected', header: t('delivery.carrier.reconcileCol.expected'), width: 110, align: 'right', value: r => r.expectedAmount ?? '', cell: r => <span className="num">{r.expectedAmount !== null ? fmtAmount(r.expectedAmount) : '—'}</span> },
+      { id: 'billed', header: t('delivery.carrier.reconcileCol.billed'), width: 110, align: 'right', value: r => r.billedAmount, cell: r => <span className="num">{fmtAmount(r.billedAmount)}</span> },
+      { id: 'diff', header: t('delivery.carrier.reconcileCol.diff'), width: 110, align: 'right', value: r => r.diffAmount, cell: r => <span className="num">{fmtAmount(r.diffAmount)}</span> },
       {
         id: 'status',
         header: t('delivery.carrier.reconcileCol.status'),

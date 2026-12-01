@@ -164,7 +164,7 @@ export function WmsPutawayRuleDialog({ warehouseId, rule, onClose }: { warehouse
             </Field>
           </div>
           <label className="row gap-2 cursor-pointer">
-            <Checkbox checked={form.active} onCheckedChange={v => setForm({ ...form, active: !!v })} />
+            <Checkbox checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />
             <span>{t('wms.putaway.fields.active')}</span>
           </label>
         </form>

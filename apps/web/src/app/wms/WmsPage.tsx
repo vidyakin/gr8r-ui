@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Warehouse as WarehouseIcon } from 'lucide-react';
 import { Button, EmptyState, Select, Skeleton, Tab, Tabs, TabsContent, TabsList } from '@/components/ui';
 import { useT } from '@/i18n';
-import { useSession } from '../data/session';
+import { useIsAdmin } from '../catalog/data';
 import { useWarehouses } from '../docs/data';
 import { WmsAbcXyzTab } from './WmsAbcXyzTab';
 import { WmsBalancesTab } from './WmsBalancesTab';
@@ -13,9 +13,8 @@ import { WmsStructureTab } from './WmsStructureTab';
 
 export function WmsPage() {
   const t = useT();
-  const { workspace } = useSession();
+  const isAdmin = useIsAdmin();
   const warehouses = useWarehouses();
-  const isAdmin = workspace?.role === 'owner' || workspace?.role === 'admin';
   const binWarehouses = React.useMemo(() => (warehouses.data ?? []).filter(w => w.useBins && !w.archivedAt), [warehouses.data]);
   const [selectedId, setSelectedId] = React.useState('');
   const [tab, setTab] = React.useState('structure');

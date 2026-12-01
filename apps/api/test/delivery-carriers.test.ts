@@ -17,7 +17,6 @@ let member: Client;
 let guest: Client;
 let courier: Client;
 let other: Client;
-let ws: string;
 let wh: string;
 let customer: string;
 let goods: string;
@@ -35,7 +34,6 @@ beforeAll(async () => {
 
   owner = new Client();
   await owner.signup({ workspaceName: 'ТК Основной' });
-  ws = owner.workspaceId!;
   member = await addMember(owner, 'member');
   guest = await addMember(owner, 'guest');
   courier = await addMember(owner, 'member');

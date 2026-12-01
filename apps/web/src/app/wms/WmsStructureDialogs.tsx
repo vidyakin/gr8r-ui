@@ -86,7 +86,7 @@ export function ZoneDialog({ warehouseId, zone, onClose }: { warehouseId: string
             </Field>
             <div className="flex items-end pb-1">
               <label className="row gap-2 cursor-pointer">
-                <Checkbox checked={form.active} onCheckedChange={v => setForm({ ...form, active: !!v })} />
+                <Checkbox checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />
                 <span>{t('wms.structure.fields.active')}</span>
               </label>
             </div>
@@ -175,7 +175,7 @@ export function RackDialog({ warehouseId, rack, zones, onClose }: { warehouseId:
             </Field>
           </div>
           <label className="row gap-2 cursor-pointer">
-            <Checkbox checked={form.active} onCheckedChange={v => setForm({ ...form, active: !!v })} />
+            <Checkbox checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />
             <span>{t('wms.structure.fields.active')}</span>
           </label>
         </form>

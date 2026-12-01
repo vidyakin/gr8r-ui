@@ -2,7 +2,7 @@
    правила размещения и suggestPutaway (empty_first / consolidate / вес), ABC/XYZ-анализ, права, RLS и лицензирование. */
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { setOperator } from '@erp/db';
-import { addMember, admin, Client, sql, uniq } from './helpers';
+import { addMember, Client, sql, uniq } from './helpers';
 
 const owner = new Client();
 let adminUser: Client;
