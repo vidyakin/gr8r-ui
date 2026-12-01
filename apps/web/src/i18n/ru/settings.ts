@@ -46,6 +46,7 @@ export const settings: Widen<typeof S> = {
       permissions: 'Права',
       agentAccess: 'Доступ для агентов',
       dataModel: 'Модель данных',
+      marking: "Маркировка",
       plm: 'PLM',
       production: 'Производство',
       organizations: 'Организации',
@@ -684,6 +685,10 @@ export const settings: Widen<typeof S> = {
       title: "Включить PLM",
       hint: "Показывает раздел PLM и инженерные поля в спецификациях продукции.",
       openModule: "Открыть PLM",
+    },
+    marking: {
+      title: "Включить маркировку «Честный ЗНАК»",
+      hint: "Показывает раздел «Маркировка», заказы кодов DataMatrix, ввод в оборот и УПД с маркировкой.",
     },
     lead: 'Как считается себестоимость вашей продукции.',
     onlyAdmins: 'Только администраторы могут менять эту настройку.',

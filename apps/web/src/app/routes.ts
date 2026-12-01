@@ -140,6 +140,8 @@ export const SECTIONS = {
   // Каталог и производство
   catalog: { path: '/catalog', name: 'Catalog', icon: Package },
   production: { path: '/production', name: 'Production', icon: Factory },
+  marking: { path: '/marking', name: 'Product marking', icon: ScanBarcode },
+  markingCodes: { path: '/marking/codes', name: 'Marking codes', icon: ScanBarcode },
   plm: { path: '/plm', name: 'PLM', icon: FileStack },
   suppliers: { path: '/production/suppliers', name: 'Suppliers', icon: Building2 },
   productionOrders: { path: '/production/orders', name: 'Production orders', icon: ClipboardList },
@@ -358,6 +360,8 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   loyaltyProgram: 'catalog',
   production: 'production',
   plm: 'production',
+  marking: 'marking',
+  markingCodes: 'marking',
   weighings: 'production',
   suppliers: 'production',
   productionOrders: 'production',

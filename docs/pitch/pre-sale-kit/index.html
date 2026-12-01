@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Печатный комплект предпродажного обследования — FutureERP</title>
+  <style>
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --line-soft: #e2e8f0;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --accent: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --warn-bg: #fffbeb;
+  --warn-line: #f59e0b;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 13mm 13mm 15mm 13mm;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 13px;
+}
+.toolbar a { color: #93c5fd; text-decoration: none; font-weight: 500; }
+.toolbar a:hover { text-decoration: underline; }
+.toolbar-actions { display: flex; gap: 10px; align-items: center; }
+.btn-print {
+  background: #2563eb;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-print:hover { background: #1d4ed8; }
+
+.sheet {
+  max-width: 210mm;
+  margin: 18px auto 36px;
+  padding: 16mm 15mm;
+  background: var(--surface);
+  box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08);
+  border-radius: 6px;
+}
+
+.doc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 14px;
+}
+.doc-brand {
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.doc-title {
+  margin: 0;
+  font-size: 17pt;
+  line-height: 1.2;
+}
+.doc-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 9.5pt;
+}
+.doc-badge {
+  white-space: nowrap;
+  font-size: 8.5pt;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+}
+
+.meta-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 18px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 9.5pt;
+}
+.meta-field { display: flex; gap: 6px; align-items: baseline; }
+.meta-field span { color: var(--muted); white-space: nowrap; }
+.meta-line { flex: 1; border-bottom: 1px solid #94a3b8; min-height: 14px; }
+
+h2 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  font-size: 13pt;
+  border-bottom: 1.5px solid var(--line);
+  break-after: avoid;
+}
+h3 {
+  margin: 14px 0 6px;
+  font-size: 11pt;
+  color: #1e3a8a;
+  break-after: avoid;
+}
+p { margin: 6px 0; }
+ul, ol { margin: 6px 0 10px; padding-left: 20px; }
+li { margin: 3px 0; }
+
+ul.checklist { list-style: none; padding-left: 2px; }
+ul.checklist li { display: flex; align-items: flex-start; gap: 8px; margin: 5px 0; }
+.chk {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  margin-top: 2px;
+  border: 1.4px solid #334155;
+  border-radius: 2px;
+  background: #fff;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+  font-size: 9pt;
+}
+th, td {
+  border: 1px solid var(--line);
+  padding: 5px 7px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #f1f5f9;
+  font-weight: 600;
+  color: var(--ink);
+}
+tr { break-inside: avoid; }
+table.survey-table td.notes-col {
+  min-width: 34%;
+  height: 30px;
+  background: #ffffff;
+}
+table.blank-form td { height: 28px; }
+
+blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  border-left: 3px solid var(--warn-line);
+  font-size: 9.5pt;
+  break-inside: avoid;
+}
+pre {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.8pt;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+hr { border: 0; border-top: 1px solid var(--line-soft); margin: 14px 0; }
+
+.notes-box {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  break-inside: avoid;
+}
+.notes-box-title { font-weight: 600; font-size: 9.5pt; color: var(--muted); margin-bottom: 6px; }
+.notes-lines { display: flex; flex-direction: column; gap: 18px; margin-top: 10px; }
+.notes-lines div { border-bottom: 1px dotted #94a3b8; height: 1px; }
+
+.page-break { break-before: page; }
+
+/* Карточки оглавления */
+.kit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+.kit-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.kit-card h3 { margin: 4px 0; font-size: 11.5pt; color: var(--ink); }
+.kit-card p { margin: 0; font-size: 9.3pt; color: var(--muted); }
+.kit-tag {
+  display: inline-block;
+  font-size: 8pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.kit-link {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+.kit-link:hover { background: #dbeafe; }
+
+@media print {
+  body { background: #fff; font-size: 9.5pt; }
+  .no-print { display: none !important; }
+  .sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <div><span><strong>FutureERP</strong> · Печатный комплект предпродажного обследования</span></div>
+    <div class="toolbar-actions">
+      <button class="btn-print" onclick="window.print()">Печать / Сохранить в PDF</button>
+    </div>
+  </div>
+  <main class="sheet">
+    <header class="doc-header">
+      <div>
+        <div class="doc-brand">FutureERP · Предпродажное обследование</div>
+        <h1 class="doc-title">Печатный комплект предпродажного обследования</h1>
+        <p class="doc-sub">Отдельные PDF-ready чек-листы, опросники с колонкой ответов и рабочие бланки для каждого этапа</p>
+      </div>
+      <div class="doc-badge">7 документов · A4</div>
+    </header>
+    
+    <p>Откройте нужный этап и нажмите <strong>«Печать / Сохранить в PDF»</strong> (или <code>Cmd+P</code>) — все листы отформатированы под A4 с полями для заметок и чекбоксами.</p>
+<div class="kit-grid"><div class="kit-card">
+  <div>
+    <span class="kit-tag">Экспресс · 40 мин</span>
+    <h3>Шпаргалка на первую встречу (40 минут)</h3>
+    <p>Топ-10 вопросов, квалификация MEDDICC, цена бездействия и скрипты работы с возражениями</p>
+  </div>
+  <a class="kit-link" href="00-cheatsheet-40min.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Этап 0 · T-7 … T-1</span>
+    <h3>Этап 0: Подготовка к выезду и запрос данных</h3>
+    <p>Чек-лист готовности команды, письмо-запрос документов и одностраничная анкета клиента</p>
+  </div>
+  <a class="kit-link" href="01-prep-checklist-and-intake.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Этап 1 · День 1</span>
+    <h3>День 1: Стратегия, Продажи/CRM и Заказ-к-деньгам (O2C)</h3>
+    <p>Опросники для собственника, коммерческого директора и отдела продаж + чек-лист дня интервью</p>
+  </div>
+  <a class="kit-link" href="02-day1-strategy-sales-o2c.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Этап 2 · День 2</span>
+    <h3>День 2: Производство, Себестоимость, Склад, Качество и Логистика</h3>
+    <p>Опросники для цеха, технолога, ОТК, снабжения и логистики + чек-лист гембы в цехе</p>
+  </div>
+  <a class="kit-link" href="03-day2-supply-production-quality.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Этап 3 · День 3</span>
+    <h3>День 3: Финансы, Персонал, ИТ, Права и Обучение</h3>
+    <p>Опросники для финдира, главбуха, HR и ИТ + чек-лист красных флагов в данных</p>
+  </div>
+  <a class="kit-link" href="04-day3-finance-hr-it-security.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Этап 4 · Дни 4–5</span>
+    <h3>Дни 4–5: GAP, Роли, Миграция (НЗП), Смета и Защита</h3>
+    <p>Карта возможностей FutureERP, рабочие бланки для заполнения, чек-листы закрытия и качества отчёта</p>
+  </div>
+  <a class="kit-link" href="05-day4-5-gap-roles-migration-close.html">Открыть и распечатать →</a>
+</div>
+<div class="kit-card">
+  <div>
+    <span class="kit-tag">Полная методика</span>
+    <h3>Предпродажное обследование производственной компании (Полный playbook)</h3>
+    <p>Все 15 разделов, вопросники, шаблоны, скрипты и приложения в одном печатном документе</p>
+  </div>
+  <a class="kit-link" href="full-playbook.html">Открыть и распечатать →</a>
+</div></div>
+    
+  </main>
+</body>
+</html>

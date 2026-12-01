@@ -1,6 +1,7 @@
 /* Минимальная работа с XLSX и CSV без внешних библиотек (задача 1178, прайс-лист): запись одного листа и чтение первого листа.
    XLSX — zip с XML внутри: пишем без сжатия (метод 0), читаем и сжатые (inflate из node:zlib). Формулы не вычисляются (читается кэшированное значение),
    защита от «бомб»: лимиты на число файлов в архиве и размер распакованных данных. */
+import { parseCsv } from '@erp/shared';
 import { inflateRawSync } from 'node:zlib';
 import { readDocxTables } from './docx';
 
@@ -114,37 +115,6 @@ export function readXlsx(bytes: Uint8Array, opts: { maxRows?: number; maxUnpacke
 }
 
 /* ---------------- CSV ---------------- */
-
-/** CSV с разделителем «;» или «,» (определяется по первой строке), кавычки по RFC 4180 */
-export function parseCsv(text: string, maxRows = 20000): string[][] {
-  const src = text.replace(/^﻿/, '');
-  const first = src.split(/\r?\n/, 1)[0] ?? '';
-  const delim = (first.match(/;/g)?.length ?? 0) >= (first.match(/,/g)?.length ?? 0) && first.includes(';') ? ';' : first.includes('\t') ? '\t' : ',';
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cur = '';
-  let quoted = false;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i]!;
-    if (quoted) {
-      if (ch === '"') {
-        if (src[i + 1] === '"') (cur += '"', i++);
-        else quoted = false;
-      } else cur += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delim) (row.push(cur), (cur = ''));
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && src[i + 1] === '\n') i++;
-      row.push(cur);
-      cur = '';
-      rows.push(row);
-      row = [];
-      if (rows.length >= maxRows) break;
-    } else cur += ch;
-  }
-  if (cur !== '' || row.length) (row.push(cur), rows.push(row));
-  return rows.filter(r => r.some(c => c.trim() !== ''));
-}
 
 /** Текст CSV: UTF-8, а если байты не UTF-8 — Windows-1251 (так выгружают 1С и Excel) */
 function decodeText(bytes: Uint8Array): string {

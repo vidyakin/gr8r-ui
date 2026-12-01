@@ -148,3 +148,12 @@ export * from './ai-employee-artifacts';
 export * from './ai-employee-chat';
 export * from './ai-employee-client-teams';
 export * from './ai-employee-usage';
+
+export * from './marking';
+export * from './marking-shipment';
+export * from './marking-sync';
+export * from './marking-writeoff';
+export * from './marking/crpt';
+export * from './marking/labels';
+export * from './marking-orders';
+export * from './marking-production';

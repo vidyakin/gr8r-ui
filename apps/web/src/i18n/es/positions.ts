@@ -23,6 +23,7 @@ export const positions: Widen<typeof P> = {
     support_agent: 'Atiende casos de clientes (asignación rotativa)',
   },
   section: {
+    marking: "Marcado de productos",
     crm: 'CRM',
     trade: 'Comercio',
     stock: 'Almacén',

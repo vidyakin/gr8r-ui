@@ -29,10 +29,65 @@
     {
       "id": "plm-exchange",
       "title": "Импорт PLM Exchange с предварительным сравнением",
-      "summary": "API принимает JSON, XML и XLSX. Пакет остаётся в буфере до применения. Сравнение показывает сопоставления, новые ревизии и конфликты перед атомарным обновлением.",
-      "aiSummary": "The PLM Exchange API stages JSON, XML, and XLSX import packages, previews item matches, revisions and conflicts, and applies the reviewed changes atomically.",
+      "summary": "Экран «Производство → PLM»: шаблоны JSON и XLSX, загрузка пакета перетаскиванием, демо-пакет одним нажатием, сводка сравнения, ручные сопоставления с товарами каталога и спецификациями (включая коэффициент пересчёта единиц), визуальный diff изделий, строк спецификаций и маршрутов, применение и отклонение пакета и реестр связей PLM с записями учёта.",
+      "aiSummary": "The PLM Exchange workspace uploads JSON, XML, and XLSX packages (with downloadable templates and a one-click demo package), previews item matches, new revisions, BOM and routing changes and conflicts, lets users link positions to catalog products or specifications manually with unit conversion factors, applies the reviewed changes atomically, and keeps a register of PLM links.",
       "status": "live",
-      "task": "#1491"
+      "task": "#1491",
+      "uiRoute": "/plm"
+    },
+    {
+      "id": "marking-foundation",
+      "title": "Основа маркировки «Честный ЗНАК»",
+      "summary": "Настройки по организациям, проверка подключения через УКЭП, группы для молочной продукции и косметики, импорт GTIN и реестр кодов.",
+      "aiSummary": "Chestny ZNAK marking configuration per organization, certificate-based connection checks, dairy and cosmetics groups, GTIN import, and a marking-code register.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1377, #1384"
+    },
+    {
+      "id": "marking-sync",
+      "title": "Ночная синхронизация статусов кодов с ЧЗ и экраны реестра",
+      "summary": "Проход воркера раз в сутки обновляет статусы, владельца и дату выбытия кодов из True API. Обзор со счётчиками, реестр кодов с историей событий, документы ЧЗ и журнал синхронизации; ручной запуск и понятное состояние при истёкшем токене.",
+      "aiSummary": "Nightly True API synchronization updates marking code status, owner and retirement date, with an overview dashboard, a code register with event history, Chestny ZNAK documents, a synchronization log, manual runs, and a clear expired-token state.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1380"
+    },
+    {
+      "id": "marking-orders-labels",
+      "title": "Заказы кодов маркировки и печать этикеток DataMatrix",
+      "summary": "Заказ кодов в СУЗ вручную или на основании заказа на производство (выпуск плюс запас), получение кодов блоками в реестр, печать этикеток 58×40, 43×25 и листом A4, выгрузка CSV/TXT для линий нанесения.",
+      "aiSummary": "Chestny ZNAK code orders (manual or based on a production order with a reserve), block-wise code retrieval into the registry, DataMatrix label printing in three formats, and CSV/TXT export for labelling lines.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1378"
+    },
+    {
+      "id": "marking-production-introduction",
+      "title": "Выпуск продукции: коды в строках, отчёт о нанесении и ввод в оборот",
+      "summary": "В строке выпуска — коды маркировки по количеству (автоподбор из напечатанных, сканер, файл с линии) и номер ВСД для молочки. Подписанный в браузере отчёт о нанесении уходит в СУЗ, после принятия автоматически отправляется ввод в оборот с датами партии; отчёт «Не введено в оборот» показывает незавершённые выпуски и ошибки ЧЗ.",
+      "aiSummary": "Production release lines carry marking codes (auto-pick from printed codes, scanning, or a line file) and the dairy VSD number. A browser-signed application report goes to the order station; once accepted, introduction with batch dates is submitted automatically. The “Not introduced” report lists unfinished releases and CRPT errors.",
+      "uiRoute": "/marking",
+      "status": "live",
+      "task": "#1379"
+    },
+    {
+      "id": "marking-writeoff-retire",
+      "title": "Вывод из оборота при списании и браке ОТК",
+      "summary": "В документе списания — причина вывода из оборота (брак, порча, образцы, собственные нужды, утрата) и коды маркировки по количеству строк: сканирование, подбор автоматически, откат привязки при отмене проведения. После проведения — подпись УКЭП в браузере и отправка документа вывода в ЧЗ, коды переходят в «Выведен из оборота».",
+      "aiSummary": "Marked-goods write-off (including QC defects) links marking codes to write-off lines with a withdrawal reason such as defect or spoilage, auto-picks or scans codes, rolls the links back when posting is cancelled, and sends the browser-signed withdrawal document to Chestny ZNAK so the codes become retired.",
+      "uiRoute": "/documents",
+      "status": "live",
+      "task": "#1381"
+    },
+    {
+      "id": "marking-shipment-upd",
+      "title": "Отгрузка маркированного товара: подбор кодов и УПД XML",
+      "summary": "В реализации коды подбираются по количеству строки (сканер или свободные коды реестра), проведение требует полный набор, отмена проведения освобождает коды. Выгрузка УПД формата ФНС 5.03 со сведениями о маркировке: коды экземпляров для молочной продукции, GTIN и количество для косметики и бытовой химии.",
+      "aiSummary": "Shipments attach marking codes per line (scan or pick free in-circulation codes), posting enforces the full set, unposting releases them, and a UPD XML file (FNS format 5.03) carries unit identification codes for instance tracking or GTIN plus quantity for volume tracking.",
+      "uiRoute": "/documents",
+      "status": "live",
+      "task": "#1382"
     },
     {
       "id": "multilevel-mrp-lot-sizing",
@@ -84,7 +139,8 @@
       "docs/architecture/resource-planning.md",
       "docs/architecture/production-materials.md",
       "docs/architecture/production-stages.md",
-      "docs/architecture/construction.md"
+      "docs/architecture/construction.md",
+      "docs/architecture/marking.md"
     ],
     "tables": [
       "manufactured_items",
@@ -98,12 +154,21 @@
       "work_centers",
       "production_cost_closings",
       "objects",
-      "brigades"
+      "brigades",
+      "marking_settings",
+      "marking_codes",
+      "marking_events",
+      "marking_documents",
+      "marking_orders",
+      "marking_sync_runs"
     ],
     "workers": [
       "mrp",
       "production-closing",
-      "object-reports"
+      "object-reports",
+      "marking-orders",
+      "marking-sync",
+      "marking-docs"
     ]
   },
   "codePaths": [
@@ -117,7 +182,24 @@
     "packages/db/src/mrp-signals.ts",
     "packages/db/src/planning.ts",
     "apps/api/src/routes/production.ts",
-    "apps/worker/src/mrp.ts"
+    "apps/worker/src/mrp.ts",
+    "apps/api/src/routes/marking.ts",
+    "packages/db/src/marking.ts",
+    "packages/db/src/marking-orders.ts",
+    "apps/worker/src/marking-orders.ts",
+    "apps/web/src/app/settings/marking-settings.tsx",
+    "packages/db/src/marking-sync.ts",
+    "apps/worker/src/marking-sync.ts",
+    "apps/web/src/app/marking/MarkingPage.tsx",
+    "packages/db/src/marking-production.ts",
+    "apps/worker/src/marking-docs.ts",
+    "apps/web/src/app/docs/ProductionMarkingTab.tsx",
+    "apps/web/src/app/marking/MarkingUnintroducedTab.tsx",
+    "packages/db/src/marking-writeoff.ts",
+    "apps/web/src/app/docs/MarkingWriteoffTab.tsx",
+    "packages/db/src/marking-shipment.ts",
+    "packages/shared/src/upd-xml.ts",
+    "apps/web/src/app/docs/marking-shipment.tsx"
   ],
-  "verified": "f4dbd6b3e2"
+  "verified": "3b4c6b453a"
 }

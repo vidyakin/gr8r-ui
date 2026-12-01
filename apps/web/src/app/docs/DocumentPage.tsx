@@ -21,6 +21,7 @@ import { SupplierStatusBadge } from '../portal/SupplierStatusBadge';
 import { vatLabel } from './vat';
 import { PayControls } from '../money/PayControls';
 import { useSnapshot } from '../production/data';
+import { useModuleReady } from '../licensing/data';
 import { MaterialModeField, WasteHeaderFields, WasteTab } from '../production/WasteTab';
 import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArticleMap, useCostItems, useDocsApi, useDocTemplates, useDocument, useOrganizations, useProcessingOrders, useWarehouseBins, useWarehouses, type WarehouseBin, type DocDetail, type DocLink } from './data';
 import { QuoteVariants } from './quote-variants';
@@ -33,10 +34,13 @@ import { usePriceKinds, useResolvePrices } from '../pricing/data';
 import { useBillingBreakdown, useContracts } from './billing-data';
 import { WorkOrderPanel } from './work-orders';
 import { SerialsButton } from './serials-ui';
+import { MarkingCodesButton, UpdXmlButton, shipmentLinesById, useMarkingShipment, type ShipmentMarking } from './marking-shipment';
 import { BatchButton } from './batch-ui';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
+import { ProductionMarkingTab } from './ProductionMarkingTab';
 import { QcTab } from './QcTab';
+import { MarkingWriteoffTab } from './MarkingWriteoffTab';
 import { DocTabs, type DocTab } from './doc-tabs';
 import { DocLoyaltyFields } from './DocLoyalty';
 import { DISCOUNT_DOC_TYPES } from '../loyalty/data';
@@ -256,6 +260,9 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const ws = useWsId();
   // Отраслевая опция «Пищевое производство» (задача 1258): без неё поля партии в строках нет (колонки таблицы не меняются)
   const foodIndustry = useIndustry('food');
+  /** Блок маркировки в выпуске и вывод из оборота при списании — только при модуле `marking` в тарифе */
+  const markingReady = useModuleReady('marking');
+  const markingModule = markingReady;
   const rawApi = useDocsApi();
   /** Ответ сервера (карточка документа) сразу попадает в кэш: форма видит новый статус и номер без ожидания повторного запроса */
   const api = React.useCallback(
@@ -276,6 +283,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const contracts = useContracts({ companyId: doc.counterpartyId ?? undefined });
   const breakdown = useBillingBreakdown(showTotals && doc.type === 'invoice' ? doc.id : undefined);
   const approval = useApprovalOfObject('document', doc.id); // согласование по маршруту (1199): вкладка и ворота проведения
+  // маркировка (задача 1382): коды подбираются в реализации, УПД XML выгружается из шапки документа
+  const markingShipment = useMarkingShipment(doc.id, doc.type === 'realization');
   const units = useUnits();
   const members = useWorkspace().data.members;
   const workCenters = useSnapshot().data?.workCenters ?? [];
@@ -285,6 +294,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const contractOptions = (contracts.data?.items ?? []).map(c => ({ value: c.id, label: c.number ? `${c.number}${c.isService ? ` · ${t('docs.serviceContract')}` : ''}` : c.companyName }));
   const editable = canWrite && doc.status === 'draft';
   const linesEditable = editable && showTotals;
+  /** Состояние подбора кодов по строкам реализации: lineId → строка (только маркируемые товары) */
+  const markingLines = React.useMemo(() => shipmentLinesById(markingShipment.data as ShipmentMarking | undefined), [markingShipment.data]);
   /** Внутренний документ: без контрагента, свой склад и статья затрат */
   const internal = meta.party === null;
   const usesWarehouse = !!meta.stock || !!meta.stockRole || meta.production || doc.type === 'customer_order';
@@ -981,6 +992,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
                       </td>
                       </>}
                       <td>
+                        {(() => {
+                          const marking = markingLines.get(l.key);
+                          if (!marking) return null;
+                          return <MarkingCodesButton doc={doc} line={marking} lineId={l.key} name={l.name} editable={linesEditable} />;
+                        })()}
                         {srv?.trackSerials && (
                           <SerialsButton doc={doc} lineId={l.key} productId={l.productId ?? ''} name={l.name} qty={l.qty} serials={doc.serials ?? []} editable={linesEditable} warehouseId={doc.warehouse?.id ?? null} incoming={meta.stock === 'in' || meta.stockRole === 'in' || srv.stockRole === 'in'} />
                         )}
@@ -1113,6 +1129,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
           </section>
       ),
     },
+    doc.type === 'production' && markingReady && {
+      id: 'marking',
+      label: t('marking.production.tab'),
+      content: <ProductionMarkingTab docId={doc.id} />,
+    },
     (doc.type === 'customer_order' || doc.type === 'realization' || doc.type === 'work_order') && {
       id: 'delivery',
       label: t('delivery.tab.title'),
@@ -1129,6 +1150,11 @@ function DocumentView({ doc }: { doc: DocDetail }) {
       label: t('production.qc.tab'),
       count: items.filter(i => Number(i.defectQty) > 0).length,
       content: <QcTab doc={doc} editable={editable} canWrite={canWrite} onSave={qc => saveAccounting({ qc })} onRework={reworkItem} />,
+    },
+    doc.type === 'write_off' && markingModule && {
+      id: 'marking',
+      label: t('marking.writeoff.tab'),
+      content: <MarkingWriteoffTab doc={doc} canWrite={canWrite} />,
     },
     approvalTabVisible(approval.data) && { id: 'approval', label: t('approvals.panel.tab'), content: <ApprovalPanel targetKind="document" objectId={doc.id} /> },
     // вложения документа (docs/architecture/attachments.md)
@@ -1255,6 +1281,9 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             </Button>
           )}
           {isReceipt && <Button disabled={!form.lines.some(l => l.productId)} onClick={() => setLabelsOpen(true)}>{t('catalog.labels.title')}</Button>}
+          {doc.type === 'realization' && markingShipment.data?.marked && (
+            <UpdXmlButton doc={doc} ready={markingShipment.data.ready} />
+          )}
           {canPrint && !!printForms.length && (
             <Menu>
               <MenuTrigger asChild>

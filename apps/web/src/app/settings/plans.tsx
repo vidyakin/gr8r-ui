@@ -324,6 +324,7 @@ export function TenantLicenseDialog({ tenant, onClose }: { tenant: { id: string;
   // что будет включено после сохранения: ядро + тариф + доп. модули и их зависимости
   const effective = resolveModules([...(plan?.all_modules ? ['*'] : (plan?.modules ?? [])), ...grants.map(g => g.module)]);
   if (plan?.all_modules && lic.data?.plmEnabled !== true) effective.delete('plm');
+  if (plan?.all_modules && lic.data?.markingEnabled !== true) effective.delete('marking');
   const setGrant = (module: ModuleId, on: boolean) => setGrants(g => (on ? [...g, { module, expiresAt: '' }] : g.filter(x => x.module !== module)));
 
   const save = async () => {

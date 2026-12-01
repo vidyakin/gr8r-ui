@@ -267,6 +267,7 @@ export function parseParamJson(raw: string | undefined): Record<string, unknown>
 export const productionSettingsUpdate = z
   .object({
     plmEnabled: z.boolean().optional(),
+    markingEnabled: z.boolean().optional(),
     materialPriceSource: z.enum(MATERIAL_PRICE_SOURCES).optional(),
     /** Учётная цена возвратных отходов: purchase (по умолчанию) | price | avg_cost */
     wastePriceSource: z.enum(WASTE_PRICE_SOURCES).optional(),
@@ -276,6 +277,7 @@ export const productionSettingsUpdate = z
   .strict();
 export interface ProductionSettings {
   plmEnabled: boolean;
+  markingEnabled: boolean;
   /** Допустимое превышение передачи материалов, % (строка, 0 по умолчанию) */
   materialOvertransferPct: string;
   materialPriceSource: (typeof MATERIAL_PRICE_SOURCES)[number];

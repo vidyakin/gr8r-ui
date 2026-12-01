@@ -54,11 +54,11 @@
     {
       "id": "chats-email-whiteboards",
       "title": "Мультиязычные чаты, встроенная почта и Whiteboards",
-      "summary": "Внутренние и клиентские чаты с автопереводом и созданием задачи из сообщения в 1 клик, SMTP/IMAP почта, интерактивные доски с живыми карточками ERP.",
-      "aiSummary": "Built-in Communication & Whiteboards: shared and personal SMTP/IMAP mailboxes with PDF sending and CRM threading; built-in multilingual Chats with automatic contextual translation and one-click message-to-task creation for the interlocutor; Miro/Figma-style interactive Whiteboards included in core at no extra cost with live ERP/CRM cards and one-click sticky-to-task conversion.",
+      "summary": "Внутренние и клиентские чаты с автопереводом и созданием задачи из сообщения в 1 клик, SMTP/IMAP почта, интерактивные доски с Yjs-коллаборацией, живыми курсорами, галереей шаблонов, ИИ-генерацией и карточками ERP.",
+      "aiSummary": "Built-in Communication & Whiteboards: shared and personal SMTP/IMAP mailboxes with PDF sending and CRM threading; built-in multilingual Chats with automatic contextual translation and one-click message-to-task creation for the interlocutor; Miro/Figma-style interactive Whiteboards included in core at no extra cost with Yjs real-time collaboration and live cursors, template gallery, AI board generation from projects/clients/deals, live ERP/CRM cards, and one-click sticky-to-task conversion.",
       "uiRoute": "/chats",
       "status": "live",
-      "task": "Сессия 70"
+      "task": "Сессия 68, 70"
     }
   ],
   "architecture": {
@@ -96,5 +96,5 @@
     "apps/web/src/app/ai-agent",
     "apps/web/src/app/chats"
   ],
-  "verified": "f4dbd6b3e2"
+  "verified": "c9fa0bbcf3"
 }

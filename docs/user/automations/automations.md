@@ -11,8 +11,8 @@ sources:
   - apps/web/src/i18n/ru/automations.ts
   - apps/api/src/routes/flows.ts
   - apps/worker/src/flows/stock-report.ts
-verified: 48957e8a30
-screenshots: []
+verified: e0b7a7010d
+screenshots: [automations-editor]
 ---
 
 # Автоматизации: редактор и запуски

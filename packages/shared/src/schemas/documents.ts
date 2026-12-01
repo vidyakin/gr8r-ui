@@ -219,6 +219,8 @@ export const documentLineInput = z
     batchProducedAt: isoDate.nullish(),
     /** Годен до партии; пусто — берётся срок годности товара */
     batchExpiresAt: isoDate.nullish(),
+    /** Идентификатор ВСД «Меркурия» строки выпуска молочной продукции (задача 1379) */
+    vsdUuid: z.string().trim().max(128).nullish(),
     /** Строка состава заказа на производство (только перемещение): по ней считается «передано» и лимит сверх нормы; null — снять */
     productionComponentId: uuid.nullish(),
   })

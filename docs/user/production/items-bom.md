@@ -10,8 +10,8 @@ sources:
   - apps/web/src/app/production/params-editor.tsx
   - apps/api/src/routes/production.ts
   - packages/db/src/specs.ts
-verified: 682e057702
-screenshots: []
+verified: e0b7a7010d
+screenshots: [production-items]
 ---
 
 # Производство — изделия и спецификации

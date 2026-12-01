@@ -12,8 +12,8 @@ sources:
   - apps/web/src/app/crm/pipelines.ts
   - apps/web/src/app/settings/deal-pipelines.tsx
   - apps/api/src/routes/pipelines.ts
-verified: df2cf66a8b
-screenshots: []
+verified: e0b7a7010d
+screenshots: [crm-deals-kanban]
 ---
 
 # Сделки и воронки

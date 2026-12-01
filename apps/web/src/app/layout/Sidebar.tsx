@@ -317,6 +317,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           {(['trade', 'services', 'production', 'transport', 'finance'] as const).map(id => (
             <GroupRow key={id} id={id} collapsed={collapsed} />
           ))}
+          {item('marking', t('sections.marking'))}
         </div>
 
         {access.section('automations') && access.id('automations') && (

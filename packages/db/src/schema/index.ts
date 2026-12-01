@@ -53,3 +53,5 @@ export * from './kb';
 export * from './ai-agent';
 export * from './telephony';
 export * from './ai-employees';
+
+export * from './marking';

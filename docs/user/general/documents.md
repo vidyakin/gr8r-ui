@@ -7,8 +7,8 @@ sources:
   - apps/web/src/app/kb/data.ts
   - apps/api/src/routes/kb.ts
   - apps/api/src/kb-rag.ts
-verified: 794590c7
-screenshots: []
+verified: e0b7a7010d
+screenshots: [documents-archive]
 ---
 
 # Документы

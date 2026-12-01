@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { getConnInfo, upgradeWebSocket, websocket } from 'hono/bun';
 import { cors } from 'hono/cors';
 import { createMiddleware } from 'hono/factory';
-import { createSql, databaseUrl, events, isUuid, memberships, members, memberSections, readMyReadableModules, withContext, type Sql } from '@erp/db';
+import { createSql, databaseUrl, events, isUuid, memberships, members, memberSections, readMyReadableModules, users, withContext, type Sql } from '@erp/db';
 import { adminRoutes } from './admin';
 import { authRoutes } from './auth';
 import { loadConfig, numberingSqlOptions } from './env';
@@ -48,6 +48,7 @@ import { documentStateRoutes, workOrderAssignmentRoutes, workOrderKindRoutes, wo
 import { serviceReportRoutes } from './routes/service-reports';
 import { salesPlanRoutes } from './routes/sales-plan';
 import { appointmentRoutes } from './routes/appointments';
+import { markingRoutes } from './routes/marking';
 import { repairItemRoutes, serialRoutes } from './routes/serials';
 import { batchQualityRoutes, defectReasonRoutes, reworkRoutes } from './routes/quality';
 import { traceabilityRoutes } from './routes/traceability';
@@ -93,7 +94,7 @@ import { leadFormRoutes, leadRoutes, leadStatusRoutes } from './routes/leads';
 import { dealFunnelRoutes, dealLostReasonRoutes, dealPipelineRoutes, dealStageRoutes } from './routes/pipelines';
 import { adCampaignRoutes, adExpenseRoutes, adReportRoutes, leadSourceRoutes } from './routes/ad';
 import { entityRoutes } from './routes/meta';
-import { whiteboardRoutes } from './routes/whiteboards';
+import { createWhiteboardRoutes } from './routes/whiteboards';
 import { chatRoutes } from './routes/chats';
 import { kbFileRoutes, kbRoutes } from './routes/kb';
 import { publicChatRoutes } from './routes/public-chats';
@@ -137,7 +138,7 @@ export interface AppDeps {
 }
 
 /** Ресурсы арендатора: каждый путь защищён цепочкой «сессия → членство → транзакция с RLS» */
-export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/telephony', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/plm', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/ai-employees', '/ai-adapters', '/ai-model-profiles', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
+export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/telephony', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/plm', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/marking', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/ai-employees', '/ai-adapters', '/ai-model-profiles', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
 
 function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   const guarded = new Hono<AppEnv>();
@@ -261,6 +262,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/production-orders', componentOwnerRoutes)
     .route('/work-orders', workOrderRoutes)
     .route('/serials', serialRoutes)
+    .route('/marking', markingRoutes)
     .route('/delivery-methods', deliveryMethodRoutes)
     .route('/deliveries', deliveryRoutes)
     .route('/fleet', fleetRoutes)
@@ -311,7 +313,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/api-tokens', apiTokenRoutes)
     .route('/security', securityRoutes)
     .route('/webhooks', webhookRoutes)
-    .route('/whiteboards', whiteboardRoutes)
+    .route('/whiteboards', createWhiteboardRoutes(complete))
     .route('/chats', chatRoutes)
     .route('/kb', kbRoutes)
     .route('/weighings', weighingRoutes);
@@ -320,6 +322,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
 export function createApp(deps: AppDeps) {
   const config: AppConfig = { ...loadConfig(), ...deps.config };
   const hub = deps.hub ?? new Hub(databaseUrl());
+  hub.attachCollab(deps.sql);
   const sessionCache = deps.sessionCache ?? new SessionCache(config.sessionCacheTtlMs);
   const accessCache = deps.accessCache ?? new AccessCache(config.accessCacheTtlMs);
   // свой маленький пул: запрос, держащий соединение основного, не ждёт второе из того же пула
@@ -400,21 +403,27 @@ export function createApp(deps: AppDeps) {
         const origin = c.req.header('origin');
         if (origin && config.corsOrigins.length && !config.corsOrigins.includes(origin) && new URL(origin).host !== c.req.header('host')) throw forbidden('Origin is not allowed');
         const user = c.get('user');
-        const access = await withContext(c.get('sql'), { userId: user.id }, async (db, tx) => {
+        const wsMeta = await withContext(c.get('sql'), { userId: user.id }, async (db, tx) => {
           const [ms] = await db.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.workspaceId, wsId), eq(memberships.userId, user.id))).limit(1);
           if (!ms) throw forbidden('You are not a member of this workspace');
           await tx`select set_config('app.workspace_id', ${wsId}, true)`;
           const [me] = await db.select({ id: members.id, status: members.status }).from(members).where(and(eq(members.workspaceId, wsId), eq(members.userId, user.id))).limit(1);
           if (!me || me.status === 'deactivated') throw forbidden('You are not an active member of this workspace');
+          const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, user.id)).limit(1);
           const blocked = await workspaceAccessError(c, db, wsId);
           if (blocked) throw blocked;
           const crm = (await readMyReadableModules(db)).has('crm')
             && (ms.role === 'owner' || ms.role === 'admin' || (await memberSections(db, me.id, ms.role)).includes('crm'));
-          if (!crm) return null;
-          const [scope] = await tx<{ owners: string[] | null }[]>`select app_visible_owner_ids() as owners`;
-          return { visibleOwners: scope?.owners ?? null };
+          let crmAccess: { visibleOwners: string[] | null } | null = null;
+          if (crm) {
+            const [scope] = await tx<{ owners: string[] | null }[]>`select app_visible_owner_ids() as owners`;
+            crmAccess = { visibleOwners: scope?.owners ?? null };
+          }
+          return { role: ms.role, userName: u?.name ?? user.name, crmAccess };
         });
-        c.set('wsCrmAccess', access);
+        c.set('wsCrmAccess', wsMeta.crmAccess);
+        c.set('wsRole', wsMeta.role);
+        c.set('wsUserName', wsMeta.userName);
         c.set('workspaceId', wsId);
         await next();
       }),
@@ -422,10 +431,13 @@ export function createApp(deps: AppDeps) {
         const wsId = c.get('workspaceId');
         const since = c.req.query('since');
         const userId = c.get('user').id;
+        const userName = c.get('wsUserName') ?? c.get('user').name;
+        const role = c.get('wsRole');
         const sql = c.get('sql');
+        const identity = { userId, userName, role };
         return {
           onOpen: async (_evt, ws) => {
-            hub.join(wsId, ws.raw as never, { userId, sessionId: c.get('sessionId'), crm: c.get('wsCrmAccess') !== null, visibleOwners: c.get('wsCrmAccess')?.visibleOwners ?? null });
+            hub.join(wsId, ws.raw as never, { userId, userName, role, sessionId: c.get('sessionId'), crm: c.get('wsCrmAccess') !== null, visibleOwners: c.get('wsCrmAccess')?.visibleOwners ?? null });
             ws.send(JSON.stringify({ type: 'ready', workspaceId: wsId }));
             // Догоняем пропущенное: события после since (id — uuid v7). Клиент дедуплицирует по event.id
             if (since && isUuid(since)) {
@@ -436,7 +448,30 @@ export function createApp(deps: AppDeps) {
             }
           },
           onMessage: (evt, ws) => {
-            if (String(evt.data) === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
+            const raw = String(evt.data);
+            if (raw === 'ping') {
+              ws.send(JSON.stringify({ type: 'pong' }));
+              return;
+            }
+            if (!raw.startsWith('{')) return;
+            let msg: Record<string, unknown>;
+            try {
+              msg = JSON.parse(raw) as Record<string, unknown>;
+            } catch {
+              return;
+            }
+            if (!msg || typeof msg.type !== 'string') return;
+            if (msg.type === 'ping') {
+              ws.send(JSON.stringify({ type: 'pong' }));
+              return;
+            }
+            const collab = hub.collab;
+            if (!collab) return;
+            const socket = ws.raw as never;
+            if (msg.type === 'wb.join') void collab.handleJoin(wsId, socket, identity, msg);
+            else if (msg.type === 'wb.update') collab.handleUpdate(wsId, socket, identity, msg);
+            else if (msg.type === 'wb.awareness') collab.handleAwareness(wsId, socket, msg);
+            else if (msg.type === 'wb.leave') void collab.handleLeave(wsId, socket, msg);
           },
           onClose: (_evt, ws) => hub.leave(wsId, ws.raw as never),
         };

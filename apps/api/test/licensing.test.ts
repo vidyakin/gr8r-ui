@@ -41,7 +41,12 @@ describe('каталог модулей', () => {
   });
   test('каждый тип задачи воркера отнесён к модулю', () => {
     for (const type of Object.keys(jobHandlers)) expect(MODULE_OF_JOB.get(type), `задача ${type}`).toBeTruthy();
-    for (const type of MODULE_OF_JOB.keys()) expect(Object.keys(jobHandlers), `задача ${type}`).toContain(type);
+    // Имена задач маркировки зарезервированы для следующих волн.
+    const reserved = ['marking.poll_order', 'marking.poll_document'];
+    for (const type of reserved) expect(MODULE_OF_JOB.get(type)).toBe('marking');
+    for (const type of MODULE_OF_JOB.keys()) {
+      if (!reserved.includes(type)) expect(Object.keys(jobHandlers), `задача ${type}`).toContain(type);
+    }
   });
   test('каждый узел автоматизации отнесён к модулю', () => {
     for (const n of NODE_LIST) expect(MODULE_OF_NODE.get(n.type), `узел ${n.type}`).toBeTruthy();
@@ -89,7 +94,7 @@ describe('каталог модулей', () => {
 describe('запрет по модулю', () => {
   test('по умолчанию («Полный») доступны все модули кроме PLM', async () => {
     expect((await tenant.get('/deals')).status).toBe(200);
-    expect((await tenant.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
+    expect((await tenant.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm' && id !== 'marking'));
   });
 
   test('PLM: тумблер полного тарифа обновляет лицензию, API и доступ воркера', async () => {
@@ -588,7 +593,7 @@ describe('доступ к тарифам', () => {
     const c = new Client();
     await c.signup();
     await admin`delete from workspace_licenses where workspace_id = ${c.workspaceId}`;
-    expect((await c.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm'));
+    expect((await c.get('/license')).body.modules).toEqual(MODULE_IDS.filter(id => id !== 'plm' && id !== 'marking'));
     expect(uniq()).toBeTruthy();
   });
 

@@ -10,7 +10,12 @@ import { SECTIONS } from '../routes';
 describe('licensing: интерфейс', () => {
   test('каждый раздел меню принадлежит модулю', () => {
     for (const id of Object.keys(SECTIONS)) expect(MODULE_OF_SECTION.get(id), `раздел ${id}`).toBeTruthy();
-    for (const id of MODULE_OF_SECTION.keys()) expect(Object.keys(SECTIONS), `раздел ${id}`).toContain(id);
+    // Следующие волны маркировки добавят эти экраны.
+    const reserved = ['markingOrders', 'markingDocs', 'markingSync'];
+    for (const id of reserved) expect(MODULE_OF_SECTION.get(id)).toBe('marking');
+    for (const id of MODULE_OF_SECTION.keys()) {
+      if (!reserved.includes(id)) expect(Object.keys(SECTIONS), `раздел ${id}`).toContain(id);
+    }
   });
 
   test('пункты настроек: всё, что в каталоге, существует в SET_NAV', () => {

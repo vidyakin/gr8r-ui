@@ -5,8 +5,8 @@ module: core
 sources:
   - apps/web/src/app/pages/HomePage.tsx
   - apps/web/src/app/pages/OverviewPage.tsx
-verified: be436e0621
-screenshots: []
+verified: e0b7a7010d
+screenshots: [home-overview]
 ---
 
 # Главная и обзор воркспейса

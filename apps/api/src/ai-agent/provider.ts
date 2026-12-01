@@ -12,7 +12,7 @@ export interface CompletionRequest {
     | { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] }
     | { role: 'tool'; tool_call_id: string; content: string }
   >;
-  tools: { type: 'function'; function: { name: string; description: string; parameters: unknown } }[];
+  tools?: { type: 'function'; function: { name: string; description: string; parameters: unknown } }[];
 }
 export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
 export type AiAgentComplete = (provider: AiAgentProvider, body: CompletionRequest, signal: AbortSignal) => Promise<unknown>;

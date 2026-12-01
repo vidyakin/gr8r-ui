@@ -1,0 +1,316 @@
+/* Заказы кодов маркировки и печать этикеток DataMatrix (п. 7–8 плана, задача 1378).
+
+   Заказ кодов — платная операция: отправку в СУЗ подтверждает admin отдельным диалогом с количеством кодов.
+   Печать этикеток и выгрузка CSV/TXT доступны участнику: они только читают реестр и переводят полученные коды
+   в «Напечатан» на сервере. Печатная форма — HTML с inline-SVG от API, открывается в новом окне. */
+import * as React from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Download, MoreHorizontal, Printer, RefreshCw, Send, XCircle } from 'lucide-react';
+import { MARKING_LABEL_FORMATS, type MarkingExportFormat, type MarkingLabelFormat, type MarkingOrderStatus } from '@erp/shared';
+import { Alert, Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Skeleton, toast } from '@/components/ui';
+import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
+import { useT } from '@/i18n';
+import { fmtDateTime, fmtNumber } from '@/i18n/format';
+import { withPrintCsp } from '@/lib/print-csp';
+import { ApiError, apiFor, errorMessage } from '../data/api';
+import { call } from '../meta/data';
+import { markingKey, type MarkingOrder, type MarkingOrderBasis, type MarkingSettings } from './data';
+
+const PAGE_SIZE = 50;
+/** Статусы, в которых заказ можно отправить или отменить (совпадает с сервером) */
+const EDITABLE = ['draft', 'failed'];
+const IN_FLIGHT = ['sent', 'polling'];
+const TONE: Record<string, 'gray' | 'accent' | 'green' | 'amber' | 'red'> = {
+  draft: 'gray', sent: 'accent', polling: 'accent', received: 'green', failed: 'red', cancelled: 'gray',
+};
+
+/** Ответ API с файлом или HTML: ошибка приходит JSON-ом, успех — телом другого типа (обёртка `ok` ждёт JSON).
+    Тип ответа Hono-клиента не совпадает с Response (нет textStream), поэтому ограничиваемся нужными полями. */
+interface ApiResponse { ok: boolean; status: number; statusText: string; json(): Promise<unknown> }
+interface ErrorBody { error?: { code?: string; message?: string; details?: unknown } }
+async function bodyOf<T extends ApiResponse>(response: T): Promise<T> {
+  if (response.ok) return response;
+  let body: ErrorBody | null = null;
+  try {
+    body = (await response.json()) as ErrorBody;
+  } catch {
+    /* не JSON */
+  }
+  throw new ApiError(response.status, body?.error?.code ?? 'error', body?.error?.message ?? response.statusText, body?.error?.details);
+}
+
+/** Печать: окно открывается до запроса — иначе браузер блокирует всплывающее окно после await */
+function usePrintForm() {
+  const popup = React.useRef<Window | null>(null);
+  return {
+    open: () => { popup.current = window.open('', '_blank'); },
+    show: (html: string, name = 'marking-labels') => {
+      const url = URL.createObjectURL(new Blob([withPrintCsp(html)], { type: 'text/html;charset=utf-8' }));
+      const w = popup.current;
+      popup.current = null;
+      if (w) w.location.href = url;
+      else window.open(url, name);
+      // blob: освобождаем с запасом: окну нужно время, чтобы загрузить страницу
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+    close: () => { popup.current?.close(); popup.current = null; },
+  };
+}
+
+/** Статус заказа одной меткой: подпись берётся по коду статуса, цвет — по смыслу (ошибка красная, получено зелёное) */
+export function OrderStatusBadge({ status }: { status: MarkingOrderStatus }) {
+  const t = useT();
+  return <Badge tone={TONE[status] ?? 'neutral'} dot>{t(`marking.orderStatus.${status}` as 'marking.orderStatus.draft')}</Badge>;
+}
+
+export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const api = apiFor(ws);
+  const [offset, setOffset] = React.useState(0);
+  const [creating, setCreating] = React.useState(false);
+  const [sending, setSending] = React.useState<MarkingOrder | null>(null);
+  const printer = usePrintForm();
+  const orders = useQuery({
+    queryKey: [...markingKey(ws), 'orders', { offset }],
+    queryFn: () => api.marking.orders.$get({ query: { limit: String(PAGE_SIZE), offset: String(offset) } }).then(bodyOf).then(r => r.json() as Promise<{ items: MarkingOrder[]; total: number }>),
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: markingKey(ws) });
+  const submit = useMutation({
+    mutationFn: (id: string) => api.marking.orders[':id'].submit.$post({ param: { id } }).then(bodyOf).then(r => r.json()),
+    onSuccess: async () => { setSending(null); await refresh(); toast(t('marking.orderSent')); },
+  });
+  const poll = useMutation({
+    mutationFn: (id: string) => api.marking.orders[':id'].poll.$post({ param: { id } }).then(bodyOf).then(r => r.json() as Promise<{ status: string; receivedCount: number; inserted: number }>),
+    onSuccess: async result => {
+      await refresh();
+      toast(t('marking.pollResult', { count: fmtNumber(result.receivedCount) }));
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: (id: string) => api.marking.orders[':id'].cancel.$post({ param: { id } }).then(bodyOf).then(r => r.json()),
+    onSuccess: async () => { await refresh(); toast(t('marking.orderCancelled')); },
+  });
+  const print = useMutation({
+    mutationFn: async ({ orderId, format }: { orderId: string; format: MarkingLabelFormat }) => {
+      const res = await bodyOf(await api.marking.codes.print.$post({ json: { orderId, format } }));
+      return {
+        html: await res.text(),
+        count: Number(res.headers.get('X-Marking-Count') ?? 0),
+        // заказ больше одного листа: следующее нажатие напечатает оставшиеся коды
+        truncated: res.headers.get('X-Marking-Truncated') === '1',
+      };
+    },
+    onMutate: () => printer.open(),
+    onSuccess: async ({ html, count, truncated }) => {
+      printer.show(html);
+      await refresh();
+      toast(t(truncated ? 'marking.printPartial' : 'marking.printDone', { count: fmtNumber(count) }));
+    },
+    onError: e => { printer.close(); toast.error(errorMessage(e)); },
+  });
+  const exportCodes = useMutation({
+    mutationFn: async ({ orderId, format }: { orderId: string; format: MarkingExportFormat }) => {
+      const res = await bodyOf(await api.marking.codes.export.$post({ json: { orderId, format } }));
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `marking-codes.${format}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    },
+    onSuccess: async () => { await refresh(); toast(t('marking.exportDone')); },
+    onError: e => toast.error(errorMessage(e)),
+  });
+
+  const columns: Column<MarkingOrder>[] = [
+    { id: 'createdAt', header: t('marking.orderCreated'), width: 170, value: row => row.createdAt, cell: row => fmtDateTime(row.createdAt) },
+    {
+      id: 'product', header: t('marking.orderProduct'), width: 280, grow: true, value: row => row.productName,
+      cell: row => <span><b>{row.productName}</b> <span className="muted">{row.productSku}</span></span>,
+    },
+    { id: 'quantity', header: t('marking.quantity'), width: 110, align: 'right', value: row => row.quantity, cell: row => fmtNumber(row.quantity) },
+    {
+      id: 'received', header: t('marking.received'), width: 110, align: 'right', value: row => row.receivedCount,
+      cell: row => `${fmtNumber(row.receivedCount)} / ${fmtNumber(row.quantity)}`,
+    },
+    { id: 'status', header: t('common.status'), width: 150, value: row => row.status, cell: row => <OrderStatusBadge status={row.status as MarkingOrderStatus} /> },
+    {
+      id: 'basis', header: t('marking.productionOrder'), width: 170, value: row => row.productionOrderNumber,
+      cell: row => row.productionOrderNumber ?? '—',
+    },
+    {
+      id: 'actions', header: '', width: 60, align: 'right', icon: true, mobile: false,
+      cell: row => {
+        const editable = EDITABLE.includes(row.status);
+        const inFlight = IN_FLIGHT.includes(row.status);
+        const printable = row.receivedCount > 0;
+        return (
+          <Menu>
+            <MenuTrigger asChild>
+              <Button size="sm" variant="ghost" aria-label={t('marking.orderActions')}><MoreHorizontal size={14} /></Button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              {isAdmin && editable && <MenuItem icon={<Send size={13} />} onSelect={() => setSending(row)}>{t('marking.send')}</MenuItem>}
+              {isAdmin && inFlight && <MenuItem icon={<RefreshCw size={13} />} onSelect={() => poll.mutate(row.id)}>{t('marking.poll')}</MenuItem>}
+              {isAdmin && editable && <MenuItem danger icon={<XCircle size={13} />} onSelect={() => cancel.mutate(row.id)}>{t('marking.cancelOrder')}</MenuItem>}
+              <MenuSeparator />
+              {MARKING_LABEL_FORMATS.map(format => (
+                <MenuItem key={format} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, format })}>
+                  {t(`marking.printFormat.${format}` as 'marking.printFormat.a4')}
+                </MenuItem>
+              ))}
+              <MenuSeparator />
+              <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'csv' })}>{t('marking.exportCsv')}</MenuItem>
+              <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'txt' })}>{t('marking.exportTxt')}</MenuItem>
+            </MenuContent>
+          </Menu>
+        );
+      },
+    },
+  ];
+  const table = useDataTable(columns);
+  const error = orders.error ?? submit.error ?? poll.error ?? cancel.error;
+
+  return (
+    <div className="pbody grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="muted">{t('marking.ordersLead')}</p>
+        {isAdmin && <Button variant="primary" onClick={() => setCreating(true)}><Send size={14} />{t('marking.newOrder')}</Button>}
+      </div>
+      {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
+      {orders.isPending ? <Skeleton w="100%" h={120} /> : (
+        <DataTable columns={columns} rows={orders.data?.items ?? []} table={table} getId={row => row.id} showTotals={false}
+          aria-label={t('marking.tabs.orders')} empty={<EmptyState icon={<Send size={20} />} title={t('marking.noOrders')} />}
+          footer={((orders.data?.total ?? 0) > PAGE_SIZE) && <div className="flex items-center gap-3">
+            <Button size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>{t('marking.previous')}</Button>
+            <span>{fmtNumber(orders.data?.total ?? 0)}</span>
+            <Button size="sm" disabled={offset + PAGE_SIZE >= (orders.data?.total ?? 0)} onClick={() => setOffset(offset + PAGE_SIZE)}>{t('marking.next')}</Button>
+          </div>} />
+      )}
+      {creating && <NewOrderDialog ws={ws} onClose={() => setCreating(false)} onCreated={async order => {
+        setCreating(false);
+        await refresh();
+        // сразу предлагаем отправить созданный заказ: количество кодов уже посчитано сервером
+        setSending(order);
+      }} />}
+      {sending && <SendDialog order={sending} busy={submit.isPending} onClose={() => setSending(null)} onConfirm={() => submit.mutate(sending.id)} />}
+    </div>
+  );
+}
+
+/** Подтверждение отправки: коды платные, СУЗ спишет их с лицевого счёта организации */
+function SendDialog({ order, busy, onClose, onConfirm }: { order: MarkingOrder; busy: boolean; onClose: () => void; onConfirm: () => void }) {
+  const t = useT();
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+      <DialogContent title={t('marking.sendTitle')} description={order.productName} footer={<>
+        <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" loading={busy} onClick={onConfirm}>{t('marking.send')}</Button>
+      </>}>
+        <Alert tone="warn">{t('marking.paidWarning', { count: fmtNumber(order.quantity) })}</Alert>
+        <p className="muted">{t('marking.sendHint')}</p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Создание заказа: организация → маркируемый товар → количество (или выпуск по заказу на производство плюс запас) */
+function NewOrderDialog({ ws, onClose, onCreated }: { ws: string; onClose: () => void; onCreated: (order: MarkingOrder) => void }) {
+  const t = useT();
+  const api = apiFor(ws);
+  const [organizationId, setOrganizationId] = React.useState('');
+  const [productId, setProductId] = React.useState('');
+  const [search, setSearch] = React.useState('');
+  const [productionOrderId, setProductionOrderId] = React.useState('');
+  const [quantity, setQuantity] = React.useState('100');
+  const settings = useQuery({
+    queryKey: [...markingKey(ws), 'settings'],
+    queryFn: () => api.marking.settings.$get().then(bodyOf).then(r => r.json() as Promise<MarkingSettings[]>),
+  });
+  const orgs = (settings.data ?? []).filter(row => row.enabledGroups.length > 0);
+  const org = orgs.find(row => row.organizationId === organizationId) ?? orgs[0];
+  // товары показываем только включённых в организации групп: остальные всё равно отклонит сервер
+  const groups = org?.enabledGroups ?? [];
+  const products = useQuery({
+    queryKey: [...markingKey(ws), 'order-products', org?.organizationId, groups.join(','), search],
+    enabled: !!org && groups.length > 0,
+    queryFn: () => call<{ items: { id: string; name: string; sku: string; markingGroup: string | null }[] }>(ws, 'GET',
+      `/products?markingEnabled=true&limit=50&q=${encodeURIComponent(search)}${groups.length === 1 ? `&markingGroup=${groups[0]}` : ''}`),
+    select: data => data.items.filter(item => item.markingGroup && groups.includes(item.markingGroup as never)),
+  });
+  const orders = useQuery({
+    queryKey: [...markingKey(ws), 'production-orders', org?.organizationId],
+    enabled: !!org,
+    queryFn: () => call<{ items: { id: string; number: string; date: string; organizationId: string }[] }>(ws, 'GET', '/production-orders?limit=100'),
+    select: data => data.items.filter(row => row.organizationId === org?.organizationId),
+  });
+  // количество кодов по заказу на производство считает сервер (выпуск плюс запас): одинаковое правило с созданием
+  const basis = useQuery({
+    queryKey: [...markingKey(ws), 'basis', org?.organizationId, productId, productionOrderId],
+    enabled: !!org && !!productId && !!productionOrderId,
+    queryFn: () => call<MarkingOrderBasis>(ws, 'GET',
+      `/marking/orders/basis?organizationId=${org!.organizationId}&productId=${productId}&productionOrderId=${productionOrderId}`),
+  });
+  const create = useMutation({
+    mutationFn: () => api.marking.orders.$post({ json: {
+      organizationId: org!.organizationId,
+      productId,
+      productionOrderId: productionOrderId || null,
+      quantity: productionOrderId ? undefined : Number(quantity),
+    } }).then(bodyOf).then(r => r.json() as Promise<MarkingOrder>),
+    onSuccess: order => onCreated(order),
+  });
+  const value = productionOrderId ? basis.data?.quantity : Number(quantity);
+  const valid = !!org && !!productId && !!value && Number.isInteger(value) && value > 0 && !create.isPending;
+  const err = create.error ?? basis.error;
+
+  React.useEffect(() => { setProductId(''); setProductionOrderId(''); }, [org?.organizationId]);
+  React.useEffect(() => { setProductionOrderId(''); }, [productId]);
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !create.isPending) onClose(); }}>
+      <DialogContent title={t('marking.createTitle')} description={t('marking.createLead')} size="lg" footer={<>
+        <Button disabled={create.isPending} onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>{t('marking.createOrder')}</Button>
+      </>}>
+        {orgs.length === 0 ? <Alert tone="info">{t('marking.orderNoGroups')}</Alert> : <>
+          <Field label={t('marking.organization')}>
+            {({ id }) => <Select id={id} value={org!.organizationId} onValueChange={setOrganizationId} disabled={create.isPending}
+              options={orgs.map(row => ({ value: row.organizationId, label: `${row.organizationName} · ${row.inn}` }))} />}
+          </Field>
+          <Field label={t('marking.productSearch')}>
+            {p => <Input {...p} value={search} maxLength={200} placeholder={t('marking.productSearch')} disabled={create.isPending}
+              onChange={e => setSearch(e.target.value)} />}
+          </Field>
+          <Field label={t('marking.orderProduct')}>
+            {({ id }) => (products.isPending ? <Skeleton w="100%" h={32} /> : <Select id={id} value={productId} onValueChange={setProductId}
+              disabled={create.isPending || (products.data ?? []).length === 0}
+              options={[{ value: '', label: t('marking.pickProduct') },
+                ...(products.data ?? []).map(row => ({ value: row.id, label: `${row.name} · ${row.sku}` }))]} />)}
+          </Field>
+          <Field label={t('marking.productionOrder')} hint={t('marking.basisHint')}>
+            {({ id }) => <Select id={id} value={productionOrderId} onValueChange={setProductionOrderId}
+              disabled={create.isPending || !productId || (orders.data ?? []).length === 0}
+              options={[{ value: '', label: t('marking.noBasisOrder') },
+                ...(orders.data ?? []).map(row => ({ value: row.id, label: `${row.number} · ${row.date}` }))]} />}
+          </Field>
+          {productionOrderId ? (
+            basis.isPending ? <Skeleton w="100%" h={32} /> : <Alert tone="info">
+              {t('marking.basisQuantity', { count: fmtNumber(basis.data?.quantity ?? 0), base: fmtNumber(basis.data?.baseQty ?? 0), pct: fmtNumber(basis.data?.reservePct ?? 0) })}
+            </Alert>
+          ) : (
+            <Field label={t('marking.quantity')} hint={t('marking.quantityHint', { pct: fmtNumber(org?.orderReservePct ?? 0) })}>
+              {p => <Input {...p} type="number" min={1} max={1_000_000} step={1} value={quantity} disabled={create.isPending}
+                onChange={e => setQuantity(e.target.value)} />}
+            </Field>
+          )}
+          {value ? <Alert tone="warn">{t('marking.paidWarning', { count: fmtNumber(value) })}</Alert> : null}
+          {err && <Alert tone="danger">{errorMessage(err)}</Alert>}
+        </>}
+      </DialogContent>
+    </Dialog>
+  );
+}

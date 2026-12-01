@@ -19,6 +19,7 @@ export const positions = {
     support_agent: 'Ведёт обращения клиентов (назначение по кругу)',
   },
   section: {
+    marking: "Маркировка",
     crm: 'CRM',
     trade: 'Торговля',
     stock: 'Склад',

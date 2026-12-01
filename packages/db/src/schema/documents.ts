@@ -2,7 +2,7 @@
    Связи — составные внешние ключи (workspace_id, id): запись одного арендатора не сошлётся на запись другого. */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { COUNTRY_CODES, type CountryRequisites, type FileRef } from '@erp/shared';
+import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, type CountryRequisites, type FileRef } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products, units } from './catalog';
 import { attachments } from './attachments';
@@ -284,6 +284,8 @@ export const documents = pgTable(
     workOrderKindId: uuid('work_order_kind_id'),
     /** Причина отмены заказ-наряда (состояние категории «cancelled») */
     cancelReason: text('cancel_reason'),
+    /** Причина вывода из оборота при списании маркируемого товара (п. 10 плана, задача 1381; миграция 0174) */
+    markingRetireReason: text('marking_retire_reason', { enum: MARKING_RETIRE_REASON_IDS }),
     /** Получатель имущества в эксплуатацию: участник воркспейса */
     inUseMemberId: uuid('in_use_member_id'),
     /** Получатель имущества в эксплуатацию: участок (внешний ключ не ставим: схема участков ссылается на документы) */
@@ -358,6 +360,7 @@ export const documents = pgTable(
     index('documents_supplier_portal_idx').on(t.workspaceId, t.counterpartyId, t.date.desc()).where(sql`${t.type} = 'supplier_order' and ${t.status} = 'posted'`),
     check('documents_type_chk', sql`${t.type} in ('quote','customer_order','invoice','realization','act','customer_return','supplier_order','receipt','supplier_return','stock_transfer','write_off','stock_posting','opening_stock','inventory_count','production_order','production','work_order','piecework_order','other_costs','material_allocation','tolling_receipt','tolling_report','tolling_return','sales_plan','service_day','cash_receipt','cash_payment','bank_receipt','bank_payment','advance_report','payment_request','opening_balance','payroll','payroll_statement','price_setting','landed_cost')`),
     check('documents_status_chk', sql`${t.status} in ('draft','posted','cancelled')`),
+    check('documents_marking_retire_reason_chk', sql`${t.markingRetireReason} is null or ${t.markingRetireReason} in ('defect','spoilage','samples','own_needs','loss')`),
     check('documents_state_chk', sql`${t.state} is null or ${t.state} ~ '^[a-z][a-z0-9_]*$'`),
     check('documents_operation_chk', sql`${t.operation} is null or ${t.operation} in ('transfer','in_transit','to_operation','from_operation','assembly','disassembly','processing','from_customer','supplier_refund','from_accountable','other_income','to_supplier','customer_refund','to_accountable','other_expense','money_transfer','salary_payment')`),
     // перемещение с получателем: склад-получатель задан и отличается от склада-источника
@@ -438,6 +441,9 @@ export const documentLines = pgTable(
     batchExpiresAt: date('batch_expires_at', { mode: 'string' }),
     /** Строка состава заказа на производство (перемещение материалов под заказ): FK только в миграции — схема производства ссылается на документы */
     productionComponentId: uuid('production_component_id'),
+    /** Идентификатор ВСД «Меркурия» для строки выпуска молочной продукции (задача 1379):
+        ЧЗ сверяет его при вводе в оборот. Вводится руками или вставляется из буфера — «Меркурий» не интегрируем */
+    vsdUuid: text('vsd_uuid'),
     createdAt: createdAt(),
   },
   t => [

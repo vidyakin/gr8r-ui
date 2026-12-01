@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'marking', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -87,6 +87,14 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/plm'],
     sections: ['plm'],
     settings: ['plm'],
+  }),
+  def({
+    id: 'marking',
+    requires: ['production'],
+    paths: ['/marking'],
+    sections: ['marking', 'markingOrders', 'markingCodes', 'markingDocs', 'markingSync'],
+    settings: ['marking'],
+    jobs: ['marking.poll_order', 'marking.poll_document'],
   }),
   // Добыча — подмодуль производства: взвешивания (весовая), плотность, моточасы
   def({
@@ -238,6 +246,8 @@ export interface LicenseRaw {
   planAllModules: boolean;
   /** Настройка воркспейса для тарифа «Полный» */
   plmEnabled?: boolean;
+  /** Настройка включения маркировки «Честный ЗНАК» для тарифа «Полный» */
+  markingEnabled?: boolean;
   /** Срок тарифа арендатора; null — бессрочно */
   planExpiresAt: string | null;
   /** Тариф выдан как пробный (срок — пробный период) */
@@ -277,9 +287,12 @@ export function moduleStates(l: LicenseRaw | null, now: Date = new Date()): Reco
     const planModules = resolveModules(l.planAllModules ? ['*'] : l.planModules);
     const plmOff = l.planAllModules && l.plmEnabled !== true;
     if (plmOff) planModules.delete('plm');
+    const markingOff = l.planAllModules && l.markingEnabled !== true;
+    if (markingOff) planModules.delete('marking');
     sources.push({ modules: planModules, expiresAt: l.planExpiresAt });
     for (const g of l.grants) {
       if (plmOff && g.module === 'plm') continue;
+      if (markingOff && g.module === 'marking') continue;
       sources.push({ modules: resolveModules([g.module]), expiresAt: g.expiresAt });
     }
   }

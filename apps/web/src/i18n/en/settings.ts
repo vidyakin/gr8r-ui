@@ -45,6 +45,7 @@ export const settings = {
       permissions: 'Permissions',
       agentAccess: 'Agent access',
       dataModel: 'Data model',
+      marking: "Product marking",
       plm: 'PLM',
       production: 'Production',
       organizations: 'Organizations',
@@ -678,6 +679,10 @@ export const settings = {
       title: "Enable PLM",
       hint: "Show the PLM section and engineering fields in production specifications.",
       openModule: "Open PLM",
+    },
+    marking: {
+      title: "Enable Chestny ZNAK marking",
+      hint: "Show the Marking section, DataMatrix code orders, circulation entry, and marking UPD export.",
     },
     lead: 'How the cost of your products is calculated.',
     onlyAdmins: 'Only admins can change this setting.',

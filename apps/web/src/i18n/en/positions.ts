@@ -20,6 +20,7 @@ export const positions = {
     support_agent: 'Handles customer cases (round-robin assignment)',
   },
   section: {
+    marking: "Product marking",
     crm: 'CRM',
     trade: 'Trade',
     stock: 'Stock',

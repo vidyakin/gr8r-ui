@@ -13,6 +13,7 @@ import { runNextContactsOnce } from './next-contacts';
 import { runObjectReportsOnce } from './object-reports';
 import { runAppointmentsOnce } from './appointments';
 import { runFleetOnce } from './fleet';
+import { runMarkingSyncOnce } from './marking-sync';
 import { runMrpOnce } from './mrp';
 import { scheduleIcSyncs } from './integrations-1c-sync';
 import { runIcExportsOnce } from './integrations-1c';
@@ -133,6 +134,9 @@ while (!stopping) {
       // фоновый MRP-прогон: расчёт сигналов и уведомления по критичным дефицитам/срывам
       const mrpCritical = await runMrpOnce(sql);
       if (mrpCritical) o.log(`mrp: ${mrpCritical} critical signal(s)`);
+      // маркировка: ночная синхронизация статусов кодов с ЧЗ (час — из настроек организации, раз в сутки)
+      const markingSyncs = await runMarkingSyncOnce(sql);
+      if (markingSyncs) o.log(`marking sync: ${markingSyncs} organization(s)`);
       if (appts.reminders || appts.alerts) o.log(`appointments: ${appts.reminders} reminder(s), ${appts.alerts} unclosed-day alert(s)`);
     }
     const events = await processEventsOnce(sql, o);

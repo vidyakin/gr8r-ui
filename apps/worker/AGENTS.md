@@ -15,7 +15,7 @@
 
 ## Периодические проходы
 `src/index.ts` раз в минуту: `scheduleFlowsOnce` (автоматизации по расписанию), раз в 5 минут `scheduleBankSyncs`,
-`purgeTenantsOnce`; раз в час — `runBillingOnce`, `runLoyaltyExpirationOnce`, `runNextContactsOnce`, `runAppointmentsOnce`, `runFleetOnce`, `runAttachmentGcOnce`, `runDealOverdueOnce`.
+`purgeTenantsOnce`; раз в час — `runBillingOnce`, `runLoyaltyExpirationOnce`, `runNextContactsOnce`, `runAppointmentsOnce`, `runFleetOnce`, `runAttachmentGcOnce`, `runDealOverdueOnce`, `runMarkingSyncOnce` (ночная синхронизация статусов кодов с ЧЗ, задача 1380: раз в сутки на организацию по `marking_settings.sync_hour`, повтор после ошибки — не чаще раза в час).
 Раз в минуту — `runObjectReportsOnce` (сводка о ходе объекта, задача 1277): выбирает объекты с наступившим днём и временем
 по часовому поясу воркспейса и ставит задачу `object.progress_report`; выключенный модуль `trade` и опция `construction`
 объект пропускают. Раз в минуту — `runApprovalOverdueOnce` (просрочка согласований, задача 1199): по воркспейсам с модулем `docflow` под `app_user` вызывает `scanOverdue`.

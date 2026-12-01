@@ -47,6 +47,7 @@ export const settings: Widen<typeof S> = {
       permissions: 'Permisos',
       agentAccess: 'Acceso de agentes',
       dataModel: 'Modelo de datos',
+      marking: "Marcado de productos",
       plm: 'PLM',
       production: 'Producción',
       organizations: 'Organizaciones',
@@ -680,6 +681,10 @@ export const settings: Widen<typeof S> = {
       title: "Activar PLM",
       hint: "Muestra la sección PLM y los campos de ingeniería en las listas de materiales.",
       openModule: "Abrir PLM",
+    },
+    marking: {
+      title: "Activar marcado Chestny ZNAK",
+      hint: "Muestra la sección de Marcado, pedidos de códigos DataMatrix, puesta en circulación y UPD con marcado.",
     },
     lead: 'Cómo se calcula el coste de sus productos.',
     onlyAdmins: 'Solo los administradores pueden modificar esta configuración.',

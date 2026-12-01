@@ -15,9 +15,11 @@
  * пару «сущность + тип» (последнее, с наибольшим id, и `coalesced` — сколько событий в нём). Пока поток идёт, окно продлевается.
  * Полный поток по записям — в таблице events (GET /events?since=).
  */
-import { EVENTS_CHANNEL, listenChannel, type EventEnvelope } from '@erp/db';
+import { EVENTS_CHANNEL, listenChannel, type EventEnvelope, type Sql } from '@erp/db';
+import type { Role } from '@erp/shared';
 
 import type { SessionRevoke } from './session-cache';
+import { WhiteboardCollabManager, type WhiteboardCollabOptions } from './whiteboard-collab';
 
 interface Socket {
   send(data: string): void;
@@ -25,7 +27,14 @@ interface Socket {
 }
 
 const WINDOW_MS = 100;
-type SocketIdentity = { userId: string; sessionId: string; crm?: boolean; visibleOwners?: string[] | null };
+export type SocketIdentity = {
+  userId: string;
+  userName?: string;
+  role?: Role;
+  sessionId: string;
+  crm?: boolean;
+  visibleOwners?: string[] | null;
+};
 
 type Folded<E> = Map<string, { event: E; count: number }>;
 
@@ -58,11 +67,26 @@ export class Hub {
   private stopListening: (() => Promise<void>) | null = null;
   /** Открытые окна сжатия по воркспейсам: события, пришедшие после первого, ждут конца окна */
   private windows = new Map<string, { timer: ReturnType<typeof setTimeout>; events: Folded<EventEnvelope> }>();
+  private _collab: WhiteboardCollabManager | null = null;
 
   constructor(
     private url: string,
     private windowMs = WINDOW_MS,
   ) {}
+
+  get collab(): WhiteboardCollabManager | null {
+    return this._collab;
+  }
+
+  attachCollab(sql: Sql, opts: Omit<WhiteboardCollabOptions, 'isSocketActive'> = {}): WhiteboardCollabManager {
+    if (!this._collab) {
+      this._collab = new WhiteboardCollabManager(sql, {
+        ...opts,
+        isSocketActive: (wsId, socket) => this.rooms.get(wsId)?.has(socket as Socket) ?? false,
+      });
+    }
+    return this._collab;
+  }
 
   /** Подписывается на канал событий (вызывается один раз при старте процесса) */
   async start() {
@@ -79,6 +103,7 @@ export class Hub {
   async stop() {
     for (const w of this.windows.values()) clearTimeout(w.timer);
     this.windows.clear();
+    await this._collab?.stop();
     for (const room of this.rooms.values()) for (const s of room) s.close?.();
     this.rooms.clear();
     await this.stopListening?.();
@@ -92,10 +117,15 @@ export class Hub {
     room.add(socket);
   }
 
+  getIdentity(socket: Socket): SocketIdentity | undefined {
+    return this.identities.get(socket);
+  }
+
   leave(workspaceId: string, socket: Socket) {
     const room = this.rooms.get(workspaceId);
     room?.delete(socket);
     if (room && room.size === 0) this.rooms.delete(workspaceId);
+    void this._collab?.leaveSocket(socket);
   }
 
   revokeSessions(revoke: SessionRevoke) {

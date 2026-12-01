@@ -3,7 +3,7 @@
    unit / product_category / attribute_def / product (см. data/realtime.ts). */
 import * as React from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FieldOptions, FieldType, ProductKind, VatRate } from '@erp/shared';
+import type { FieldOptions, FieldType, MarkingGroup, MarkingKind, ProductKind, VatRate } from '@erp/shared';
 import { toast } from '@/components/ui';
 import { errorMessage } from '../data/api';
 import { call, useWsId, type MetaField } from '../meta/data';
@@ -75,6 +75,10 @@ export interface Product {
   trackSerials: boolean;
   /** Партионный учёт (задача 1187) */
   trackBatches: boolean;
+  markingEnabled: boolean;
+  markingGroup: MarkingGroup | null;
+  gtin: string | null;
+  markingKind: MarkingKind;
   /** Срок годности, дней */
   shelfLifeDays: number | null;
   warrantyMonths: number | null;

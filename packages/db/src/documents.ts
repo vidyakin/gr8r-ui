@@ -49,6 +49,8 @@ import { DOCUMENT_HOOKS, DOCUMENT_CREATED_HOOKS, STATE_HOOKS, STATE_PROVIDERS, t
 import { recordEvent } from './events';
 import { counterpartyCodeFor, partnerArticlesFor } from './partner-articles';
 import { assertSameWarehouseTransfer, resolveWarehouseBins } from './warehouse-bins';
+import { assertMarkingQuantities } from './marking';
+import { assertShipmentMarkingReady, releaseShipmentCodes } from './marking-shipment';
 import { applyStockMoves, defaultPostingCost, documentCosts, documentLineCosts, loadInventorySettings, revertStockMoves, sourceMoveCosts, sourceMoveProductCosts, syncReservations, type MoveRequest } from './stock';
 import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, sourceKitComponentsOf, type DocumentLineKitItemView, type ExpandedKitComponent } from './product-kits';
 import { syncWorkOrderResources } from './planning';
@@ -202,6 +204,8 @@ interface ResolvedLine {
   batchNumber?: string | null;
   batchProducedAt?: string | null;
   batchExpiresAt?: string | null;
+  /** Идентификатор ВСД «Меркурия» строки выпуска молочной продукции (задача 1379) */
+  vsdUuid?: string | null;
   /** Строка состава заказа на производство (перемещение под заказ); undefined — оставить прежнюю, null — снять */
   productionComponentId?: string | null;
 }
@@ -270,6 +274,7 @@ async function resolveLines(db: Db, inputs: DocumentLineInput[], existing: Map<s
       batchNumber: l.batchNumber === undefined ? undefined : l.batchNumber?.trim() || null,
       batchProducedAt: l.batchProducedAt,
       batchExpiresAt: l.batchExpiresAt,
+      vsdUuid: l.vsdUuid === undefined ? undefined : l.vsdUuid?.trim() || null,
       productionComponentId: l.productionComponentId,
     };
   });
@@ -334,7 +339,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   const type = doc.type as DocumentType;
   const meta = DOCUMENT_META[type];
   const existing = await db
-    .select({ binId: documentLines.binId, toBinId: documentLines.toBinId, id: documentLines.id, productId: documentLines.productId, vatRate: documentLines.vatRate, unitCode: documentLines.unitCode, unitFactor: documentLines.unitFactor, price: documentLines.price, discountPct: documentLines.discountPct, stockRole: documentLines.stockRole, costItemId: documentLines.costItemId, workCenterId: documentLines.workCenterId, groupName: documentLines.groupName, shipBy: documentLines.shipBy, batchNumber: documentLines.batchNumber, batchProducedAt: documentLines.batchProducedAt, batchExpiresAt: documentLines.batchExpiresAt, productionComponentId: documentLines.productionComponentId })
+    .select({ binId: documentLines.binId, toBinId: documentLines.toBinId, id: documentLines.id, productId: documentLines.productId, vatRate: documentLines.vatRate, unitCode: documentLines.unitCode, unitFactor: documentLines.unitFactor, price: documentLines.price, discountPct: documentLines.discountPct, stockRole: documentLines.stockRole, costItemId: documentLines.costItemId, workCenterId: documentLines.workCenterId, groupName: documentLines.groupName, shipBy: documentLines.shipBy, batchNumber: documentLines.batchNumber, batchProducedAt: documentLines.batchProducedAt, batchExpiresAt: documentLines.batchExpiresAt, vsdUuid: documentLines.vsdUuid, productionComponentId: documentLines.productionComponentId })
     .from(documentLines)
     .where(eq(documentLines.documentId, doc.id));
   const existingIds = new Set(existing.map(e => e.id));
@@ -349,6 +354,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   const prevBatch = new Map(existing.map(e => [e.id, e.batchNumber]));
   const prevBatchProduced = new Map(existing.map(e => [e.id, e.batchProducedAt]));
   const prevBatchExpires = new Map(existing.map(e => [e.id, e.batchExpiresAt]));
+  const prevVsd = new Map(existing.map(e => [e.id, e.vsdUuid]));
   const prevComponent = new Map(existing.map(e => [e.id, e.productionComponentId]));
   const { pack, defaultVatRate } = await organizationVatDefaults(db, doc.organizationId);
   const resolved = await resolveLines(db, inputs, prevLine, type, pack, defaultVatRate, keepHistoricalVat);
@@ -360,6 +366,7 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
   // заказ покупателя: комбинация значений параметров с флажком «разрез склада» даёт вариант товара.
   // Вариант создаётся лениво (первый заказ комбинации) и заменяет товар в строке: склад, резервы и документы работают по нему
   if (type === 'customer_order') await resolveLineVariants(db, ctx, resolved);
+  await assertMarkingQuantities(db, ctx.workspaceId, doc.organizationId, resolved.map(l => ({ productId: l.productId, qty: dec(l.qty) })));
   await assertRefs(db, { costItemId: resolved.find(l => l.costItemId)?.costItemId ?? null, workCenterId: resolved.find(l => l.workCenterId)?.workCenterId ?? null });
   if (type === 'stock_transfer') await assertTransferComponents(db, resolved.filter(l => l.productionComponentId));
   const keep = new Set(resolved.map(l => l.id));
@@ -400,6 +407,8 @@ async function saveLines(db: Db, ctx: DocCtx, doc: DocumentRow, inputs: Document
       batchNumber: l.batchNumber === undefined ? prevBatch.get(l.id) ?? null : l.batchNumber,
       batchProducedAt: l.batchProducedAt === undefined ? prevBatchProduced.get(l.id) ?? null : l.batchProducedAt,
       batchExpiresAt: l.batchExpiresAt === undefined ? prevBatchExpires.get(l.id) ?? null : l.batchExpiresAt,
+      // ВСД строки выпуска (задача 1379): undefined — не трогаем, null — очищаем
+      vsdUuid: l.vsdUuid === undefined ? prevVsd.get(l.id) ?? null : l.vsdUuid,
       // ссылка на строку состава заказа (только перемещение): undefined — не трогаем, null — снимаем
       productionComponentId: type !== 'stock_transfer' ? null : l.productionComponentId === undefined ? prevComponent.get(l.id) ?? null : l.productionComponentId,
     };
@@ -1106,6 +1115,9 @@ export async function postDocument(db: Db, ctx: DocCtx, id: string): Promise<str
     if (base && base.status !== 'posted' && base.type !== 'work_order') throw new DomainError(422, 'base_not_posted', `Post the basis document${base.number ? ` ${base.number}` : ''} first`);
   }
   const lines = await recalcLines(db, doc);
+  await assertMarkingQuantities(db, ctx.workspaceId, doc.organizationId, lines.map(l => ({ productId: l.productId, qty: dec(l.qty) })));
+  // маркировка (задача 1382, п. 12): отгрузка поэкземплярного товара требует кодов по количеству строки
+  if (type === 'realization') await assertShipmentMarkingReady(db, ctx, doc, lines);
   // статью затрат несут только строки-услуги поступления — товар двигает склад, услуга становится косвенной затратой
   await assertServiceCostItems(db, type, lines);
   const hook = DOCUMENT_HOOKS[type];
@@ -1300,6 +1312,9 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   }
   // свои проверки типа документа: например, промежуточный этап нельзя снимать, если следующий уже выполнен
   if (!opts.repost) await DOCUMENT_HOOKS[type]?.beforeUnpost?.(db, ctx, doc);
+  // маркировка (задача 1382): отмена проведения освобождает привязанные коды — их можно отгрузить другим документом.
+  // При repost документ сразу проводится заново, поэтому привязка остаётся.
+  if (!opts.repost) await releaseShipmentCodes(db, ctx, id);
   // отмена проведения возвращает движения склада (у внутренних документов — обе стороны перемещения)
   await revertStockMoves(db, ctx.workspaceId, id, await loadInventorySettings(db, ctx.workspaceId));
   // прослеживаемость партий (задача 1253): связи документа больше не действительны
