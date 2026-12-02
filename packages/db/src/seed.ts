@@ -17,6 +17,7 @@ import { ensurePriceKinds } from './pricing';
 import { seedLoyalty } from './seed-loyalty';
 import { seedPricing } from './seed-pricing';
 import { seedMarking } from './seed-marking';
+import { seedEdo } from './seed-edo';
 import { seedRepeatSales } from './seed-repeat-sales';
 import { seedPositions } from './seed-positions';
 import { seedDepartments } from './seed-departments';
@@ -419,6 +420,7 @@ export async function seedDemoWorkspace(db: Db, wsId: string, ownerUserId: strin
   // косметики, печать этикеток, выпуск с ВСД, списание брака, реализация с кодами и ночная синхронизация
   opts.log?.('сид: маркировка «Честный ЗНАК» (демо на тестовом контуре)');
   await seedMarking(db, wsId, U(d.me), { customerId: U('co10'), supplierId: U('co8'), log: opts.log });
+  await seedEdo(db, wsId, U(d.me), { customerId: U('co10'), supplierId: U('co8'), log: opts.log });
 
   await db.insert(events).values({ workspaceId: wsId, type: 'workspace.seeded', entity: 'workspace', recordId: wsId, actorId: U(d.me), payload: { tasks: d.tasks.length, deals: crm.deals.length, documents: docs.documents } });
   return { tasks: d.tasks.length, projects: d.projects.length, deals: crm.deals.length, metaFields };

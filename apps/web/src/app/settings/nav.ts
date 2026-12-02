@@ -26,6 +26,7 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
       ['production', 'production', Factory],
       ['plm', 'plm', Layers],
       ['marking', 'marking', ScanBarcode],
+      ['edo', 'edo', Stamp],
       ['organizations', 'organizations', Building2],
       ['warehouses', 'warehouses', Warehouse],
       ['cost-items', 'costItems', Tags],

@@ -38,6 +38,7 @@ const TeamPage = lazyPage(() => import('./pages/TeamPage'), 'TeamPage');
 const TeamsPage = lazyPage(() => import('./pages/TeamPage'), 'TeamsPage');
 const TotpEnrollmentPage = lazyPage(() => import('./settings/security'), 'TotpEnrollmentPage');
 const MarkingPage = lazyPage(() => import('./marking/MarkingPage'), 'MarkingPage');
+const EdoPage = lazyPage(() => import('./edo/EdoPage'), 'EdoPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const UpgradePage = lazyPage(() => import('./licensing/UpgradePage'), 'UpgradePage');
 const ChangelogPage = lazyPage(() => import('./changelog/ChangelogPage'), 'ChangelogPage');
@@ -248,6 +249,7 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.production.path, element: <ProductionPage /> },
   { path: SECTIONS.marking.path, element: <MarkingPage /> },
   { path: SECTIONS.markingCodes.path, element: <MarkingPage /> },
+  { path: SECTIONS.edo.path, element: <EdoPage /> },
   { path: SECTIONS.plm.path, element: <PlmPage /> },
   { path: SECTIONS.workCenters.path, element: <WorkCentersPage /> },
   { path: SECTIONS.defectReasons.path, element: <DefectReasonsPage /> },

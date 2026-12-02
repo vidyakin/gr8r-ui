@@ -38,6 +38,7 @@
 - [Виды цен и прайс-листы](architecture/pricing.md)
 - [Контрагенты и организации (Россия)](architecture/counterparties.md)
 - [Документы продаж и закупок](architecture/documents.md)
+- [Электронный документооборот (ЭДО)](architecture/edo.md) — Контур.Диадок, СБИС, ЭДО Лайт, УПД 5.03, МЧД, браузерная подпись УКЭП (сессия #77)
 - [Внутренние складские документы](architecture/internal-documents.md)
 - [Склад](architecture/stock.md)
 - [Договоры, тарифные планы и биллинг](architecture/billing.md)

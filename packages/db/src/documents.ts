@@ -51,6 +51,7 @@ import { counterpartyCodeFor, partnerArticlesFor } from './partner-articles';
 import { assertSameWarehouseTransfer, resolveWarehouseBins } from './warehouse-bins';
 import { assertMarkingQuantities } from './marking';
 import { assertShipmentMarkingReady, releaseShipmentCodes } from './marking-shipment';
+import { assertDocumentNotSentToEdo } from './edo/outgoing';
 import { applyStockMoves, defaultPostingCost, documentCosts, documentLineCosts, loadInventorySettings, revertStockMoves, sourceMoveCosts, sourceMoveProductCosts, syncReservations, type MoveRequest } from './stock';
 import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, sourceKitComponentsOf, type DocumentLineKitItemView, type ExpandedKitComponent } from './product-kits';
 import { syncWorkOrderResources } from './planning';
@@ -1312,6 +1313,8 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   }
   // свои проверки типа документа: например, промежуточный этап нельзя снимать, если следующий уже выполнен
   if (!opts.repost) await DOCUMENT_HOOKS[type]?.beforeUnpost?.(db, ctx, doc);
+  // ЭДО (задача 1528): отправленный/подписанный документ ЭДО блокирует отмену проведения до аннулирования
+  if (!opts.repost) await assertDocumentNotSentToEdo(db, ctx.workspaceId, id);
   // маркировка (задача 1382): отмена проведения освобождает привязанные коды — их можно отгрузить другим документом.
   // При repost документ сразу проводится заново, поэтому привязка остаётся.
   if (!opts.repost) await releaseShipmentCodes(db, ctx, id);

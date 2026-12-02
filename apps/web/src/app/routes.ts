@@ -143,6 +143,7 @@ export const SECTIONS = {
   production: { path: '/production', name: 'Production', icon: Factory },
   marking: { path: '/marking', name: 'Product marking', icon: ScanBarcode },
   markingCodes: { path: '/marking/codes', name: 'Marking codes', icon: ScanBarcode },
+  edo: { path: '/edo', name: 'EDO', icon: FileStack },
   plm: { path: '/plm', name: 'PLM', icon: FileStack },
   suppliers: { path: '/production/suppliers', name: 'Suppliers', icon: Building2 },
   productionOrders: { path: '/production/orders', name: 'Production orders', icon: ClipboardList },

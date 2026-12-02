@@ -35,6 +35,7 @@ import { useBillingBreakdown, useContracts } from './billing-data';
 import { WorkOrderPanel } from './work-orders';
 import { SerialsButton } from './serials-ui';
 import { MarkingCodesButton, UpdXmlButton, shipmentLinesById, useMarkingShipment, type ShipmentMarking } from './marking-shipment';
+import { EdoSendButton } from './edo-send';
 import { BatchButton } from './batch-ui';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
@@ -1284,6 +1285,7 @@ function DocumentView({ doc }: { doc: DocDetail }) {
           {doc.type === 'realization' && markingShipment.data?.marked && (
             <UpdXmlButton doc={doc} ready={markingShipment.data.ready} />
           )}
+          <EdoSendButton doc={doc} />
           {canPrint && !!printForms.length && (
             <Menu>
               <MenuTrigger asChild>

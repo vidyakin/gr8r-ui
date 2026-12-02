@@ -15,6 +15,7 @@ import { runAppointmentsOnce } from './appointments';
 import { runCarrierSyncOnce } from './delivery-carriers';
 import { runFleetOnce } from './fleet';
 import { runMarkingSyncOnce } from './marking-sync';
+import { runEdoSyncOnce } from './edo-sync';
 import { runMrpOnce } from './mrp';
 import { scheduleIcSyncs } from './integrations-1c-sync';
 import { runIcExportsOnce } from './integrations-1c';
@@ -141,6 +142,9 @@ while (!stopping) {
       // маркировка: ночная синхронизация статусов кодов с ЧЗ (час — из настроек организации, раз в сутки)
       const markingSyncs = await runMarkingSyncOnce(sql);
       if (markingSyncs) o.log(`marking sync: ${markingSyncs} organization(s)`);
+      // ЭДО: периодический опрос статусов и входящих документов по активным подключениям
+      const edoSyncs = await runEdoSyncOnce(sql);
+      if (edoSyncs) o.log(`edo sync: ${edoSyncs} connection(s)`);
       if (appts.reminders || appts.alerts) o.log(`appointments: ${appts.reminders} reminder(s), ${appts.alerts} unclosed-day alert(s)`);
     }
     const events = await processEventsOnce(sql, o);

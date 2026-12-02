@@ -1184,6 +1184,13 @@
       "when": 1798599600000,
       "tag": "0179_wms_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798686000000,
+      "tag": "0180_edo_foundation",
+      "breakpoints": true
     }
   ]
 }
