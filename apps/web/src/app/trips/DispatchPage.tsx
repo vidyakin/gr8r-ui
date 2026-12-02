@@ -40,7 +40,16 @@ function DeliveryCard({ d, targets, onPlace }: { d: DispatchDelivery; targets: {
         e.dataTransfer.effectAllowed = 'move';
       }}
       className="panel plain"
-      style={{ padding: '8px 10px', cursor: 'grab', display: 'flex', gap: 8, alignItems: 'flex-start' }}
+      style={{
+        padding: '10px 12px',
+        cursor: 'grab',
+        display: 'flex',
+        gap: 8,
+        alignItems: 'flex-start',
+        border: '1px solid var(--border-strong)',
+        borderRadius: 8,
+        background: 'var(--surface)',
+      }}
     >
       <GripVertical size={14} className="faint" style={{ marginTop: 3, flex: 'none' }} />
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -106,8 +115,9 @@ function TripBar({ trip, date, over, onOpen, onDropDelivery }: { trip: DispatchT
           padding: '4px 8px',
           borderRadius: 6,
           cursor: 'pointer',
-          border: `1px solid ${hot ? 'var(--accent)' : trip.overloads.length || over ? 'var(--red)' : 'var(--line)'}`,
-          background: hot ? 'var(--accent-soft, var(--hover))' : 'var(--panel-2, var(--hover))',
+          border: `1px solid ${hot ? 'var(--accent)' : trip.overloads.length || over ? 'var(--red)' : 'var(--border-strong)'}`,
+          background: hot ? 'var(--accent-soft, var(--hover))' : 'var(--surface)',
+          boxShadow: 'var(--shadow-card)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -236,9 +246,11 @@ export function DispatchPage() {
         }
       />
       {run && <RunBanner run={run} />}
-      <div style={{ display: 'flex', gap: 16, padding: '0 var(--gutter) 24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 20, padding: '18px var(--gutter) 24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <section style={{ flex: '0 0 320px', maxWidth: '100%' }} className="stack">
-          <div className="label" style={{ marginBottom: 8 }}>{t('trips.dispatch.unassigned')} · {board.unassigned.length}</div>
+          <h2 style={{ margin: '4px 0 12px', fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>
+            {t('trips.dispatch.unassigned')} · {board.unassigned.length}
+          </h2>
           <div className="stack" style={{ gap: 8 }}>
             {board.unassigned.length === 0 && <div className="muted">{t('trips.dispatch.noUnassigned')}</div>}
             {board.unassigned.map(d => (
@@ -247,9 +259,9 @@ export function DispatchPage() {
           </div>
         </section>
         <section style={{ flex: '1 1 520px', minWidth: 0 }}>
-          <div className="label" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: '4px 0 12px', fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>
             {t('trips.dispatch.vehicles')} · {fmtDate(parse(date), true)}
-          </div>
+          </h2>
           {board.vehicles.length === 0 && <div className="muted">{t('trips.dispatch.noVehicles')}</div>}
           <div className="row muted" style={{ marginLeft: 150, position: 'relative', height: 16, fontSize: 11 }} aria-hidden="true">
             {hours.filter(h => (h - FROM_H) % 2 === 0).map(h => (
@@ -284,9 +296,10 @@ export function DispatchPage() {
                       position: 'relative',
                       flex: 1,
                       minHeight: 78,
-                      borderRadius: 6,
-                      border: `1px ${hotLane === v.id ? 'solid var(--accent)' : 'dashed var(--line)'}`,
-                      backgroundImage: 'repeating-linear-gradient(90deg, transparent 0, transparent calc(12.5% - 1px), var(--line) calc(12.5% - 1px), var(--line) 12.5%)',
+                      borderRadius: 8,
+                      border: `1px ${hotLane === v.id ? 'solid var(--accent)' : 'dashed var(--border-strong)'}`,
+                      backgroundColor: 'var(--bg-subtle, transparent)',
+                      backgroundImage: 'repeating-linear-gradient(90deg, transparent 0, transparent calc(12.5% - 1px), var(--border) calc(12.5% - 1px), var(--border) 12.5%)',
                     }}
                   >
                     {trips.length === 0 && <span className="muted" style={{ position: 'absolute', left: 10, top: 28, fontSize: 12 }}>{hotLane === v.id ? t('trips.dispatch.drop') : t('trips.dispatch.free')}</span>}
@@ -303,13 +316,23 @@ export function DispatchPage() {
                   <b>{t('trips.hiredLane')}</b>
                   <div className="muted trunc" style={{ fontSize: 12 }}>{trip.carrierName ?? '—'}</div>
                 </div>
-                <div style={{ position: 'relative', flex: 1, minHeight: 78, borderRadius: 6, border: '1px dashed var(--line)' }}>
+                <div
+                  style={{
+                    position: 'relative',
+                    flex: 1,
+                    minHeight: 78,
+                    borderRadius: 8,
+                    border: '1px dashed var(--border-strong)',
+                    backgroundColor: 'var(--bg-subtle, transparent)',
+                    backgroundImage: 'repeating-linear-gradient(90deg, transparent 0, transparent calc(12.5% - 1px), var(--border) calc(12.5% - 1px), var(--border) 12.5%)',
+                  }}
+                >
                   <TripBar trip={trip} date={date} over={false} onOpen={() => setOpen({ id: trip.id })} onDropDelivery={id => void place(board, id, { tripId: trip.id })} />
                 </div>
               </div>
             ))}
           </div>
-          <div className="label" style={{ margin: '16px 0 8px' }}>{t('trips.dispatch.map')}</div>
+          <h2 style={{ margin: '24px 0 12px', fontSize: 16, fontWeight: 600, lineHeight: 1.3 }}>{t('trips.dispatch.map')}</h2>
           <RouteMapView
             height={380}
             routes={board.trips.map((x, i) => ({ id: x.id, color: tripColor(i), label: `${x.number} · ${x.plate || x.carrierName || ''}`, stops: mapStops(x.stops) }))}
