@@ -14,6 +14,62 @@ interface ChatMsg {
 }
 
 const MAX_API_MESSAGES_BYTES = 14_000;
+const SESSION_STORAGE_KEY = 'futureerp.chat.session.v1';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Генератор UUID v4 с fallback для WebView / браузеров без crypto.randomUUID */
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function loadStoredSession(): { sessionId: string; messages: ChatMsg[] } {
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(SESSION_STORAGE_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as { sessionId?: unknown; messages?: unknown };
+      const sid = typeof parsed.sessionId === 'string' && UUID_RE.test(parsed.sessionId) ? parsed.sessionId : generateUuid();
+      const msgs: ChatMsg[] = Array.isArray(parsed.messages)
+        ? parsed.messages
+            .filter(
+              (m): m is ChatMsg =>
+                Boolean(m) &&
+                typeof m === 'object' &&
+                ((m as ChatMsg).role === 'user' || (m as ChatMsg).role === 'assistant') &&
+                typeof (m as ChatMsg).content === 'string' &&
+                (m as ChatMsg).content.length > 0,
+            )
+            .slice(-30)
+            .map((m, i) => ({ id: i + 1, role: m.role, content: m.content, truncated: Boolean(m.truncated) }))
+        : [];
+      return { sessionId: sid, messages: msgs };
+    }
+  } catch {
+    /* приватный режим или повреждённый JSON */
+  }
+  return { sessionId: generateUuid(), messages: [] };
+}
+
+function saveStoredSession(sessionId: string, messages: ChatMsg[]): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    const clean = messages.filter(m => m.content.length > 0).slice(-30);
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ sessionId, messages: clean }));
+  } catch {
+    /* игнорируем квоту или приватный режим */
+  }
+}
 
 function buildApiMessages(
   history: Array<{ role: 'user' | 'assistant'; content: string }>,
@@ -122,15 +178,18 @@ export default function ChatWidget({ locale = DEFAULT_LOCALE }: { locale?: Local
   const [open, setOpen] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [customGreeting, setCustomGreeting] = React.useState<string | null>(null);
-  const [messages, setMessages] = React.useState<ChatMsg[]>([]);
+  const initialSession = React.useMemo(() => loadStoredSession(), []);
+  const [messages, setMessages] = React.useState<ChatMsg[]>(initialSession.messages);
   const [input, setInput] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const nextId = React.useRef(1);
-  const sessionIdRef = React.useRef<string>(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '',
-  );
+  const nextId = React.useRef(initialSession.messages.length + 1);
+  const sessionIdRef = React.useRef<string>(initialSession.sessionId);
+
+  React.useEffect(() => {
+    saveStoredSession(sessionIdRef.current, messages);
+  }, [messages]);
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const fabRef = React.useRef<HTMLButtonElement | null>(null);
