@@ -11,8 +11,8 @@
     {
       "id": "dispatch-and-trips",
       "title": "Диспетчер доставок, рейсы и маршрутизация",
-      "summary": "Доставки из заказов и реализаций с окнами времени и весом, перетаскивание на рейсы и машины, оптимизация маршрутов OSRM/VROOM, путевые листы и рабочее место водителя.",
-      "aiSummary": "Delivery details (address, time window, weight, client price/cost), dispatcher drag-and-drop onto trips and vehicles, waybills/route sheets, driver mobile workplace, and OSRM/VROOM route optimization.",
+      "summary": "Доставки из заказов и реализаций с окнами времени и весом, перетаскивание на рейсы и машины, оптимизация маршрутов OSRM/VROOM, путевые листы, транспортные накладные (ТН) и рабочее место водителя.",
+      "aiSummary": "Delivery details (address, time window, weight, client price/cost), dispatcher drag-and-drop onto trips and vehicles, waybills/route sheets, transport waybills (TN) with sequential numbering and print forms (direct ETRN / GIS EPD under 140-FZ via Kontur.Logistika / SBIS is planned on top of our built-in EDO module), driver mobile workplace, and OSRM/VROOM route optimization.",
       "uiRoute": "/logistics/dispatch",
       "status": "live"
     },
@@ -23,6 +23,14 @@
       "aiSummary": "Fleet and driver document expiry tracking, fuel/maintenance/fines, transport orders, and trip profitability analytics.",
       "uiRoute": "/logistics/fleet",
       "status": "live"
+    },
+    {
+      "id": "transport-waybill-epd",
+      "title": "Транспортная накладная и ЭПД / ЭТрН (ГИС ЭПД, 140-ФЗ)",
+      "summary": "Сквозная нумерация и печатная форма транспортной накладной (ТН) из рейсов и доставок уже работают; прямая отправка электронных ТрН (ЭТрН, титулы Т1–Т4) в ГИС ЭПД через операторов ИС ЭПД (Контур.Логистика, СБИС) — в ближайшем плане поверх готового модуля ЭДО.",
+      "aiSummary": "Transport waybills (TN) with sequential numbering and print forms from trips/deliveries are live; direct Electronic Transport Waybill (ETRN / GIS EPD under Federal Law 140-FZ, titles T1–T4) integration via Kontur.Logistika / SBIS is planned on top of the built-in EDO foundation (browser CryptoPro QES + MCHD).",
+      "uiRoute": "/logistics/trips",
+      "status": "planned"
     }
   ],
   "architecture": {
@@ -45,5 +53,5 @@
     "packages/db/src/trips.ts",
     "packages/db/src/transport-orders.ts"
   ],
-  "verified": "5ff324a19e"
+  "verified": "9425d4a559"
 }

@@ -14,7 +14,7 @@
 | **Услуги и сервис** (`services`) | Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг) | 3 | [services.md](architecture/services.md) | `5ff324a19e` |
 | **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 14 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md), [marking.md](architecture/marking.md) | `3b4c6b453a` |
 | **Торговля, склад и финансы** (`sales`) | Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства | 4 | [documents.md](architecture/documents.md), [payments.md](architecture/payments.md), [edo.md](architecture/edo.md) | `7d217129dd` |
-| **Логистика и автопарк** (`logistics`) | Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок | 2 | [fleet.md](architecture/fleet.md), [delivery.md](architecture/delivery.md) | `5ff324a19e` |
+| **Логистика и автопарк** (`logistics`) | Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок | 3 | [fleet.md](architecture/fleet.md), [delivery.md](architecture/delivery.md) | `9425d4a559` |
 | **Автоматизации и интеграции** (`automations`) | Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData | 3 | [automations.md](architecture/automations.md), [integrations-1c.md](architecture/integrations-1c.md) | `f4dbd6b3e2` |
 | **Зарплата и начисления** (`payroll`) | Рабочий контур управленческих начислений (оклад, табель, сдельщина, рейсы, % продаж) | 1 | [payroll.md](architecture/payroll.md) | `5ff324a19e` |
 | **ИИ-сотрудники** (`ai_employees`) | ИИ-команды заказчиков, ассистенты отделов и ручное согласование | 4 | [ai-employees.md](architecture/ai-employees.md) | `f4dbd6b3e2` |
@@ -127,8 +127,9 @@
 
 | Возможность | Описание | Экран (UI) | Задача |
 | --- | --- | --- | --- |
-| **Диспетчер доставок, рейсы и маршрутизация** | Доставки из заказов и реализаций с окнами времени и весом, перетаскивание на рейсы и машины, оптимизация маршрутов OSRM/VROOM, путевые листы и рабочее место водителя. | `/logistics/dispatch` | — |
+| **Диспетчер доставок, рейсы и маршрутизация** | Доставки из заказов и реализаций с окнами времени и весом, перетаскивание на рейсы и машины, оптимизация маршрутов OSRM/VROOM, путевые листы, транспортные накладные (ТН) и рабочее место водителя. | `/logistics/dispatch` | — |
 | **Автопарк, контроль документов и экономика рейсов** | Учёт машин и водителей, напоминания по ОСАГО/правам/техосмотру, ГСМ, ТО, ремонты, штрафы, заявки на перевозку и маржинальность рейсов. | `/logistics/fleet` | — |
+| **Транспортная накладная и ЭПД / ЭТрН (ГИС ЭПД, 140-ФЗ)** | Сквозная нумерация и печатная форма транспортной накладной (ТН) из рейсов и доставок уже работают; прямая отправка электронных ТрН (ЭТрН, титулы Т1–Т4) в ГИС ЭПД через операторов ИС ЭПД (Контур.Логистика, СБИС) — в ближайшем плане поверх готового модуля ЭДО. | `/logistics/trips` | — |
 
 **Таблицы БД:** `deliveries`, `fleet_vehicles`, `fleet_trips`, `transport_orders` · **Воркеры:** `fleet`
 
