@@ -1,6 +1,6 @@
 /* Плавающий виджет ИИ-консультанта: SSE-стриминг + JSON fallback, XSS-безопасный рендер */
 import * as React from 'react';
-import { ArrowUpRight, Maximize2, MessageSquare, Minimize2, SendHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Maximize2, MessageSquare, Minimize2, SendHorizontal, Sparkles, X } from 'lucide-react';
 import { DEFAULT_LOCALE, type Locale } from '../i18n';
 import { getChatStrings } from '../i18n/chat';
 import { getVisitorName } from './visitor-id';
@@ -10,6 +10,25 @@ interface ChatMsg {
   id: number;
   role: 'user' | 'assistant';
   content: string;
+  truncated?: boolean;
+}
+
+const MAX_API_MESSAGES_BYTES = 14_000;
+
+function buildApiMessages(
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+): Array<{ role: 'user' | 'assistant'; content: string }> {
+  const prepared = history
+    .slice(-10)
+    .map(({ role, content }) => ({
+      role,
+      content: role === 'user' ? content.slice(0, 800) : content.length > 3500 ? content.slice(-3500) : content,
+    }));
+  const enc = new TextEncoder();
+  while (prepared.length > 1 && enc.encode(JSON.stringify(prepared)).length > MAX_API_MESSAGES_BYTES) {
+    prepared.shift();
+  }
+  return prepared;
 }
 
 const ALLOWED_ORIGIN = 'https://future-erp.ru/';
@@ -155,25 +174,21 @@ export default function ChatWidget({ locale = DEFAULT_LOCALE }: { locale?: Local
     if (open && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [open, messages, busy, error]);
 
-  const sendMessage = async (raw: string) => {
-    const text = raw.trim();
-    if (!text || busy) return;
-    const userId = nextId.current++;
-    const botId = nextId.current++;
-    const history = [...messages, { id: userId, role: 'user' as const, content: text }];
-
-    setError(null);
-    setInput('');
-    setBusy(true);
-    setMessages([...history, { id: botId, role: 'assistant', content: '' }]);
-
+  const streamReply = async (
+    apiMessages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    botId: number,
+    isContinuation: boolean,
+  ) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
     const dropEmptyBot = () =>
       setMessages(prev => prev.filter(m => !(m.id === botId && !m.content)));
+    const markTruncated = (flag: boolean) =>
+      setMessages(prev => prev.map(m => (m.id === botId ? { ...m, truncated: flag } : m)));
 
+    let gotText = false;
     try {
       const res = await fetch(CHAT_URL, {
         method: 'POST',
@@ -184,27 +199,33 @@ export default function ChatWidget({ locale = DEFAULT_LOCALE }: { locale?: Local
           visitorName: typeof window !== 'undefined' ? getVisitorName() : undefined,
           pageUrl: typeof window !== 'undefined' ? window.location.pathname : undefined,
           locale,
-          messages: history
-            .slice(-10)
-            .map(({ role, content }) => ({ role, content: content.slice(0, role === 'user' ? 800 : 3500) })),
+          messages: buildApiMessages(apiMessages),
           stream: true,
           website: trapRef.current?.value ?? '',
         }),
       });
 
       if (!res.ok) {
-        dropEmptyBot();
+        if (isContinuation) markTruncated(true);
+        else dropEmptyBot();
         setError(res.status === 429 ? c.errRateLimit : res.status === 503 ? c.errUnavailable : c.errGeneric);
         return;
       }
 
       const ct = res.headers.get('content-type') ?? '';
       if (ct.includes('application/json')) {
-        const data = (await res.json()) as { reply?: string };
+        const data = (await res.json()) as { reply?: string; truncated?: boolean };
         if (typeof data.reply === 'string' && data.reply) {
-          setMessages(prev => prev.map(m => (m.id === botId ? { ...m, content: data.reply! } : m)));
+          setMessages(prev =>
+            prev.map(m =>
+              m.id === botId
+                ? { ...m, content: m.content + data.reply!, truncated: Boolean(data.truncated) }
+                : m,
+            ),
+          );
         } else {
-          dropEmptyBot();
+          if (isContinuation) markTruncated(true);
+          else dropEmptyBot();
           setError(c.errGeneric);
         }
         return;
@@ -212,48 +233,98 @@ export default function ChatWidget({ locale = DEFAULT_LOCALE }: { locale?: Local
 
       const reader = res.body?.getReader();
       if (!reader) {
-        dropEmptyBot();
+        if (isContinuation) markTruncated(true);
+        else dropEmptyBot();
         setError(c.errGeneric);
         return;
       }
 
       const decoder = new TextDecoder();
       let buf = '';
-      let gotText = false;
+      let sawDone = false;
+      let isTruncated = false;
+
+      const handleLine = (rawLine: string) => {
+        const line = rawLine.replace(/\r$/, '');
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload) return;
+        if (payload === '[DONE]') {
+          sawDone = true;
+          return;
+        }
+        try {
+          const parsed = JSON.parse(payload) as { delta?: string; reply?: string; truncated?: boolean };
+          if (parsed.truncated === true) isTruncated = true;
+          const chunk = parsed.delta ?? parsed.reply ?? '';
+          if (chunk) {
+            gotText = true;
+            setMessages(prev => prev.map(m => (m.id === botId ? { ...m, content: m.content + chunk } : m)));
+          }
+        } catch {
+          /* пропускаем неполный или служебный кадр */
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
         buf += decoder.decode(value, { stream: true });
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
-        for (const rawLine of lines) {
-          const line = rawLine.replace(/\r$/, '');
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(payload) as { delta?: string; reply?: string };
-            const chunk = parsed.delta ?? parsed.reply ?? '';
-            if (chunk) {
-              gotText = true;
-              setMessages(prev => prev.map(m => (m.id === botId ? { ...m, content: m.content + chunk } : m)));
-            }
-          } catch {
-            /* пропускаем неполный или служебный кадр */
-          }
-        }
+        for (const rawLine of lines) handleLine(rawLine);
       }
+      buf += decoder.decode();
+      if (buf) {
+        for (const rawLine of buf.split('\n')) handleLine(rawLine);
+      }
+
       if (!gotText) {
-        dropEmptyBot();
+        if (isContinuation) markTruncated(true);
+        else dropEmptyBot();
         setError(c.errGeneric);
+      } else if (isTruncated || !sawDone) {
+        markTruncated(true);
       }
     } catch (err) {
       if ((err as { name?: string }).name === 'AbortError') return;
-      dropEmptyBot();
-      setError(c.errGeneric);
+      if (gotText) {
+        markTruncated(true);
+      } else {
+        if (isContinuation) markTruncated(true);
+        else dropEmptyBot();
+        setError(c.errGeneric);
+      }
     } finally {
       setBusy(false);
     }
+  };
+
+  const sendMessage = async (raw: string) => {
+    const text = raw.trim();
+    if (!text || busy) return;
+    const userId = nextId.current++;
+    const botId = nextId.current++;
+    const cleaned = messages.map(m => (m.truncated ? { ...m, truncated: false } : m));
+    const history = [...cleaned, { id: userId, role: 'user' as const, content: text }];
+
+    setError(null);
+    setInput('');
+    setBusy(true);
+    setMessages([...history, { id: botId, role: 'assistant', content: '' }]);
+    await streamReply(history, botId, false);
+  };
+
+  const continueMessage = async (botId: number) => {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    setMessages(prev => prev.map(m => (m.id === botId ? { ...m, truncated: false } : m)));
+    const apiMessages = [
+      ...messages.map(({ role, content }) => ({ role, content })),
+      { role: 'user' as const, content: c.continuePrompt },
+    ];
+    await streamReply(apiMessages, botId, true);
   };
 
   return (
@@ -300,11 +371,17 @@ export default function ChatWidget({ locale = DEFAULT_LOCALE }: { locale?: Local
               </div>
             )}
 
-            {messages.map(m => (
+            {messages.map((m, idx) => (
               <div key={m.id} className={`hc-msg ${m.role === 'user' ? 'hc-msg-user' : 'hc-msg-bot'}`}>
                 <div className="hc-bubble">
                   {m.content ? renderMessage(m.content) : <span className="hc-thinking">{c.thinking}</span>}
                 </div>
+                {!busy && idx === messages.length - 1 && m.role === 'assistant' && m.truncated && (
+                  <button type="button" className="hc-continue" onClick={() => void continueMessage(m.id)}>
+                    <span>{c.continueBtn}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             ))}
 

@@ -85,6 +85,17 @@
 
 .hc-thinking { color: var(--h-ink-3); font-size: 13px; font-style: italic; }
 
+/* Кнопка продолжения обрезанного ответа */
+.hc-continue {
+  align-self: flex-start; margin-top: 6px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--h-accent); background: var(--h-accent-soft, #ecefff); color: var(--h-accent);
+  font: 600 12px/1.2 'Geist', system-ui, sans-serif; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.hc-continue:hover { background: var(--h-accent); color: #fff; }
+.hc-continue:disabled { opacity: .5; cursor: not-allowed; }
+
 /* Быстрые подсказки */
 .hc-starters { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .hc-chip {

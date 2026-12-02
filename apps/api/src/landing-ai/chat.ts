@@ -57,7 +57,11 @@ export function honeypotReply(locale: LandingLocale): string {
 const aiUnavailable = () => new AppError(503, 'ai_unavailable', 'AI assistant is temporarily unavailable');
 
 interface OpenAiPayload {
-  choices?: Array<{ message?: { content?: unknown }; delta?: { content?: unknown } }>;
+  choices?: Array<{
+    message?: { content?: unknown };
+    delta?: { content?: unknown };
+    finish_reason?: unknown;
+  }>;
 }
 
 const extractText = (raw: unknown): string => (typeof raw === 'string' ? sanitizeAssistantOutput(raw) : '');
@@ -153,6 +157,7 @@ export function toCleanSseStream(
   let buf = '';
   let pending = '';
   let sentDone = false;
+  let truncated = false;
   let fullReply = '';
   let completed = false;
 
@@ -170,6 +175,13 @@ export function toCleanSseStream(
     if (cleaned) ctrl.enqueue(sseLine(JSON.stringify({ delta: cleaned })));
   };
 
+  const emitDone = (ctrl: ReadableStreamDefaultController<Uint8Array>) => {
+    if (sentDone) return;
+    if (truncated) ctrl.enqueue(sseLine(JSON.stringify({ truncated: true })));
+    ctrl.enqueue(sseLine('[DONE]'));
+    sentDone = true;
+  };
+
   const processLine = (line: string, ctrl: ReadableStreamDefaultController<Uint8Array>): boolean => {
     const trimmed = line.trim();
     if (!trimmed.startsWith('data:')) return false;
@@ -177,14 +189,14 @@ export function toCleanSseStream(
     if (!payload) return false;
     if (payload === '[DONE]') {
       flushPending(ctrl);
-      if (!sentDone) {
-        ctrl.enqueue(sseLine('[DONE]'));
-        sentDone = true;
-      }
+      emitDone(ctrl);
       return true;
     }
     try {
       const parsed = JSON.parse(payload) as OpenAiPayload;
+      if (parsed.choices?.[0]?.finish_reason === 'length') {
+        truncated = true;
+      }
       const delta = extractText(parsed.choices?.[0]?.delta?.content);
       if (!delta) return false;
       fullReply += delta;
@@ -203,12 +215,26 @@ export function toCleanSseStream(
     async pull(ctrl) {
       let emitted = false;
       while (!emitted) {
-        const { done, value } = await reader.read();
+        let chunk: Awaited<ReturnType<typeof reader.read>>;
+        try {
+          chunk = await reader.read();
+        } catch (err) {
+          if (fullReply.trim().length > 0) {
+            truncated = true;
+            flushPending(ctrl);
+            emitDone(ctrl);
+            finish();
+            ctrl.close();
+            return;
+          }
+          throw err;
+        }
+        const { done, value } = chunk;
         if (done) {
           buf += decoder.decode();
           for (const line of buf.split(/\r?\n/)) processLine(line, ctrl);
           flushPending(ctrl);
-          if (!sentDone) ctrl.enqueue(sseLine('[DONE]'));
+          emitDone(ctrl);
           finish();
           ctrl.close();
           return;
@@ -257,7 +283,7 @@ export async function callLandingLlm(
   style?: LandingChatStyle,
   scriptCtx?: SalesScriptContext,
   systemPromptOverride?: string,
-): Promise<{ reply: string }>;
+): Promise<{ reply: string; truncated?: boolean }>;
 export async function callLandingLlm(
   cfg: LandingAiConfig,
   locale: LandingLocale,
@@ -268,7 +294,7 @@ export async function callLandingLlm(
   style?: LandingChatStyle,
   scriptCtx?: SalesScriptContext,
   systemPromptOverride?: string,
-): Promise<ReadableStream<Uint8Array> | { reply: string }>;
+): Promise<ReadableStream<Uint8Array> | { reply: string; truncated?: boolean }>;
 export async function callLandingLlm(
   cfg: LandingAiConfig,
   locale: LandingLocale,
@@ -279,7 +305,7 @@ export async function callLandingLlm(
   style?: LandingChatStyle,
   scriptCtx?: SalesScriptContext,
   systemPromptOverride?: string,
-): Promise<ReadableStream<Uint8Array> | { reply: string }> {
+): Promise<ReadableStream<Uint8Array> | { reply: string; truncated?: boolean }> {
   const url = `${cfg.baseUrl.replace(/\/$/, '')}/chat/completions`;
   let res: Response;
   try {
@@ -327,7 +353,8 @@ export async function callLandingLlm(
   const reply = scriptCtx?.script.enabled
     ? parseStageDirective(rawReply, validIds).cleanText || rawReply
     : rawReply;
-  return { reply };
+  const truncated = data.choices?.[0]?.finish_reason === 'length';
+  return truncated ? { reply, truncated: true } : { reply };
 }
 
 /** Читает текущий узел скрипта и собранные данные для сессии чата */
