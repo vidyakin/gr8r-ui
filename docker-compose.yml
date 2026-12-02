@@ -144,6 +144,7 @@ services:
     build: { context: ., target: web }
     environment:
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-} # ID сайта из панели Umami: включает трекер без пересборки
+      UMAMI_LANDING_WEBSITE_ID: ${UMAMI_LANDING_WEBSITE_ID:-} # Отдельный сайт Umami для лендинга и блога
     ports:
       - '${WEB_PORT:-8080}:80'
     depends_on:

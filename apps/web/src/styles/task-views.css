@@ -285,15 +285,16 @@ table.tbl {
   margin-right: 4px;
 }
 /* на flush-страницах первая (липкая) колонка начинается на общем поле страницы, как хлебные крошки и тулбар над ней */
-.page.flush .tbl th:first-child,
-.page.flush .tbl td:first-child {
+.page.flush .tbl th:first-child:not(.dt-icon),
+.page.flush .tbl td:first-child:not(.dt-icon) {
   padding-left: var(--gutter);
 }
-/* колонка со значком (статус в журналах): одинаковые отступы слева и справа, ширина = 8 + значок 16 + 8 */
+/* колонка со значком (статус в журналах): значок строго по центру узкой колонки */
 .tbl th.dt-icon,
 .tbl td.dt-icon {
-  padding-left: 8px;
-  padding-right: 8px;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
   text-overflow: clip;
 }
 .only-m {

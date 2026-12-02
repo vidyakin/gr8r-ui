@@ -128,17 +128,22 @@ export function TripDialog({ id, defaults, onClose }: { id: string | null; defau
   const vehicleDriver = vehicles.find(v => v.id === vehicleId)?.driverMemberId ?? null;
   const own = (v: Values) => !v.hired;
   const fields: FieldDef[] = [
-    { key: 'kind', label: t('trips.field.kind'), type: 'select', options: TRIP_KINDS.map(k => ({ value: k, label: t(`trips.kind.${k}`) })) },
-    { key: 'name', label: t('trips.field.name'), type: 'text' },
-    { key: 'dateFrom', label: t('trips.field.dateFrom'), type: 'date', required: true },
-    { key: 'dateTo', label: t('trips.field.dateTo'), type: 'date', hint: t('trips.kind.intercity') },
-    { key: 'startTime', label: t('trips.field.startTime'), type: 'time' },
-    { key: 'endTime', label: t('trips.field.endTime'), type: 'time' },
-    { key: 'hired', label: t('trips.field.hired'), type: 'check' },
-    { key: 'vehicleId', label: t('trips.field.vehicle'), type: 'select', options: vehicles.map(v => ({ value: v.id, label: `${v.plate} ${v.name}`.trim() })), required: true, when: own },
-    { key: 'driverMemberId', label: t('trips.field.driver'), type: 'select', options: drivers.map(m => ({ value: m.id, label: m.name })), required: true, when: own },
-    { key: 'coDriverMemberId', label: t('trips.field.coDriver'), type: 'select', when: own, options: [{ value: '_none', label: t('trips.field.none') }, ...drivers.map(m => ({ value: m.id, label: m.name }))] },
-    { key: 'comment', label: t('trips.field.comment'), type: 'textarea' },
+    // Ряд 1: Название (2/3 ширины) + Водитель (жирным)
+    { key: 'name', label: t('trips.field.name'), type: 'text', span: 8 },
+    { key: 'driverMemberId', label: t('trips.field.driver'), type: 'select', options: drivers.map(m => ({ value: m.id, label: m.name })), required: true, when: own, span: 4, bold: true },
+    // Ряд 2: Дата начала, Время начала, Дата окончания, Время окончания (наш DateInput)
+    { key: 'dateFrom', label: t('trips.field.dateFrom'), type: 'date', required: true, span: 3 },
+    { key: 'startTime', label: t('trips.field.startTime'), type: 'time', span: 3 },
+    { key: 'dateTo', label: t('trips.field.dateTo'), type: 'date', hint: t('trips.kind.intercity'), span: 3 },
+    { key: 'endTime', label: t('trips.field.endTime'), type: 'time', span: 3 },
+    // Ряд 3: Вид рейса, Машина, Второй водитель
+    { key: 'kind', label: t('trips.field.kind'), type: 'select', options: TRIP_KINDS.map(k => ({ value: k, label: t(`trips.kind.${k}`) })), span: 4 },
+    { key: 'vehicleId', label: t('trips.field.vehicle'), type: 'select', options: vehicles.map(v => ({ value: v.id, label: `${v.plate} ${v.name}`.trim() })), required: true, when: own, span: 4 },
+    { key: 'coDriverMemberId', label: t('trips.field.coDriver'), type: 'select', when: own, options: [{ value: '_none', label: t('trips.field.none') }, ...drivers.map(m => ({ value: m.id, label: m.name }))], span: 4 },
+    // Ряд 4: Наёмный перевозчик
+    { key: 'hired', label: t('trips.field.hired'), type: 'check', span: 12 },
+    // Ряд 5: Комментарий
+    { key: 'comment', label: t('trips.field.comment'), type: 'textarea', span: 12 },
   ];
   const payload = (v: Values) =>
     planned
@@ -171,6 +176,7 @@ export function TripDialog({ id, defaults, onClose }: { id: string | null; defau
         title={trip ? t('trips.card.title', { number: trip.number }) : t('trips.card.new')}
         description={trip ? t(`trips.status.${trip.status}`) : undefined}
         size="lg"
+        gridColumns={12}
         fields={fields}
         lockedKeys={planned ? [] : ['kind', 'dateFrom', 'dateTo', 'hired', 'vehicleId', 'driverMemberId', 'coDriverMemberId']}
         initial={{

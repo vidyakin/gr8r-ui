@@ -2,6 +2,8 @@
 import * as React from 'react';
 import type { DocTermState } from '@erp/shared';
 import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Textarea, type SelectOption } from '@/components/ui';
+import { DateInput } from '@/components/erp/date-picker';
+import { TimePicker } from '@/components/erp/time-picker';
 import { useT } from '@/i18n';
 
 export function FleetHead({ title, lead, actions }: { title: string; lead?: string; actions?: React.ReactNode }) {
@@ -36,6 +38,10 @@ export type FieldDef = (
 ) & {
   /** Поле показывается и проверяется только при этом условии */
   when?: (v: Values) => boolean;
+  /** Ширина поля в колонках (когда задан gridColumns у FormDialog) */
+  span?: number;
+  /** Выделить подпись и значение поля жирным */
+  bold?: boolean;
 };
 
 /** Диалог формы по описанию полей. Значения — строки (числа и даты отдаёт вызывающий код), флажки — boolean. */
@@ -52,6 +58,7 @@ export function FormDialog({
   footerExtra,
   hideSubmit,
   lockedKeys,
+  gridColumns,
 }: {
   title: string;
   description?: string;
@@ -68,6 +75,8 @@ export function FormDialog({
   hideSubmit?: boolean;
   /** Поля только для чтения (рейс после отправки) */
   lockedKeys?: readonly string[];
+  /** Фиксированное число колонок сетки (например 12 для точной раскладки рядов через FieldDef.span) */
+  gridColumns?: number;
 }) {
   const t = useT();
   const [v, setV] = React.useState<Values>(initial);
@@ -98,34 +107,75 @@ export function FormDialog({
         }
       >
         <div className="stack" style={{ gap: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
-            {shown.map(f =>
-              f.type === 'check' ? (
-                <label key={f.key} className="row" style={{ gap: 8, alignSelf: 'end', minHeight: 36 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: gridColumns ? `repeat(${gridColumns}, minmax(0, 1fr))` : 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: 12,
+            }}
+          >
+            {shown.map(f => {
+              const spanStyle: React.CSSProperties = {
+                ...(f.span ? { gridColumn: `span ${f.span} / span ${f.span}` } : {}),
+                ...(f.bold ? { fontWeight: 700 } : {}),
+              };
+              return f.type === 'check' ? (
+                <label key={f.key} className="row" style={{ gap: 8, alignSelf: 'end', minHeight: 36, ...spanStyle }}>
                   <input type="checkbox" checked={!!v[f.key]} disabled={lockedKeys?.includes(f.key)} onChange={e => set({ [f.key]: e.target.checked })} />
                   {f.label}
                 </label>
               ) : (
-                <Field key={f.key} label={f.label} {...('hint' in f && f.hint ? { hint: f.hint } : {})} className={f.type === 'textarea' ? 'fleet-wide' : ''}>
-                  {p =>
-                    f.type === 'select' ? (
-                      <Select id={p.id} aria-label={f.label} disabled={lockedKeys?.includes(f.key)} value={String(v[f.key] ?? '')} onValueChange={x => set({ [f.key]: x })} options={f.options} />
-                    ) : f.type === 'textarea' ? (
-                      <Textarea id={p.id} rows={2} disabled={lockedKeys?.includes(f.key)} value={String(v[f.key] ?? '')} onChange={e => set({ [f.key]: e.target.value })} />
-                    ) : (
-                      <Input
-                        {...p}
-                        disabled={lockedKeys?.includes(f.key)}
-                        type={f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : f.type === 'datetime' ? 'datetime-local' : 'text'}
-                        {...(f.type === 'number' ? { inputMode: 'decimal' as const } : {})}
-                        value={String(v[f.key] ?? '')}
-                        onChange={e => set({ [f.key]: e.target.value })}
-                      />
-                    )
-                  }
-                </Field>
-              ),
-            )}
+                <div key={f.key} className={f.type === 'textarea' && !f.span ? 'fleet-wide' : ''} style={spanStyle}>
+                  <Field label={f.bold ? <strong>{f.label}</strong> : f.label} {...('hint' in f && f.hint ? { hint: f.hint } : {})}>
+                    {p =>
+                      f.type === 'select' ? (
+                        <Select
+                          id={p.id}
+                          aria-label={f.label}
+                          className={f.bold ? 'font-bold' : undefined}
+                          disabled={lockedKeys?.includes(f.key)}
+                          value={String(v[f.key] ?? '')}
+                          onValueChange={x => set({ [f.key]: x })}
+                          options={f.options}
+                        />
+                      ) : f.type === 'date' ? (
+                        <DateInput
+                          id={p.id}
+                          aria-label={f.label}
+                          style={{ minWidth: 0, width: '100%' }}
+                          disabled={lockedKeys?.includes(f.key)}
+                          required={'required' in f ? f.required : false}
+                          value={String(v[f.key] ?? '')}
+                          onChange={x => set({ [f.key]: x })}
+                        />
+                      ) : f.type === 'time' ? (
+                        <TimePicker
+                          id={p.id}
+                          aria-label={f.label}
+                          style={{ minWidth: 0, width: '100%' }}
+                          disabled={lockedKeys?.includes(f.key)}
+                          required={'required' in f ? f.required : false}
+                          value={String(v[f.key] ?? '')}
+                          onChange={x => set({ [f.key]: x })}
+                        />
+                      ) : f.type === 'textarea' ? (
+                        <Textarea id={p.id} rows={2} disabled={lockedKeys?.includes(f.key)} value={String(v[f.key] ?? '')} onChange={e => set({ [f.key]: e.target.value })} />
+                      ) : (
+                        <Input
+                          {...p}
+                          className={f.bold ? 'font-bold' : undefined}
+                          disabled={lockedKeys?.includes(f.key)}
+                          type={f.type === 'datetime' ? 'datetime-local' : 'text'}
+                          {...(f.type === 'number' ? { inputMode: 'decimal' as const } : {})}
+                          value={String(v[f.key] ?? '')}
+                          onChange={e => set({ [f.key]: e.target.value })}
+                        />
+                      )
+                    }
+                  </Field>
+                </div>
+              );
+            })}
           </div>
           {extra?.(v, set)}
         </div>
