@@ -62,18 +62,37 @@ export async function resetDemoOnce(sql: Sql, ddl: Sql, cfg: DemoResetConfig, no
   const [ws] = await withContext(sql, {}, async (_db, tx) => tx`select id, created_at from workspaces where slug = ${cfg.slug}`, 'app_worker');
   const due = lastDemoResetAt(now, cfg.hour, cfg.timeZone);
   if (ws && !force && new Date(ws.created_at as string) >= due) return null;
-  if (ws) {
-    log?.(`удаляю старое демо ${ws.id as string}`);
-    await deleteTenant(sql, ddl, ws.id as string, log);
-  } else log?.('старого демо нет');
+
+  // Zero-downtime пересоздание: если старое демо есть, сначала строим новое под временным slug,
+  // и только после успешного сида удаляем старое и переименовываем — сбой сида не оставит прод без демо.
+  const targetSlug = ws ? `${cfg.slug}-next-${Date.now().toString(36)}` : cfg.slug;
+  let createdWorkspaceId: string;
   try {
-    log?.('создаю демо из сида (одна транзакция, на слабом сервере — минуты)');
-    // Срок жизни с запасом: если сброс перестанет работать, демо само удалится через неделю (purgeTenantsOnce)
-    await createTenant(sql, { name: cfg.name, slug: cfg.slug, owner: { email: cfg.email, name: 'Демо', password: cfg.password }, demo: true, ttlDays: 7 }, log);
+    log?.(`создаю демо из сида (${targetSlug})`);
+    const created = await createTenant(
+      sql,
+      { name: cfg.name, slug: targetSlug, owner: { email: cfg.email, name: 'Демо', password: cfg.password }, demo: true, ttlDays: 7 },
+      log,
+    );
+    createdWorkspaceId = created.workspaceId;
   } catch (e) {
     // второй воркер успел пересоздать раньше — это не ошибка
     if (e instanceof DomainError && e.code === 'slug_taken') return null;
     throw e;
+  }
+
+  if (ws) {
+    log?.(`удаляю старое демо ${ws.id as string}`);
+    await deleteTenant(sql, ddl, ws.id as string, log);
+    log?.(`переключаю slug нового демо на «${cfg.slug}»`);
+    await withContext(
+      sql,
+      {},
+      async (_db, tx) => tx`update workspaces set slug = ${cfg.slug} where id = ${createdWorkspaceId}`,
+      'app_worker',
+    );
+  } else {
+    log?.('старого демо нет');
   }
   // чужие воркспейсы общего входа (посетитель создал себе свой): вход открывает последний выбранный, и демо «пропадает».
   // Где общий вход — единственный участник, воркспейс удаляем целиком; из общих с кем-то — только его членство

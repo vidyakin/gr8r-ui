@@ -106,10 +106,12 @@ export async function createTenant(sql: Sql, input: CreateTenantInput, log?: Ste
   const planId = input.plan ? await resolvePlanId(sql, input.plan) : null;
   const email = input.owner.email.trim().toLowerCase();
   let password: string | null = null;
+  let createdOwner = false;
   const owner = await withContext(sql, {}, async db => {
     const [found] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(dsql`lower(${users.email})`, email)).limit(1);
     if (found) return found;
     password = input.owner.password ?? generatePassword();
+    createdOwner = true;
     const [created] = await db
       .insert(users)
       .values({ email, name: input.owner.name?.trim() || email.split('@')[0]!, passwordHash: await hashPassword(password) })
@@ -133,6 +135,15 @@ export async function createTenant(sql: Sql, input: CreateTenantInput, log?: Ste
       await db.update(workspaces).set({ kind, expiresAt }).where(eq(workspaces.id, id));
     });
   } catch (e) {
+    // Не оставляем «осиротевшего» пользователя без воркспейсов при откате сида (иначе вход кидает в /onboarding)
+    if (createdOwner) {
+      await withContext(
+        sql,
+        {},
+        async (_db, tx) => tx`delete from users u where u.id = ${owner.id} and not exists (select 1 from memberships m where m.user_id = u.id)`,
+        'app_worker',
+      ).catch(() => {});
+    }
     if (isUniqueViolation(e)) throw new DomainError(409, 'slug_taken', `Workspace address "${slug}" is already taken`);
     throw e;
   }
