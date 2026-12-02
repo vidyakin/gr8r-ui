@@ -383,6 +383,12 @@ export async function seedDemoWorkspace(db: Db, wsId: string, ownerUserId: strin
   opts.log?.('сид: документы и склад (с историей прошлых месяцев)');
   // Документы и склад: организация, склады, реквизиты, цепочки закупок и продаж (проводятся настоящими сервисами)
   const docs = await seedDocuments(db, wsId, U(d.me), { atlas: U('co8'), northwind: U('co1'), quanta: U('co4'), skyline: U('co10') }, { history: opts.history, log: opts.log });
+  // seedDocuments закрывает прошлый месяц (closedThrough); в начале нового месяца последующие сиды с датами
+  // «N дней назад» (например, seedMarking) попадают в прошлый месяц — временно снимаем запрет и возвращаем в конце сида.
+  const [periodLock] = await db.select({ closedThrough: workspaces.closedThrough }).from(workspaces).where(eq(workspaces.id, wsId)).limit(1);
+  if (periodLock?.closedThrough) {
+    await db.update(workspaces).set({ closedThrough: null }).where(eq(workspaces.id, wsId));
+  }
   opts.log?.('сид: объекты, договоры, согласования, цены, лояльность, лиды');
   // Объекты объектного учёта: два демо-объекта, у одного свой склад (задача 1268)
   await seedObjects(db, wsId, U(d.me), { north: U('co1'), himki: U('co4'), subcontractor: U('co8') });
@@ -421,6 +427,10 @@ export async function seedDemoWorkspace(db: Db, wsId: string, ownerUserId: strin
   opts.log?.('сид: маркировка «Честный ЗНАК» (демо на тестовом контуре)');
   await seedMarking(db, wsId, U(d.me), { customerId: U('co10'), supplierId: U('co8'), log: opts.log });
   await seedEdo(db, wsId, U(d.me), { customerId: U('co10'), supplierId: U('co8'), log: opts.log });
+
+  if (periodLock?.closedThrough) {
+    await db.update(workspaces).set({ closedThrough: periodLock.closedThrough }).where(eq(workspaces.id, wsId));
+  }
 
   await db.insert(events).values({ workspaceId: wsId, type: 'workspace.seeded', entity: 'workspace', recordId: wsId, actorId: U(d.me), payload: { tasks: d.tasks.length, deals: crm.deals.length, documents: docs.documents } });
   return { tasks: d.tasks.length, projects: d.projects.length, deals: crm.deals.length, metaFields };
