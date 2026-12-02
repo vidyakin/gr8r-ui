@@ -31,12 +31,21 @@
       "aiSummary": "Finance & Treasury: cash desks and bank accounts, cash flow (DDS), payment calendar, payment requests, receivables/payables, bank statement import, bank API & payment links (T-Bank, Tochka, Sber, YooKassa), and investment projects (plan vs. fact & payback).",
       "uiRoute": "/money",
       "status": "live"
+    },
+    {
+      "id": "edo-integration",
+      "title": "ЭДО: Контур.Диадок, СБИС и ЭДО Лайт (УПД 5.03, МЧД)",
+      "summary": "Отправка УПД XML 5.03 (в т.ч. с кодами «Честного ЗНАКа») и PDF, приём и разбор входящих УПД с созданием «Поступления», подписание 2-го титула УКЭП в браузере (КриптоПро) с МЧД и фоновая синхронизация статусов.",
+      "aiSummary": "Legally binding EDO integration (Kontur.Diadoc REST API, SBIS JSON-RPC, CRPT EDO Lite): outgoing UPD 5.03 XML (including Chestny ZNAK codes) and PDF, browser-based QES signing via CryptoPro with MCHD (003), background status polling, incoming UPD 5.03 parsing with automatic Receipt creation and Buyer Title 2 signing.",
+      "uiRoute": "/edo",
+      "status": "live"
     }
   ],
   "architecture": {
     "docs": [
       "docs/architecture/documents.md",
-      "docs/architecture/payments.md"
+      "docs/architecture/payments.md",
+      "docs/architecture/edo.md"
     ],
     "tables": [
       "products",
@@ -46,16 +55,25 @@
       "stock_moves",
       "stock_batches",
       "payments",
-      "loyalty_cards"
+      "loyalty_cards",
+      "edo_connections",
+      "edo_documents",
+      "edo_events",
+      "edo_counterparty_boxes",
+      "edo_sync_runs"
     ],
     "workers": [
-      "loyalty-expiration"
+      "loyalty-expiration",
+      "edo-sync"
     ]
   },
   "codePaths": [
     "packages/db/src/stock.ts",
     "packages/db/src/payments.ts",
-    "apps/api/src/routes/sales-profit.ts"
+    "apps/api/src/routes/sales-profit.ts",
+    "packages/db/src/edo/outgoing.ts",
+    "packages/db/src/edo/incoming.ts",
+    "packages/db/src/edo/sync.ts"
   ],
-  "verified": "5ff324a19e"
+  "verified": "7d217129dd"
 }
