@@ -60,6 +60,7 @@ export const settings: Widen<typeof S> = {
       projectTemplates: 'Шаблоны проектов',
       productKinds: 'Виды номенклатуры',
       approvalRoutes: 'Маршруты согласования',
+      crm: 'CRM',
       dealPipelines: 'Воронки продаж',
       lostReasons: 'Причины проигрыша',
       leadStatuses: 'Статусы лидов',

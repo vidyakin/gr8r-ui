@@ -162,6 +162,8 @@
   overflow: auto;
   flex: 1;
   min-height: 0;
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
 }
 table.tbl {
   border-collapse: separate;

@@ -52,6 +52,7 @@ export const sections = {
   productionPiecework: 'Piecework',
   productionPlanner: 'Resource planner',
   productionResources: 'Resources',
+  productionMachinery: 'Special machinery',
   productionWip: 'Work in progress',
   productionReports: 'Reports',
   productionClosing: 'Month closing',

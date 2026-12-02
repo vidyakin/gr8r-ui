@@ -61,6 +61,7 @@ export const settings: Widen<typeof S> = {
       projectTemplates: 'Plantillas de proyecto',
       productKinds: 'Tipos de nomenclatura',
       approvalRoutes: 'Rutas de aprobación',
+      crm: 'CRM',
       dealPipelines: 'Embudos de tratos',
       lostReasons: 'Motivos de pérdida',
       leadStatuses: 'Estados de prospectos',

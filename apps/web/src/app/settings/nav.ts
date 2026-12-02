@@ -1,7 +1,7 @@
 /* Разделы настроек — порт SET_NAV и SHORTCUTS из pages/settings.js и overlays/modals.js.
    Строки здесь — ключи словаря, в UI переводятся через t('settings.nav.groups.<group>'|'settings.nav.items.<item>'|'settings.shortcuts.groups.<group>'|'settings.shortcuts.items.<item>').
    id — сегмент URL (routes.ts), оставлены kebab-case и цифры как было. */
-import { ScanBarcode, Bot, PhoneCall, Copy, LifeBuoy, Inbox, Mail, Layers, CircleX, GitBranch, Plug, Globe, ListOrdered, BriefcaseBusiness, Network, Shapes, Stamp, Building2, Warehouse, ClipboardList, Database, Factory, Clock, CreditCard, FolderKanban, Gem, Keyboard, KeyRound, Languages, Megaphone, MonitorSmartphone, Palette, Receipt, Server, Shield, SlidersHorizontal, Tags, Truck, User, UserCheck, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { ScanBarcode, Bot, Copy, Inbox, Mail, Layers, CircleX, GitBranch, Plug, Shapes, Stamp, Building2, ClipboardList, Database, Factory, Clock, CreditCard, FolderKanban, Gem, Keyboard, KeyRound, Languages, MonitorSmartphone, Palette, Receipt, Server, Shield, SlidersHorizontal, User, UserCheck, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { MOD } from '../lib/platform';
 
 export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]][] = [
@@ -26,27 +26,16 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
       ['production', 'production', Factory],
       ['plm', 'plm', Layers],
       ['marking', 'marking', ScanBarcode],
-      ['edo', 'edo', Stamp],
       ['organizations', 'organizations', Building2],
-      ['warehouses', 'warehouses', Warehouse],
-      ['cost-items', 'costItems', Tags],
       ['work-orders', 'workOrders', ClipboardList],
-      ['delivery-methods', 'deliveryMethods', Truck],
-      ['positions', 'positions', BriefcaseBusiness],
-      ['departments', 'departments', Network],
       ['project-templates', 'projectTemplates', Copy],
       ['product-kinds', 'productKinds', Shapes],
       ['approval-routes', 'approvalRoutes', Stamp],
-      ['deal-pipelines', 'dealPipelines', GitBranch],
+      ['crm', 'crm', GitBranch],
       ['lost-reasons', 'lostReasons', CircleX],
-      ['lead-statuses', 'leadStatuses', ListOrdered],
-      ['lead-forms', 'leadForms', Globe],
-      ['cases', 'cases', LifeBuoy],
-      ['lead-sources', 'leadSources', Megaphone],
       ['mail', 'mail', Mail],
       ['integrations', 'integrations', Plug],
       ['ai-providers', 'aiProviders', Bot],
-      ['telephony', 'telephony', PhoneCall],
     ],
   ],
   [
@@ -83,6 +72,27 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
   // Только для оператора установки (users.is_operator), SettingsPage скрывает группу остальным
   ['operator', [['tenants', 'tenants', Server], ['plans', 'plans', Layers], ['requests', 'requests', Inbox]]],
 ];
+
+/** Группы разделов настроек, объединённых на одной странице со вкладками (сохраняют свои URL /settings/:id) */
+export const SET_TAB_GROUPS: Record<string, readonly [id: string, nameKey: string][]> = {
+  organizations: [
+    ['organizations', 'organizations'],
+    ['positions', 'positions'],
+    ['departments', 'departments'],
+    ['warehouses', 'warehouses'],
+    ['edo', 'edo'],
+    ['cost-items', 'costItems'],
+    ['delivery-methods', 'deliveryMethods'],
+  ],
+  crm: [
+    ['lead-statuses', 'leadStatuses'],
+    ['lead-forms', 'leadForms'],
+    ['lead-sources', 'leadSources'],
+    ['deal-pipelines', 'dealPipelines'],
+    ['telephony', 'telephony'],
+    ['cases', 'cases'],
+  ],
+};
 
 export const DEFAULT_SECTION = 'appearance';
 export const SET_SECTIONS = SET_NAV.flatMap(g => g[1]);

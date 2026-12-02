@@ -11,6 +11,14 @@ export const fleet = {
   from: 'From',
   to: 'To',
   search: 'Search',
+  machinery: {
+    title: 'Special machinery',
+    lead: 'Excavators, loaders, cranes and other special machinery with engine hours',
+    new: 'New machinery',
+    edit: 'Special machinery card',
+    empty: 'No special machinery yet',
+    emptyHint: 'Add special machinery to track engine hours and use it in shifts and objects.',
+  },
   term: {
     unlimited: 'No term',
     expired: 'expired {days} d. ago',

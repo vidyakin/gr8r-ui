@@ -2,7 +2,8 @@
    перерасход против нормы) — затраты видят admin и owner. */
 import * as React from 'react';
 import { Link } from 'react-router';
-import { Badge, Skeleton } from '@/components/ui';
+import { Plus } from 'lucide-react';
+import { Badge, Button, Skeleton } from '@/components/ui';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
 import { fmtAmount, fmtNumber, useT } from '@/i18n';
 import { iso, today, fmtDate, parse } from '../lib/dates';
@@ -10,6 +11,7 @@ import { useIsAdmin } from '../catalog/data';
 import { SECTIONS } from '../routes';
 import { useFleetCosts, useFleetDocs, useFleetSummary, useServicePlans, type VehicleCost } from './data';
 import { FleetHead, TermBadge } from './parts';
+import { VehicleDialog } from './VehiclesPage';
 import { PeriodInput } from '@/components/erp/period-input';
 
 function Stat({ label, value, tone, to }: { label: string; value: number; tone?: 'red' | 'amber'; to: string }) {
@@ -30,6 +32,7 @@ export function FleetPage() {
   const plans = (useServicePlans().data?.items ?? []).filter(p => p.due.overdue || p.due.soon);
   const [from, setFrom] = React.useState(iso(new Date(today().getTime() - 30 * 86400000)));
   const [to, setTo] = React.useState(iso(today()));
+  const [newVehicle, setNewVehicle] = React.useState(false);
   const costs = useFleetCosts(from, to, isAdmin);
   const columns = React.useMemo<Column<VehicleCost>[]>(
     () => [
@@ -48,7 +51,16 @@ export function FleetPage() {
   const table = useDataTable(columns, { sort: { id: 'total', dir: -1 } });
   return (
     <div className="page flush">
-      <FleetHead title={t('fleet.overview.title')} lead={t('fleet.overview.lead')} />
+      <FleetHead
+        title={t('fleet.overview.title')}
+        lead={t('fleet.overview.lead')}
+        actions={
+          <Button size="sm" onClick={() => setNewVehicle(true)}>
+            <Plus size={13} />
+            {t('fleet.vehicle.new')}
+          </Button>
+        }
+      />
       {!summary ? (
         <div style={{ padding: 16 }}><Skeleton w="100%" h={80} /></div>
       ) : (
@@ -99,6 +111,7 @@ export function FleetPage() {
           <DataTable aria-label={t('fleet.costs.title')} columns={columns} rows={costs.data?.items ?? []} table={table} getId={r => r.vehicleId} />
         </>
       )}
+      {newVehicle && <VehicleDialog vehicle={null} onClose={() => setNewVehicle(false)} />}
     </div>
   );
 }

@@ -57,6 +57,7 @@ import { batchQualityRoutes, defectReasonRoutes, reworkRoutes } from './routes/q
 import { traceabilityRoutes } from './routes/traceability';
 import { deliveryMethodRoutes, deliveryRoutes } from './routes/delivery';
 import { fleetRoutes } from './routes/fleet';
+import { machineryRoutes } from './routes/machinery';
 import { weighingRoutes } from './routes/weighings';
 import { tripRoutes } from './routes/trips';
 import { transportAnalyticsRoutes } from './routes/transport-analytics';
@@ -228,6 +229,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/production', planningRoutes)
     .route('/production', productionClosingRoutes)
     .route('/production', reworkRoutes)
+    .route('/production', machineryRoutes)
     .route('/defect-reasons', defectReasonRoutes)
     .route('/order-calculations', calculationRoutes)
     .route('/production-orders', productionOrderRoutes)
