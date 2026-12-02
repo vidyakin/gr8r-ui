@@ -45,7 +45,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       rateIp10m: int(env.LANDING_AI_RATE_IP_10M, 15),
       rateIpDay: int(env.LANDING_AI_RATE_IP_DAY, 40),
       rateGlobalDay: int(env.LANDING_AI_RATE_GLOBAL_DAY, 500),
-      maxTokens: int(env.LANDING_AI_MAX_TOKENS, 450),
+      maxTokens: int(env.LANDING_AI_MAX_TOKENS, 900),
       timeoutMs: int(env.LANDING_AI_TIMEOUT_MS, 25_000),
     },
   };

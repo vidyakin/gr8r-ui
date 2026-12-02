@@ -143,6 +143,55 @@ describe('callLandingLlm', () => {
     const text = await readStreamText(stream);
     expect(text).toBe('data: {"delta":"При"}\n\ndata: {"delta":"вет!"}\n\ndata: [DONE]\n\n');
   });
+
+  test('signals truncated:true in SSE stream when finish_reason is length', async () => {
+    const enc = new TextEncoder();
+    const upstream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        ctrl.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Длинный ответ..."}}]}\n\n'));
+        ctrl.enqueue(enc.encode('data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n'));
+        ctrl.close();
+      },
+    });
+    const mockFetch: LandingFetch = async () =>
+      new Response(upstream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+
+    const stream = await callLandingLlm(baseAiCfg, 'ru', [{ role: 'user', content: 'Расскажи подробно' }], true, mockFetch);
+    const text = await readStreamText(stream);
+    expect(text).toBe('data: {"delta":"Длинный ответ..."}\n\ndata: {"truncated":true}\n\ndata: [DONE]\n\n');
+  });
+
+  test('returns truncated:true in JSON response when finish_reason is length', async () => {
+    const mockFetch: LandingFetch = async () =>
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: 'Часть ответа' }, finish_reason: 'length' }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const res = await callLandingLlm(baseAiCfg, 'ru', [{ role: 'user', content: 'Подробно' }], false, mockFetch);
+    expect(res).toEqual({ reply: 'Часть ответа', truncated: true });
+  });
+
+  test('emits truncated:true when upstream SSE stream errors after partial output', async () => {
+    const enc = new TextEncoder();
+    let sent = false;
+    const upstream = new ReadableStream<Uint8Array>({
+      pull(ctrl) {
+        if (!sent) {
+          sent = true;
+          ctrl.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Начало ответа"}}]}\n\n'));
+          return;
+        }
+        ctrl.error(new Error('upstream timeout'));
+      },
+    });
+    const mockFetch: LandingFetch = async () =>
+      new Response(upstream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+
+    const stream = await callLandingLlm(baseAiCfg, 'ru', [{ role: 'user', content: 'Подробно' }], true, mockFetch);
+    const text = await readStreamText(stream);
+    expect(text).toBe('data: {"delta":"Начало ответа"}\n\ndata: {"truncated":true}\n\ndata: [DONE]\n\n');
+  });
 });
 
 describe('POST /hooks/chat route guards', () => {

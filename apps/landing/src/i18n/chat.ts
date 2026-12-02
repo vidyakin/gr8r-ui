@@ -13,6 +13,8 @@ export interface ChatStrings {
   collapse: string;
   close: string;
   thinking: string;
+  continueBtn: string;
+  continuePrompt: string;
   ctaDemo: string;
   ctaRequest: string;
   errRateLimit: string;
@@ -39,6 +41,8 @@ export const chatStrings: Record<Locale, ChatStrings> = {
     collapse: 'Свернуть окно',
     close: 'Закрыть чат',
     thinking: 'Подбираю ответ…',
+    continueBtn: 'Продолжить',
+    continuePrompt: 'Продолжи ответ с того места, где остановился. Не повторяй уже написанное.',
     ctaDemo: 'Открыть демо',
     ctaRequest: 'Оставить заявку',
     errRateLimit: 'Слишком много запросов за короткое время. Попробуйте через минуту или оставьте заявку.',
@@ -63,6 +67,8 @@ export const chatStrings: Record<Locale, ChatStrings> = {
     collapse: 'Collapse window',
     close: 'Close chat',
     thinking: 'Thinking…',
+    continueBtn: 'Continue',
+    continuePrompt: 'Continue from where you stopped. Do not repeat what you already wrote.',
     ctaDemo: 'Open demo',
     ctaRequest: 'Leave a request',
     errRateLimit: 'Too many requests in a short time. Please try again in a minute or leave a request.',
@@ -87,6 +93,8 @@ export const chatStrings: Record<Locale, ChatStrings> = {
     collapse: 'Reducir ventana',
     close: 'Cerrar chat',
     thinking: 'Pensando…',
+    continueBtn: 'Continuar',
+    continuePrompt: 'Continúa desde donde te detuviste. No repitas lo que ya escribiste.',
     ctaDemo: 'Abrir demo',
     ctaRequest: 'Dejar solicitud',
     errRateLimit: 'Demasiadas consultas seguidas. Inténtalo en un minuto o deja una solicitud.',
