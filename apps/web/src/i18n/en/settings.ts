@@ -58,6 +58,7 @@ export const settings = {
       projectTemplates: 'Project templates',
       productKinds: 'Nomenclature kinds',
       approvalRoutes: 'Approval routes',
+      crm: 'CRM',
       dealPipelines: 'Deal pipelines',
       lostReasons: 'Lost reasons',
       leadStatuses: 'Lead statuses',

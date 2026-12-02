@@ -49,7 +49,7 @@ export function MarkingPage() {
   const registry = overview.data ? Object.values(overview.data.counts).reduce((sum, n) => sum + n, 0) : 0;
 
   return (
-    <div className="page flush">
+    <div className="page wide">
       <div className="ph">
         <div>
           <h1>{t('sections.marking')}</h1>
@@ -58,26 +58,22 @@ export function MarkingPage() {
         {isAdmin && <div className="acts"><Button asChild><Link to="/settings/marking">{t('sections.settings')}</Link></Button></div>}
       </div>
       {license.isPending ? <Skeleton w="100%" h={160} /> : !enabled ? (
-        <div style={{ padding: 16 }}>
-          <EmptyState icon={<PackageX size={20} />} title={t('licensing.disabled.title')}>
-            {t('licensing.disabled.body', { module: t('licensing.modules.marking.name') })}
-          </EmptyState>
-        </div>
+        <EmptyState icon={<PackageX size={20} />} title={t('licensing.disabled.title')}>
+          {t('licensing.disabled.body', { module: t('licensing.modules.marking.name') })}
+        </EmptyState>
       ) : (
         <>
-          <div style={{ padding: '0 16px' }}>
-            <Tabs value={tab} onValueChange={value => setTab(value as TabId)}>
-              <TabsList>
-                <Tab value="overview">{t('marking.tabs.overview')}</Tab>
-                <Tab value="orders">{t('marking.tabs.orders')}</Tab>
-                <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
-                <Tab value="documents">{t('marking.tabs.documents')}</Tab>
-                <Tab value="unintroduced">{t('marking.tabs.unintroduced')}</Tab>
-                <Tab value="sync">{t('marking.tabs.sync')}</Tab>
-              </TabsList>
-            </Tabs>
-          </div>
-          <div className="pane" style={{ marginTop: 12 }}>
+          <Tabs value={tab} onValueChange={value => setTab(value as TabId)}>
+            <TabsList>
+              <Tab value="overview">{t('marking.tabs.overview')}</Tab>
+              <Tab value="orders">{t('marking.tabs.orders')}</Tab>
+              <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
+              <Tab value="documents">{t('marking.tabs.documents')}</Tab>
+              <Tab value="unintroduced">{t('marking.tabs.unintroduced')}</Tab>
+              <Tab value="sync">{t('marking.tabs.sync')}</Tab>
+            </TabsList>
+          </Tabs>
+          <div style={{ marginTop: 14 }}>
             {tab === 'orders' ? <MarkingOrdersTab ws={ws} isAdmin={isAdmin} />
               : tab === 'codes' ? <MarkingCodesTab />
                 : tab === 'documents' ? <MarkingDocsTab />

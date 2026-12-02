@@ -1,9 +1,10 @@
 /* Настройки — порт pageSettings и settingsBody из pages/settings.js.
    Раздел — часть адреса (/settings/:section), поэтому переключается ссылками и работает с кнопкой «назад». */
 import * as React from 'react';
-import { NavLink, Navigate, useParams } from 'react-router';
+import { NavLink, Navigate, useNavigate, useParams } from 'react-router';
+import { Tab, Tabs, TabsList } from '@/components/ui';
 import { SECTIONS } from '../routes';
-import { DEFAULT_SECTION, SET_NAV } from '../settings/nav';
+import { DEFAULT_SECTION, SET_NAV, SET_TAB_GROUPS } from '../settings/nav';
 import { AppearanceSection, DateTimeSection, LanguageSection, MembersSection, PermissionsSection, ProjectsSection, TeamsSection, WorkspaceSection } from '../settings/general';
 import { DataModelSection } from '../settings/data-model';
 import { MarkingSettingsSection } from '../settings/marking-settings';
@@ -137,6 +138,7 @@ function Body({ sec, title }: { sec: string; title: string }) {
 
 export function SettingsPage() {
   const t = useT();
+  const navigate = useNavigate();
   const { section } = useParams();
   const { user, active } = useSession();
   const canManageSecurity = active?.role === 'admin' || active?.role === 'owner';
@@ -146,9 +148,24 @@ export function SettingsPage() {
     const m = MODULE_OF_SETTING.get(k);
     return !m || (modules?.includes(m) ?? m !== 'plm');
   };
-  const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => moduleOn(k) && (!['workspace-security', 'marking'].includes(k) || canManageSecurity))] as (typeof SET_NAV)[number]);
+  const itemVisible = (k: string) => {
+    if (['workspace-security', 'marking'].includes(k) && !canManageSecurity) return false;
+    const tabs = SET_TAB_GROUPS[k];
+    return tabs ? tabs.some(([tabId]) => moduleOn(tabId)) : moduleOn(k);
+  };
+  const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => itemVisible(k))] as (typeof SET_NAV)[number]);
   if (!section) return <Navigate to={`${SECTIONS.settings.path}/${DEFAULT_SECTION}`} replace />;
-  const cur = nav.flatMap(g => g[1]).find(x => x[0] === section);
+  // если открыт корневой id группы вкладок (например /settings/crm), который сам не является вкладкой — переходим на первую доступную вкладку
+  const groupSelf = SET_TAB_GROUPS[section]?.filter(([k]) => moduleOn(k));
+  if (groupSelf && !groupSelf.some(([k]) => k === section)) {
+    return groupSelf[0] ? <Navigate to={`${SECTIONS.settings.path}/${groupSelf[0][0]}`} replace /> : <NotFoundPage />;
+  }
+  const activeGroupEntry = Object.entries(SET_TAB_GROUPS)
+    .map(([groupKey, tabs]) => [groupKey, tabs.filter(([k]) => moduleOn(k))] as const)
+    .find(([, tabs]) => tabs.some(([k]) => k === section));
+  const activeGroupKey = activeGroupEntry?.[0];
+  const activeTabs = activeGroupEntry?.[1];
+  const cur = nav.flatMap(g => g[1]).find(x => x[0] === section) ?? activeTabs?.find(([k]) => k === section);
   if (!cur) return <NotFoundPage />;
   return (
     <div className="set">
@@ -157,7 +174,7 @@ export function SettingsPage() {
           <React.Fragment key={g}>
             <div className="gh">{t(`settings.nav.groups.${g}` as TKey)}</div>
             {items.map(([k, nKey, Icon]) => (
-              <NavLink key={k} to={`${SECTIONS.settings.path}/${k}`} className={({ isActive }) => `sitem ${isActive ? 'on' : ''}`}>
+              <NavLink key={k} to={`${SECTIONS.settings.path}/${k}`} className={({ isActive }) => `sitem ${isActive || k === activeGroupKey ? 'on' : ''}`}>
                 <Icon size={15} />
                 <span>{t(`settings.nav.items.${nKey}` as TKey)}</span>
               </NavLink>
@@ -167,6 +184,19 @@ export function SettingsPage() {
       </nav>
       <div className="set-body">
         <div className={section === 'departments' ? 'set-in wide' : 'set-in'}>
+          {activeTabs && (
+            <div style={{ marginBottom: 16 }}>
+              <Tabs value={section} onValueChange={v => navigate(`${SECTIONS.settings.path}/${v}`)}>
+                <TabsList>
+                  {activeTabs.map(([k, nKey]) => (
+                    <Tab key={k} value={k}>
+                      {t(`settings.nav.items.${nKey}` as TKey)}
+                    </Tab>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
           <Body sec={section} title={t(`settings.nav.items.${cur[1]}` as TKey)} />
         </div>
       </div>

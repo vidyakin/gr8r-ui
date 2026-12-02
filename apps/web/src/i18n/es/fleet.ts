@@ -13,6 +13,14 @@ export const fleet: Widen<typeof F> = {
   from: 'Desde',
   to: 'Hasta',
   search: 'Buscar',
+  machinery: {
+    title: 'Maquinaria especial',
+    lead: 'Excavadoras, cargadoras, grúas y otra maquinaria especial con horas de motor',
+    new: 'Nueva maquinaria',
+    edit: 'Ficha de maquinaria especial',
+    empty: 'Aún no hay maquinaria especial',
+    emptyHint: 'Agrega maquinaria especial para controlar horas de motor y usarla en turnos y obras.',
+  },
   term: {
     unlimited: 'Sin vencimiento',
     expired: 'vencido hace {days} d.',

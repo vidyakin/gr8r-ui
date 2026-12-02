@@ -4,7 +4,7 @@ import { MODULE_IDS, MODULE_OF_SECTION, MODULE_OF_SETTING, moduleOfSectionPath }
 import { en } from '@/i18n/en';
 import { ru } from '@/i18n/ru';
 import { es } from '@/i18n/es';
-import { SET_NAV } from '../settings/nav';
+import { SET_NAV, SET_TAB_GROUPS } from '../settings/nav';
 import { SECTIONS } from '../routes';
 
 describe('licensing: интерфейс', () => {
@@ -19,7 +19,7 @@ describe('licensing: интерфейс', () => {
   });
 
   test('пункты настроек: всё, что в каталоге, существует в SET_NAV', () => {
-    const ids = SET_NAV.flatMap(g => g[1].map(i => i[0]));
+    const ids = [...SET_NAV.flatMap(g => g[1].map(i => i[0])), ...Object.values(SET_TAB_GROUPS).flat().map(i => i[0])];
     for (const id of MODULE_OF_SETTING.keys()) expect(ids, `настройка ${id}`).toContain(id);
   });
 
