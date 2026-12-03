@@ -375,6 +375,8 @@ export const errors: Widen<typeof E> = {
   entity_in_use: 'Otras entidades hacen referencia a esta. Elimina primero esos campos',
   estimate_approved: 'El presupuesto está aprobado: devuélvelo a borrador antes de modificarlo',
   budget_exceeded: 'El coste supera el presupuesto del objeto: el objeto está configurado para impedir contabilizaciones por encima del presupuesto',
+  lzk_limit_exceeded: 'La entrega de material supera el límite LZK del objeto: el objeto está configurado para impedir entregas por encima del límite',
+  lzk_reason_required: 'Indica el motivo para aprobar el límite adicional de material',
   estimate_exists: 'El objeto ya tiene un presupuesto principal',
   estimate_has_changes: 'El presupuesto tiene órdenes de cambio aprobadas: elimínalas primero',
   estimate_not_approved: 'Aprueba el presupuesto principal antes de añadir órdenes de cambio',

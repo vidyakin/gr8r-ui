@@ -6,6 +6,7 @@ import { canSeeCost } from './cost';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
 import { assertObjectRef } from './objects';
+import { recalculateObjectLzk } from './development-lzk';
 import {
   finishPackageItems,
   finishPackages,
@@ -418,6 +419,8 @@ export async function generateEstimateFromUnits(
       itemCount += sec.lines.length;
     }
   }
+
+  await recalculateObjectLzk(db, ctx.workspaceId, objectId, { defaultPackageId: opts.defaultPackageId });
 
   await recordEvent(db, {
     workspaceId: ctx.workspaceId,

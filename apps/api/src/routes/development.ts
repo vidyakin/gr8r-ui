@@ -4,6 +4,7 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
+  approveExtraLzk,
   archiveFinishPackage,
   bulkUpdateObjectUnits,
   bulkUpsertObjectUnits,
@@ -19,8 +20,10 @@ import {
   getObjectUnitGrid,
   listFinishPackages,
   listFinishStages,
+  listObjectLzk,
   listObjectUnits,
   previewEstimateFromUnits,
+  recalculateObjectLzk,
   replaceFinishPackageItems,
   updateFinishPackage,
   updateFinishStage,
@@ -38,6 +41,9 @@ import {
   finishStageUpdate,
   generateEstimateBody,
   idParam,
+  lzkApproveExtraBody,
+  lzkRecalculateBody,
+  objectLzkQuery,
   objectUnitCreate,
   objectUnitQuery,
   objectUnitUpdate,
@@ -286,4 +292,25 @@ export const developmentRoutes = new Hono<AppEnv>()
   .post('/objects/:id/acts/from-units', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', actsFromUnitsBody, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await createActFromAcceptedUnits(ctx.db, writeCtx(ctx), c.req.valid('param').id, c.req.valid('json')), 201);
+  })
+  /* ---------- лимитно-заборные карты (ЛЗК, задача 1538) ---------- */
+  .get('/objects/:id/lzk', zValidator('param', idParam, validationHook), zValidator('query', objectLzkQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const q = c.req.valid('query');
+    return c.json(await listObjectLzk(ctx.db, ctx.workspaceId, id, q));
+  })
+  .post('/objects/:id/lzk/recalculate', requireRole('member'), zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = lzkRecalculateBody.safeParse(raw ?? {});
+    if (!parsed.success) throw new AppError(422, 'validation_error', 'Invalid LZK recalculate payload');
+    return c.json(await recalculateObjectLzk(ctx.db, ctx.workspaceId, id, { defaultPackageId: parsed.data.defaultPackageId }));
+  })
+  .post('/lzk/:id/approve-extra', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', lzkApproveExtraBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    const body = c.req.valid('json');
+    return c.json(await approveExtraLzk(ctx.db, { ...writeCtx(ctx), role: ctx.role }, id, body.extraQty, body.reason));
   });

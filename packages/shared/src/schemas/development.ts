@@ -163,3 +163,26 @@ export const actsFromUnitsBody = z.object({
 export type UnitStageProgressUpdate = z.infer<typeof unitStageProgressUpdate>;
 export type UnitsBulkActionBody = z.infer<typeof unitsBulkActionBody>;
 export type ActsFromUnitsBody = z.infer<typeof actsFromUnitsBody>;
+
+/* ---------- лимитно-заборные карты (ЛЗК, задача 1538) ---------- */
+
+export const objectLzkQuery = z.object({
+  entrance: z.string().max(60).optional(),
+  floor: z.coerce.number().int().optional(),
+  unitId: uuid.optional(),
+  brigadeId: uuid.optional(),
+  overOnly: z.coerce.boolean().optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+export const lzkRecalculateBody = z.object({
+  defaultPackageId: uuid.nullish(),
+});
+
+export const lzkApproveExtraBody = z.object({
+  extraQty: decimal.refine(v => Number(v) >= 0, 'Extra quantity cannot be negative'),
+  reason: z.string().trim().min(1, 'Reason is required').max(1000),
+});
+
+export type ObjectLzkQuery = z.infer<typeof objectLzkQuery>;
+export type LzkApproveExtraBody = z.infer<typeof lzkApproveExtraBody>;

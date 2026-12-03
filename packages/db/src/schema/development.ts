@@ -171,3 +171,37 @@ export const unitStageProgress = pgTable(
     index('unit_stage_progress_ws_stage_status_idx').on(t.workspaceId, t.stageId, t.status),
   ],
 );
+
+/** Лимитно-заборные карты объекта (ЛЗК, задача 1538): норма из шаблона отделки, согласованный доп. лимит и фактически выдано */
+export const objectMaterialLimits = pgTable(
+  'object_material_limits',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    objectId: uuid('object_id').notNull(),
+    unitId: uuid('unit_id'),
+    entrance: text('entrance').notNull().default(''),
+    floor: integer('floor'),
+    brigadeId: uuid('brigade_id'),
+    productId: uuid('product_id').notNull(),
+    unitCode: text('unit_code').notNull().default('796'),
+    limitQty: numeric('limit_qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    extraApprovedQty: numeric('extra_approved_qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    extraApprovedBy: uuid('extra_approved_by'),
+    extraReason: text('extra_reason').notNull().default(''),
+    issuedQty: numeric('issued_qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('object_material_limits_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'object_material_limits_object_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.unitId], foreignColumns: [objectUnits.workspaceId, objectUnits.id], name: 'object_material_limits_unit_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.brigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'object_material_limits_brigade_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'object_material_limits_product_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.extraApprovedBy], foreignColumns: [members.workspaceId, members.id], name: 'object_material_limits_extra_by_fk' }).onDelete('set null'),
+    check('object_material_limits_qty_chk', sql`${t.limitQty} >= 0 and ${t.extraApprovedQty} >= 0 and ${t.issuedQty} >= 0`),
+    index('object_material_limits_ws_obj_idx').on(t.workspaceId, t.objectId, t.productId),
+    index('object_material_limits_ws_unit_idx').on(t.workspaceId, t.unitId).where(sql`${t.unitId} is not null`),
+  ],
+);

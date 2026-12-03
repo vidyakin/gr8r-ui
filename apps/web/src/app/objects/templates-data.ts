@@ -143,6 +143,7 @@ export function useGenerateEstimateApi(objectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['ws', ws, 'estimates'] });
       void qc.invalidateQueries({ queryKey: objectsKey(ws, 'tree') });
+      void qc.invalidateQueries({ queryKey: objectsKey(ws, 'lzk', objectId) });
     },
   });
   return { preview: preview.mutateAsync, generate: generate.mutateAsync };

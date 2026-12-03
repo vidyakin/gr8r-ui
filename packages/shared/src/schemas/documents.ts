@@ -268,6 +268,8 @@ export const documentCreate = z.object({
   investmentProjectId: uuid.nullish(),
   /** Объект объектного учёта (задача 1268) */
   objectId: uuid.nullish(),
+  /** Квартира / помещение объекта (задача 1538, ЛЗК) */
+  objectUnitId: uuid.nullish(),
   /** Вид заказ-наряда (только у work_order): пусто — вид по умолчанию */
   workOrderKindId: uuid.nullish(),
   /** Пусто — сегодня */
@@ -305,6 +307,8 @@ export const documentQuery = listQuery.extend({
   dealId: uuid.optional(),
   /** Документы объекта */
   objectId: uuid.optional(),
+  /** Документы квартиры / помещения */
+  objectUnitId: uuid.optional(),
   warehouseId: uuid.optional(),
   basedOnId: uuid.optional(),
   from: isoDate.optional(),

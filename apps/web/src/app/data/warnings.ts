@@ -19,5 +19,6 @@ export function warningText(translate: (key: TKey, params?: Record<string, strin
     return translate('objects.budget.warnExceeded', { category: key ? translate(key) : code.slice(BUDGET_PREFIX.length) });
   }
   if (code === 'supplier_rating_level_d') return translate('docs.document.warnSupplierRatingD');
+  if (code === 'lzk_limit_exceeded' || code.startsWith('lzk_limit_exceeded:')) return translate('objects.dev.lzkWarnPosted');
   return code;
 }

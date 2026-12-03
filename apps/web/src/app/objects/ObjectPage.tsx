@@ -26,6 +26,7 @@ import { useObject, useObjectApi, useObjectOptions, useObjectProgress, useObject
 import { useObjectUnits } from './units-data';
 import { UnitsTab } from './UnitsTab';
 import { UnitGridTab } from './UnitGridTab';
+import { LzkTab } from './LzkTab';
 import { useObjectEstimates } from './estimates-data';
 import { EstimateTab } from './EstimateTab';
 import { MilestonesTab } from './MilestonesTab';
@@ -540,6 +541,18 @@ export function ObjectPage() {
                       label: tt('objects.dev.tabUnits'),
                       count: unitsQuery.data?.total,
                       content: <UnitsTab objectId={detail!.id} canWrite={canWrite && !archived} />,
+                    },
+                    {
+                      id: 'lzk',
+                      label: tt('objects.dev.tabLzk'),
+                      count: undefined,
+                      content: (
+                        <LzkTab
+                          objectId={detail!.id}
+                          canWrite={canWrite && !archived}
+                          canApprove={canAdmin || (!!detail?.managerId && detail.managerId === wsData.me)}
+                        />
+                      ),
                     },
                   ]
                 : []),
