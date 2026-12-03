@@ -452,3 +452,24 @@ API — `apps/api/src/routes/object-reports.ts`, задача воркера —
 Документы и склад (`documents.md`, `stock.md`), производство (`production.md`), сдельщина (`piecework.md`), зарплата (`payroll.md`),
 договоры (`contracts.md`), учёт времени (`time-tracking.md`), ОТК для приёмки субподряда (`quality.md`), автоматизации для рассылок (`automations.md`).
 Инвестпроекты (`investments.md`) не используются для объектов.
+
+
+---
+
+## Подмодуль «Девелопмент» (`development`, массовый ремонт и чистовая отделка)
+
+Статус: **реализовано** (сессия TaskFlow #78, задачи #1534–#1540; ТЗ — [docs/plans/2026-12-03-development-mass-renovation.md](../plans/2026-12-03-development-mass-renovation.md)).  
+Лицензирование: подмодуль тарифа `development` (`requires: ['construction']`, путь `/development`, раздел `devTemplates` в `packages/shared/src/licensing.ts`). Для арендаторов без `development` интерфейс `construction` не меняется.
+
+### Схема БД (миграции `0181`–`0185`, `packages/db/src/schema/development.ts`)
+- **`objects` (`0181_development_foundation`):** `parent_id` (self-FK с защитой от циклов в сервисе), `object_kind` (`standard | complex | building | section`), `lzk_policy` (`none | warn | block`), `defect_act_policy` (`none | warn | block`).
+- **`object_units` (`0181_development_foundation`):** реестр квартир/помещений (`entrance`, `floor`, `number`, `unit_kind`, `layout_code`, `finish_package_id`, площади, `rooms_count`, `status`), уникальный индекс `(workspace_id, object_id, lower(entrance), lower(number))`, RLS.
+- **`finish_stages`, `finish_packages`, `finish_package_items` (`0182_development_templates`):** технологические этапы (с `default_checklist`), пакеты отделки и параметрические нормы (`calc_basis`: `per_total_m2 | per_floor_m2 | per_wall_m2 | per_ceiling_m2 | per_wet_m2 | per_room | fixed_per_unit`, `norm_qty`, `waste_pct`, `price`, `cost_price`, `labor_hours`).
+- **`unit_stage_progress` (`0183_development_grid`):** ячейки шахматки `(unit_id, stage_id)`, статус, бригада/субподрядчик/прораб, `checklist_state`, ссылки `act_id`/`sub_act_id` для защиты от двойного закрытия актом.
+- **`object_material_limits` + `documents.object_unit_id` (`0184_development_lzk`):** лимитно-заборные карты (`limit_qty`, `extra_approved_qty`, `extra_approved_by`, `extra_reason`, `issued_qty`), обновляемые при проведении/отмене `write_off`, `stock_transfer`, `material_allocation` с контролем `lzk_policy` (`422 lzk_limit_exceeded` в режиме `block`).
+- **`unit_defects` (`0185_development_defects`):** замечания технадзора (`severity`, `status`, `room_label`, `assigned_brigade_id`, `assigned_subcontractor_id`, `due_date`, `fixed_at`, `verified_at`), фото через `attachments` (`entity_type = 'unit_defect'`), контроль `defect_act_policy` при приёмке актов субподрядчика (`422 sub_act_has_open_defects` в режиме `block`).
+
+### Сервисы, API и UI
+- Сервисы БД: `packages/db/src/development.ts`, `development-templates.ts`, `development-grid.ts`, `development-lzk.ts`, `development-defects.ts`, дерево `listObjectsTree` в `packages/db/src/objects.ts`.
+- API: `apps/api/src/routes/development.ts` (`/development/objects/:id/units`, `.../units/import`, `/development/stages`, `/development/packages`, `.../generate-estimate`, `.../grid`, `/development/units/:unitId/stages/:stageId`, `.../units/bulk`, `.../acts/from-units`, `.../lzk`, `/development/lzk/:id/approve-extra`, `/development/defects`).
+- UI: `ObjectsTreeTable.tsx`, `UnitsTab.tsx`, `UnitDialog.tsx`, `UnitImportDialog.tsx`, `DevTemplatesPage.tsx`, `PackageItemsEditor.tsx`, `GenerateEstimateDialog.tsx`, `UnitGridTab.tsx`, `UnitGridDrawer.tsx`, `DefectsTab.tsx`, `DefectDialog.tsx`, `LzkTab.tsx`.
