@@ -48,6 +48,12 @@ export type FinishItemKind = (typeof FINISH_ITEM_KINDS)[number];
 /** Статус этапа отделки по квартире на шахматке (задача 1537) */
 export const UNIT_STAGE_STATUSES = ['not_started', 'in_progress', 'ready_for_inspection', 'rework', 'accepted'] as const;
 export type UnitStageStatus = (typeof UNIT_STAGE_STATUSES)[number];
+/** Критичность замечания технадзора (задача 1539) */
+export const DEFECT_SEVERITIES = ['minor', 'major', 'critical'] as const;
+export type DefectSeverity = (typeof DEFECT_SEVERITIES)[number];
+/** Статус замечания технадзора (задача 1539) */
+export const DEFECT_STATUSES = ['open', 'in_work', 'fixed', 'verified', 'rejected'] as const;
+export type DefectStatus = (typeof DEFECT_STATUSES)[number];
 
 /** Модуль задач: general — обычные задачи, production — производство, services — услуги.
     Модуль задачи совпадает с модулем проекта, в котором она лежит (у каждого модуля свой системный проект) */

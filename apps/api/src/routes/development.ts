@@ -11,8 +11,10 @@ import {
   createFinishPackage,
   createFinishStage,
   createObjectUnit,
+  createUnitDefect,
   deleteFinishStage,
   deleteObjectUnit,
+  deleteUnitDefect,
   generateEstimateFromUnits,
   getFinishPackage,
   getObjectUnit,
@@ -20,11 +22,13 @@ import {
   listFinishPackages,
   listFinishStages,
   listObjectUnits,
+  listUnitDefects,
   previewEstimateFromUnits,
   replaceFinishPackageItems,
   updateFinishPackage,
   updateFinishStage,
   updateObjectUnit,
+  updateUnitDefect,
   upsertUnitStageProgress,
   type ObjectUnitInput,
   type ObjectUnitRow,
@@ -41,6 +45,9 @@ import {
   objectUnitCreate,
   objectUnitQuery,
   objectUnitUpdate,
+  unitDefectCreate,
+  unitDefectQuery,
+  unitDefectUpdate,
   unitImportBody,
   unitImportPreviewBody,
   unitStageProgressUpdate,
@@ -286,4 +293,37 @@ export const developmentRoutes = new Hono<AppEnv>()
   .post('/objects/:id/acts/from-units', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', actsFromUnitsBody, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await createActFromAcceptedUnits(ctx.db, writeCtx(ctx), c.req.valid('param').id, c.req.valid('json')), 201);
+  })
+  /* ---------- технадзор и дефектовка (задача 1539) ---------- */
+  .get('/defects', zValidator('query', unitDefectQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const q = c.req.valid('query');
+    const page = await listUnitDefects(ctx.db, ctx.workspaceId, {
+      objectId: q.objectId,
+      unitId: q.unitId,
+      stageId: q.stageId,
+      status: q.status,
+      severity: q.severity,
+      brigadeId: q.brigadeId,
+      subcontractorId: q.subcontractorId,
+      overdue: q.overdue,
+      q: q.q,
+      limit: q.limit,
+      offset: q.offset,
+    });
+    return c.json({ ...page, limit: q.limit, offset: q.offset });
+  })
+  .post('/defects', requireRole('member'), zValidator('json', unitDefectCreate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await createUnitDefect(ctx.db, writeCtx(ctx), c.req.valid('json')), 201);
+  })
+  .patch('/defects/:id', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', unitDefectUpdate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await updateUnitDefect(ctx.db, writeCtx(ctx), c.req.valid('param').id, c.req.valid('json')));
+  })
+  .delete('/defects/:id', requireRole('member'), zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    await deleteUnitDefect(ctx.db, writeCtx(ctx), id);
+    return c.json({ id, deleted: true as const });
   });

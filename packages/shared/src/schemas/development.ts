@@ -1,7 +1,7 @@
 /* Схемы API модуля «Девелопмент» (задача 1534): реестр квартир/помещений и импорт из XLSX. */
 import { z } from 'zod';
-import { FINISH_CALC_BASES, FINISH_ITEM_KINDS, UNIT_KINDS, UNIT_STAGE_STATUSES, UNIT_STATUSES } from '../constants';
-import { clientId, decimal, isoDate, listQuery, toPatch, uuid } from './common';
+import { DEFECT_SEVERITIES, DEFECT_STATUSES, FINISH_CALC_BASES, FINISH_ITEM_KINDS, UNIT_KINDS, UNIT_STAGE_STATUSES, UNIT_STATUSES } from '../constants';
+import { clientId, decimal, isoDate, listQuery, queryBool, toPatch, uuid } from './common';
 
 const areaDecimal = decimal.refine(v => Number(v) >= 0, 'Area cannot be negative');
 
@@ -163,3 +163,37 @@ export const actsFromUnitsBody = z.object({
 export type UnitStageProgressUpdate = z.infer<typeof unitStageProgressUpdate>;
 export type UnitsBulkActionBody = z.infer<typeof unitsBulkActionBody>;
 export type ActsFromUnitsBody = z.infer<typeof actsFromUnitsBody>;
+
+/* ---------- технадзор и дефектовка (задача 1539) ---------- */
+
+const defectHead = {
+  objectId: uuid,
+  unitId: uuid,
+  stageId: uuid.nullish(),
+  title: z.string().trim().min(1).max(300),
+  description: z.string().max(4000).default(''),
+  roomLabel: z.string().trim().max(120).default(''),
+  severity: z.enum(DEFECT_SEVERITIES).default('major'),
+  status: z.enum(DEFECT_STATUSES).default('open'),
+  assignedBrigadeId: uuid.nullish(),
+  assignedSubcontractorId: uuid.nullish(),
+  dueDate: isoDate.nullish(),
+};
+
+export const unitDefectCreate = z.object({ id: clientId, ...defectHead });
+export const unitDefectUpdate = toPatch(unitDefectCreate.omit({ id: true, objectId: true, unitId: true }));
+
+export const unitDefectQuery = listQuery.extend({
+  objectId: uuid.optional(),
+  unitId: uuid.optional(),
+  stageId: uuid.optional(),
+  status: z.enum(DEFECT_STATUSES).optional(),
+  severity: z.enum(DEFECT_SEVERITIES).optional(),
+  brigadeId: uuid.optional(),
+  subcontractorId: uuid.optional(),
+  overdue: queryBool.optional(),
+});
+
+export type UnitDefectCreate = z.infer<typeof unitDefectCreate>;
+export type UnitDefectUpdate = z.infer<typeof unitDefectUpdate>;
+export type UnitDefectQuery = z.infer<typeof unitDefectQuery>;
