@@ -5,7 +5,9 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   archiveFinishPackage,
+  bulkUpdateObjectUnits,
   bulkUpsertObjectUnits,
+  createActFromAcceptedUnits,
   createFinishPackage,
   createFinishStage,
   createObjectUnit,
@@ -14,6 +16,7 @@ import {
   generateEstimateFromUnits,
   getFinishPackage,
   getObjectUnit,
+  getObjectUnitGrid,
   listFinishPackages,
   listFinishStages,
   listObjectUnits,
@@ -22,10 +25,12 @@ import {
   updateFinishPackage,
   updateFinishStage,
   updateObjectUnit,
+  upsertUnitStageProgress,
   type ObjectUnitInput,
   type ObjectUnitRow,
 } from '@erp/db';
 import {
+  actsFromUnitsBody,
   finishPackageCreate,
   finishPackageItemsReplace,
   finishPackageUpdate,
@@ -38,6 +43,8 @@ import {
   objectUnitUpdate,
   unitImportBody,
   unitImportPreviewBody,
+  unitStageProgressUpdate,
+  unitsBulkActionBody,
   uuid,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
@@ -47,6 +54,7 @@ import type { AppEnv } from '../types';
 import { readTable, XlsxError } from '../xlsx';
 
 const unitParam = z.object({ id: uuid, unitId: uuid });
+const unitStageParam = z.object({ unitId: uuid, stageId: uuid });
 const writeCtx = (ctx: ReturnType<typeof ctxOf>) => ({ workspaceId: ctx.workspaceId, memberId: ctx.memberId });
 
 /** Разбор числа из ячейки Excel (запятая → точка, пробелы-разделители тысяч убираются) */
@@ -260,4 +268,22 @@ export const developmentRoutes = new Hono<AppEnv>()
     const { id } = c.req.valid('param');
     const body = c.req.valid('json');
     return c.json(await generateEstimateFromUnits(ctx.db, writeCtx(ctx), id, body));
+  })
+  /* ---------- шахматка, массовые операции и акты по принятым квартирам (задача 1537) ---------- */
+  .get('/objects/:id/grid', zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await getObjectUnitGrid(ctx.db, ctx.workspaceId, c.req.valid('param').id));
+  })
+  .patch('/units/:unitId/stages/:stageId', requireRole('member'), zValidator('param', unitStageParam, validationHook), zValidator('json', unitStageProgressUpdate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { unitId, stageId } = c.req.valid('param');
+    return c.json(await upsertUnitStageProgress(ctx.db, writeCtx(ctx), unitId, stageId, c.req.valid('json')));
+  })
+  .post('/objects/:id/units/bulk', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', unitsBulkActionBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await bulkUpdateObjectUnits(ctx.db, writeCtx(ctx), c.req.valid('param').id, c.req.valid('json')));
+  })
+  .post('/objects/:id/acts/from-units', requireRole('member'), zValidator('param', idParam, validationHook), zValidator('json', actsFromUnitsBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await createActFromAcceptedUnits(ctx.db, writeCtx(ctx), c.req.valid('param').id, c.req.valid('json')), 201);
   });

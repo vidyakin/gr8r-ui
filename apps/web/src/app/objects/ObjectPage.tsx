@@ -25,6 +25,7 @@ import { useSectionAccess } from '../positions/access';
 import { useObject, useObjectApi, useObjectOptions, useObjectProgress, useObjectSummary, useObjectTasks, type ObjectInput } from './data';
 import { useObjectUnits } from './units-data';
 import { UnitsTab } from './UnitsTab';
+import { UnitGridTab } from './UnitGridTab';
 import { useObjectEstimates } from './estimates-data';
 import { EstimateTab } from './EstimateTab';
 import { MilestonesTab } from './MilestonesTab';
@@ -528,6 +529,12 @@ export function ObjectPage() {
             tabs={[
               ...(hasDev
                 ? [
+                    {
+                      id: 'grid',
+                      label: tt('objects.dev.tabGrid'),
+                      count: undefined,
+                      content: <UnitGridTab objectId={detail!.id} canWrite={canWrite && !archived} />,
+                    },
                     {
                       id: 'units',
                       label: tt('objects.dev.tabUnits'),

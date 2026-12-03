@@ -115,6 +115,7 @@ export * from './attachments';
 export * from './objects';
 export * from './development';
 export * from './development-templates';
+export * from './development-grid';
 export * from './object-budget';
 export * from './object-acts';
 export * from './object-subcontract';

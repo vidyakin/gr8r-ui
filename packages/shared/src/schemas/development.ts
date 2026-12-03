@@ -1,7 +1,7 @@
 /* Схемы API модуля «Девелопмент» (задача 1534): реестр квартир/помещений и импорт из XLSX. */
 import { z } from 'zod';
-import { FINISH_CALC_BASES, FINISH_ITEM_KINDS, UNIT_KINDS, UNIT_STATUSES } from '../constants';
-import { clientId, decimal, listQuery, toPatch, uuid } from './common';
+import { FINISH_CALC_BASES, FINISH_ITEM_KINDS, UNIT_KINDS, UNIT_STAGE_STATUSES, UNIT_STATUSES } from '../constants';
+import { clientId, decimal, isoDate, listQuery, toPatch, uuid } from './common';
 
 const areaDecimal = decimal.refine(v => Number(v) >= 0, 'Area cannot be negative');
 
@@ -119,3 +119,47 @@ export const generateEstimateBody = z.object({
 export type FinishStageCreate = z.infer<typeof finishStageCreate>;
 export type FinishPackageCreate = z.infer<typeof finishPackageCreate>;
 export type FinishPackageItemInput = z.infer<typeof finishPackageItemInput>;
+
+/* ---------- шахматка, массовые операции и акты по квартирам (задача 1537) ---------- */
+
+export const unitStageChecklistEntry = z.object({
+  itemId: z.string().trim().min(1).max(60),
+  passed: z.boolean(),
+  note: z.string().max(500).optional(),
+});
+
+export const unitStageProgressUpdate = z.object({
+  status: z.enum(UNIT_STAGE_STATUSES).optional(),
+  brigadeId: uuid.nullish(),
+  subcontractorId: uuid.nullish(),
+  foremanId: uuid.nullish(),
+  plannedStart: isoDate.nullish(),
+  plannedEnd: isoDate.nullish(),
+  checklistState: z.array(unitStageChecklistEntry).max(100).optional(),
+  note: z.string().max(1000).optional(),
+});
+
+export const unitsBulkActionBody = z.object({
+  unitIds: z.array(uuid).min(1).max(1000),
+  finishPackageId: uuid.nullish(),
+  stageId: uuid.optional(),
+  status: z.enum(UNIT_STAGE_STATUSES).optional(),
+  brigadeId: uuid.nullish(),
+  subcontractorId: uuid.nullish(),
+  foremanId: uuid.nullish(),
+});
+
+export const actsFromUnitsBody = z.object({
+  target: z.enum(['customer_act', 'sub_act']),
+  unitIds: z.array(uuid).min(1).max(1000).optional(),
+  stageId: uuid.optional(),
+  counterpartyId: uuid.optional(),
+  periodFrom: isoDate.optional(),
+  periodTo: isoDate.optional(),
+  actDate: isoDate.optional(),
+  note: z.string().max(2000).default(''),
+});
+
+export type UnitStageProgressUpdate = z.infer<typeof unitStageProgressUpdate>;
+export type UnitsBulkActionBody = z.infer<typeof unitsBulkActionBody>;
+export type ActsFromUnitsBody = z.infer<typeof actsFromUnitsBody>;

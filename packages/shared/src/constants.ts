@@ -45,6 +45,9 @@ export type FinishCalcBasis = (typeof FINISH_CALC_BASES)[number];
 /** Вид нормативной позиции в пакете отделки */
 export const FINISH_ITEM_KINDS = ['work', 'material', 'subcontract', 'other'] as const;
 export type FinishItemKind = (typeof FINISH_ITEM_KINDS)[number];
+/** Статус этапа отделки по квартире на шахматке (задача 1537) */
+export const UNIT_STAGE_STATUSES = ['not_started', 'in_progress', 'ready_for_inspection', 'rework', 'accepted'] as const;
+export type UnitStageStatus = (typeof UNIT_STAGE_STATUSES)[number];
 
 /** Модуль задач: general — обычные задачи, production — производство, services — услуги.
     Модуль задачи совпадает с модулем проекта, в котором она лежит (у каждого модуля свой системный проект) */

@@ -1,11 +1,12 @@
 /* Модуль «Девелопмент» (задача 1534, docs/plans/2026-12-03-development-mass-renovation.md):
    реестр квартир и помещений (object_units) внутри объектов строительства. Таблицы арендатора с RLS и составными FK. */
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, integer, jsonb, numeric, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { archivedAt, createdAt, money, pk, updatedAt } from './columns';
+import { check, date, foreignKey, index, integer, jsonb, numeric, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products } from './catalog';
-import { objects } from './objects';
-import { wsCol } from './people';
+import { companies } from './crm';
+import { brigades, objectActs, objects, objectSubActs } from './objects';
+import { members, wsCol } from './people';
 
 export const objectUnits = pgTable(
   'object_units',
@@ -127,5 +128,46 @@ export const finishPackageItems = pgTable(
       sql`${t.calcBasis} in ('per_total_m2','per_floor_m2','per_wall_m2','per_ceiling_m2','per_wet_m2','per_room','fixed_per_unit')`,
     ),
     index('finish_package_items_pkg_idx').on(t.workspaceId, t.packageId, t.sortOrder),
+  ],
+);
+
+/** Выполнение этапа отделки по конкретной квартире на шахматке (задача 1537) */
+export const unitStageProgress = pgTable(
+  'unit_stage_progress',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    unitId: uuid('unit_id').notNull(),
+    stageId: uuid('stage_id').notNull(),
+    status: text('status', { enum: ['not_started', 'in_progress', 'ready_for_inspection', 'rework', 'accepted'] }).notNull().default('not_started'),
+    brigadeId: uuid('brigade_id'),
+    subcontractorId: uuid('subcontractor_id'),
+    foremanId: uuid('foreman_id'),
+    plannedStart: date('planned_start', { mode: 'string' }),
+    plannedEnd: date('planned_end', { mode: 'string' }),
+    startedAt: ts('started_at'),
+    completedAt: ts('completed_at'),
+    acceptedAt: ts('accepted_at'),
+    acceptedBy: uuid('accepted_by'),
+    checklistState: jsonb('checklist_state').$type<{ itemId: string; passed: boolean; note?: string }[]>().notNull().default([]),
+    actId: uuid('act_id'),
+    subActId: uuid('sub_act_id'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('unit_stage_progress_ws_id_uq').on(t.workspaceId, t.id),
+    unique('unit_stage_progress_ws_unit_stage_uq').on(t.workspaceId, t.unitId, t.stageId),
+    foreignKey({ columns: [t.workspaceId, t.unitId], foreignColumns: [objectUnits.workspaceId, objectUnits.id], name: 'unit_stage_progress_unit_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.stageId], foreignColumns: [finishStages.workspaceId, finishStages.id], name: 'unit_stage_progress_stage_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.brigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'unit_stage_progress_brigade_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.subcontractorId], foreignColumns: [companies.workspaceId, companies.id], name: 'unit_stage_progress_subcontractor_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.foremanId], foreignColumns: [members.workspaceId, members.id], name: 'unit_stage_progress_foreman_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.acceptedBy], foreignColumns: [members.workspaceId, members.id], name: 'unit_stage_progress_accepted_by_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.actId], foreignColumns: [objectActs.workspaceId, objectActs.id], name: 'unit_stage_progress_act_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.subActId], foreignColumns: [objectSubActs.workspaceId, objectSubActs.id], name: 'unit_stage_progress_sub_act_fk' }).onDelete('set null'),
+    check('unit_stage_progress_status_chk', sql`${t.status} in ('not_started','in_progress','ready_for_inspection','rework','accepted')`),
+    index('unit_stage_progress_ws_stage_status_idx').on(t.workspaceId, t.stageId, t.status),
   ],
 );
