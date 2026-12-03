@@ -12,8 +12,11 @@ import {
   documents,
   members,
   objectContracts,
+  objectEstimates,
+  objectEstimateItems,
   objectForemen,
   objects,
+  objectUnits,
   paymentLines,
   products,
   projects,
@@ -47,6 +50,10 @@ export interface ObjectInput {
   progressManual?: string | null | undefined;
   projectId?: string | null | undefined;
   warehouseId?: string | null | undefined;
+  parentId?: string | null | undefined;
+  objectKind?: ObjectRow['objectKind'] | undefined;
+  lzkPolicy?: ObjectRow['lzkPolicy'] | undefined;
+  defectActPolicy?: ObjectRow['defectActPolicy'] | undefined;
   note?: string | undefined;
   foremen?: string[] | undefined;
   contracts?: string[] | undefined;
@@ -89,10 +96,21 @@ async function assertContracts(db: Db, contractIds: string[]): Promise<void> {
   if (rows.length !== new Set(contractIds).size || rows.some(r => r.archivedAt)) throw new DomainError(422, 'invalid_reference', 'A contract does not exist or is archived');
 }
 
-async function assertInputRefs(db: Db, input: ObjectInput): Promise<void> {
+async function assertParent(db: Db, parentId: string, selfId?: string): Promise<void> {
+  let cursor: string | null = parentId;
+  for (let depth = 0; depth < 20 && cursor; depth++) {
+    if (selfId && cursor === selfId) throw new DomainError(422, 'object_parent_cycle', 'Object hierarchy cannot contain a cycle');
+    const [row] = await db.select({ id: objects.id, parentId: objects.parentId, archivedAt: objects.archivedAt }).from(objects).where(eq(objects.id, cursor)).limit(1);
+    if (!row || row.archivedAt) throw new DomainError(422, 'invalid_reference', 'The parent object does not exist or is archived');
+    cursor = row.parentId;
+  }
+}
+
+async function assertInputRefs(db: Db, input: ObjectInput, selfId?: string): Promise<void> {
   if (input.customerId) await assertCustomer(db, input.customerId);
   if (input.managerId) await assertMember(db, input.managerId);
   if (input.warehouseId) await assertWarehouse(db, input.warehouseId);
+  if (input.parentId) await assertParent(db, input.parentId, selfId);
   if (input.foremen) for (const id of new Set(input.foremen)) await assertMember(db, id);
   if (input.contracts) await assertContracts(db, [...new Set(input.contracts)]);
 }
@@ -176,6 +194,10 @@ export async function createObject(db: Db, ctx: { workspaceId: string; memberId:
       progressManual: input.progressManual ?? null,
       projectId,
       warehouseId: input.warehouseId ?? null,
+      parentId: input.parentId ?? null,
+      objectKind: input.objectKind ?? 'standard',
+      lzkPolicy: input.lzkPolicy ?? 'warn',
+      defectActPolicy: input.defectActPolicy ?? 'warn',
       note: input.note ?? '',
     })
     .returning();
@@ -189,7 +211,7 @@ export async function createObject(db: Db, ctx: { workspaceId: string; memberId:
 export async function updateObject(db: Db, ctx: { workspaceId: string; memberId: string | null }, id: string, input: Partial<ObjectInput>): Promise<ObjectRow> {
   const [existing] = await db.select().from(objects).where(eq(objects.id, id)).limit(1).for('update');
   if (!existing || existing.archivedAt) throw new DomainError(404, 'not_found', 'object not found');
-  await assertInputRefs(db, input as ObjectInput);
+  await assertInputRefs(db, input as ObjectInput, id);
   if (input.projectId) await assertProject(db, input.projectId);
   const set: Partial<typeof objects.$inferInsert> = { updatedAt: new Date() };
   if (input.number !== undefined) set.number = input.number.trim();
@@ -208,6 +230,10 @@ export async function updateObject(db: Db, ctx: { workspaceId: string; memberId:
   if (input.progressManual !== undefined) set.progressManual = input.progressManual;
   if (input.projectId !== undefined) set.projectId = input.projectId;
   if (input.warehouseId !== undefined) set.warehouseId = input.warehouseId;
+  if (input.parentId !== undefined) set.parentId = input.parentId;
+  if (input.objectKind !== undefined) set.objectKind = input.objectKind;
+  if (input.lzkPolicy !== undefined) set.lzkPolicy = input.lzkPolicy;
+  if (input.defectActPolicy !== undefined) set.defectActPolicy = input.defectActPolicy;
   if (input.note !== undefined) set.note = input.note;
   const [row] = await db.update(objects).set(set).where(eq(objects.id, id)).returning();
   if (input.foremen !== undefined) await saveForemen(db, ctx.workspaceId, id, input.foremen);
@@ -258,6 +284,7 @@ export async function decorateObjects(db: Db, rows: ObjectRow[]): Promise<Object
 
 export interface ObjectListParams {
   status?: string | undefined;
+  parentId?: string | undefined;
   q?: string | undefined;
   archived?: 'exclude' | 'include' | 'only' | undefined;
   limit: number;
@@ -265,12 +292,27 @@ export interface ObjectListParams {
   sort?: string | undefined;
 }
 
-/** Список объектов: поиск по коду, названию и адресу, фильтр по статусу, архив (по умолчанию без него) */
+export interface ObjectTreeTotals {
+  ownUnits: number;
+  totalUnits: number;
+  totalArea: string;
+  estimateTotal: string | null;
+  factTotal: string | null;
+  progressPct: number;
+}
+
+export interface ObjectTreeNode extends ObjectView {
+  totals: ObjectTreeTotals;
+  children: ObjectTreeNode[];
+}
+
+/** Список объектов: поиск по коду, названию и адресу, фильтр по статусу, родителю, архив (по умолчанию без него) */
 export async function listObjects(db: Db, workspaceId: string, p: ObjectListParams): Promise<{ items: ObjectView[]; total: number }> {
   const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId)];
   if (p.archived === 'only') conds.push(isNotNull(objects.archivedAt));
   else if (p.archived !== 'include') conds.push(isNull(objects.archivedAt));
   if (p.status) conds.push(eq(objects.status, p.status as ObjectRow['status']));
+  if (p.parentId) conds.push(eq(objects.parentId, p.parentId));
   if (p.q) conds.push(or(ilike(objects.number, `%${p.q}%`), ilike(objects.name, `%${p.q}%`), ilike(objects.address, `%${p.q}%`)));
   const where = and(...conds);
   const [by, dir] = p.sort?.startsWith('-') ? [p.sort.slice(1), desc] : [p.sort ?? 'createdAt', asc];
@@ -279,6 +321,144 @@ export async function listObjects(db: Db, workspaceId: string, p: ObjectListPara
   const rows = await db.select().from(objects).where(where).orderBy(dir(column), asc(objects.id)).limit(p.limit).offset(p.offset);
   const [{ n }] = await db.select({ n: count() }).from(objects).where(where);
   return { items: await decorateObjects(db, rows), total: n };
+}
+
+/** Дерево объектов (ЖК → Корпуса → Секции) с агрегированными итогами по квартирам, площади, смете и факту */
+export async function listObjectsTree(
+  db: Db,
+  workspaceId: string,
+  p: Pick<ObjectListParams, 'status' | 'q' | 'archived'>,
+  role: Role,
+): Promise<{ items: ObjectTreeNode[]; total: number }> {
+  const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId)];
+  if (p.archived === 'only') conds.push(isNotNull(objects.archivedAt));
+  else if (p.archived !== 'include') conds.push(isNull(objects.archivedAt));
+  const rows = await db.select().from(objects).where(and(...conds)).orderBy(asc(objects.number), asc(objects.id));
+  if (!rows.length) return { items: [], total: 0 };
+
+  const decorated = await decorateObjects(db, rows);
+  const ids = decorated.map(r => r.id);
+  const showMoney = canSeeCost(role);
+
+  // Агрегация собственных показателей по каждому объекту
+  const [unitAgg, estAgg, factAgg] = await Promise.all([
+    db
+      .select({
+        objectId: objectUnits.objectId,
+        cnt: count(),
+        area: sql<string>`coalesce(sum(${objectUnits.totalArea}), 0)::text`,
+        doneCnt: sql<number>`count(*) filter (where ${objectUnits.status} in ('accepted', 'handed_over'))::int`,
+      })
+      .from(objectUnits)
+      .where(inArray(objectUnits.objectId, ids))
+      .groupBy(objectUnits.objectId),
+    showMoney
+      ? db
+          .select({
+            objectId: objectEstimates.objectId,
+            total: sql<string>`coalesce(sum(${objectEstimateItems.qty} * ${objectEstimateItems.price}), 0)::text`,
+          })
+          .from(objectEstimateItems)
+          .innerJoin(objectEstimates, eq(objectEstimates.id, objectEstimateItems.estimateId))
+          .where(and(inArray(objectEstimates.objectId, ids), eq(objectEstimates.status, 'approved')))
+          .groupBy(objectEstimates.objectId)
+      : Promise.resolve([]),
+    showMoney
+      ? db
+          .select({
+            objectId: documents.objectId,
+            total: sql<string>`coalesce(sum(${documents.total}), 0)::text`,
+          })
+          .from(documents)
+          .where(and(inArray(documents.objectId, ids), eq(documents.status, 'posted')))
+          .groupBy(documents.objectId)
+      : Promise.resolve([]),
+  ]);
+
+  const unitMap = new Map(unitAgg.map(u => [u.objectId, { cnt: Number(u.cnt), area: Number(u.area), done: Number(u.doneCnt) }]));
+  const estMap = new Map(estAgg.map(e => [e.objectId, Number(e.total)]));
+  const factMap = new Map(factAgg.map(f => [f.objectId!, Number(f.total)]));
+
+  const nodeMap = new Map<string, ObjectTreeNode>();
+  for (const r of decorated) {
+    const u = unitMap.get(r.id) ?? { cnt: 0, area: 0, done: 0 };
+    const ownEst = showMoney ? (estMap.get(r.id) ?? 0) : null;
+    const ownFact = showMoney ? (factMap.get(r.id) ?? 0) : null;
+    const ownProgress = r.progressMode === 'manual' && r.progressManual != null ? Number(r.progressManual) : u.cnt > 0 ? Math.round((u.done / u.cnt) * 100) : 0;
+    nodeMap.set(r.id, {
+      ...r,
+      totals: {
+        ownUnits: u.cnt,
+        totalUnits: u.cnt,
+        totalArea: u.area.toFixed(2),
+        estimateTotal: ownEst !== null ? ownEst.toFixed(2) : null,
+        factTotal: ownFact !== null ? ownFact.toFixed(2) : null,
+        progressPct: ownProgress,
+      },
+      children: [],
+    });
+  }
+
+  // Сборка дерева
+  const roots: ObjectTreeNode[] = [];
+  for (const node of nodeMap.values()) {
+    if (node.parentId && nodeMap.has(node.parentId)) nodeMap.get(node.parentId)!.children.push(node);
+    else roots.push(node);
+  }
+
+  // Рекурсивное суммирование итогов вверх по дереву
+  const rollup = (node: ObjectTreeNode): { units: number; doneWeight: number; area: number; est: number; fact: number } => {
+    const u = unitMap.get(node.id) ?? { cnt: 0, area: 0, done: 0 };
+    let units = u.cnt;
+    let area = u.area;
+    let est = showMoney ? (estMap.get(node.id) ?? 0) : 0;
+    let fact = showMoney ? (factMap.get(node.id) ?? 0) : 0;
+    let doneWeight = u.cnt > 0 ? u.done : node.totals.progressPct / 100;
+    let denom = u.cnt > 0 ? u.cnt : node.children.length === 0 ? 1 : 0;
+
+    for (const ch of node.children) {
+      const sub = rollup(ch);
+      units += sub.units;
+      area += sub.area;
+      est += sub.est;
+      fact += sub.fact;
+      if (sub.units > 0) {
+        doneWeight += sub.doneWeight;
+        denom += sub.units;
+      } else {
+        doneWeight += ch.totals.progressPct / 100;
+        denom += 1;
+      }
+    }
+    node.totals.totalUnits = units;
+    node.totals.totalArea = area.toFixed(2);
+    if (showMoney) {
+      node.totals.estimateTotal = est.toFixed(2);
+      node.totals.factTotal = fact.toFixed(2);
+    }
+    node.totals.progressPct = denom > 0 ? Math.round((doneWeight / denom) * 100) : 0;
+    return { units, doneWeight, area, est, fact };
+  };
+  for (const r of roots) rollup(r);
+
+  // Фильтрация дерева по статусу / поиску с сохранением родительских веток
+  const qLower = p.q?.trim().toLowerCase();
+  const matches = (n: ObjectTreeNode) =>
+    (!p.status || n.status === p.status) &&
+    (!qLower || n.number.toLowerCase().includes(qLower) || n.name.toLowerCase().includes(qLower) || n.address.toLowerCase().includes(qLower));
+
+  const filterTree = (list: ObjectTreeNode[]): ObjectTreeNode[] => {
+    if (!p.status && !qLower) return list;
+    const out: ObjectTreeNode[] = [];
+    for (const n of list) {
+      const filteredChildren = filterTree(n.children);
+      if (matches(n) || filteredChildren.length > 0) out.push({ ...n, children: filteredChildren });
+    }
+    return out;
+  };
+  const filtered = filterTree(roots);
+  const countNodes = (list: ObjectTreeNode[]): number => list.reduce((acc, n) => acc + 1 + countNodes(n.children), 0);
+  return { items: filtered, total: countNodes(filtered) };
 }
 
 /** Одна карточка объекта: 404 для чужого и архивного */

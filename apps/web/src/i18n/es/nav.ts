@@ -103,6 +103,7 @@ export const sections: Widen<typeof S> = {
   objectsForecast: 'Previsión de beneficios',
   shift: 'Turno de capataz',
   brigades: 'Brigadas',
+  devTemplates: 'Plantillas de acabados',
   contracts: 'Contratos',
   tariffPlans: 'Planes tarifarios',
   billing: 'Facturación',

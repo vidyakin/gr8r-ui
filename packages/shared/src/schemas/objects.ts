@@ -2,7 +2,7 @@
    добавляют способ расчёта и ручной процент у объекта и CRUD вех.
    Прорабы и договоры заменяются списком целиком; undefined — не трогать, null — очистить. */
 import { z } from 'zod';
-import { BUDGET_POLICIES, OBJECT_STATUSES, REVENUE_MODES } from '../constants';
+import { BUDGET_POLICIES, OBJECT_KINDS, OBJECT_STATUSES, REVENUE_MODES } from '../constants';
 import { OBJECT_ACT_KINDS } from '../object-acts';
 import { MILESTONE_KINDS, OBJECT_PROGRESS_MODES } from '../object-progress';
 import { REPORT_TIME_RE } from '../object-reports';
@@ -37,6 +37,14 @@ const head = {
   projectId: uuid.nullish(),
   /** Склад объекта */
   warehouseId: uuid.nullish(),
+  /** Родительский объект (ЖК → Корпус → Секция, модуль development) */
+  parentId: uuid.nullish(),
+  /** Уровень объекта в иерархии */
+  objectKind: z.enum(OBJECT_KINDS).default('standard'),
+  /** Политика контроля ЛЗК */
+  lzkPolicy: z.enum(BUDGET_POLICIES).default('warn'),
+  /** Политика блокировки актов субподрядчика при открытых дефектах */
+  defectActPolicy: z.enum(BUDGET_POLICIES).default('warn'),
   note: z.string().max(5000).default(''),
   /** Прорабы (участники) */
   foremen: z.array(uuid).max(200).optional(),
@@ -46,7 +54,11 @@ const head = {
 
 export const objectCreate = z.object({ id: clientId, ...head });
 export const objectUpdate = toPatch(objectCreate.omit({ id: true }));
-export const objectQuery = listQuery.extend({ status: z.enum(OBJECT_STATUSES).optional() });
+export const objectQuery = listQuery.extend({
+  status: z.enum(OBJECT_STATUSES).optional(),
+  parentId: uuid.optional(),
+  tree: z.enum(['1', 'true']).optional(),
+});
 
 export type ObjectCreate = z.infer<typeof objectCreate>;
 export type ObjectUpdate = z.infer<typeof objectUpdate>;

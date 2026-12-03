@@ -390,6 +390,8 @@ export const errors: Widen<typeof E> = {
   act_has_payments: 'El acta tiene pagos: devuélvelos antes de retirar la firma del acta',
   act_has_documents: 'El acta tiene facturas y un acta de servicio: elimina primero esos documentos',
   act_milestone_used: 'El hito ya está cerrado por un acta',
+  object_parent_cycle: 'No se puede mover una obra dentro de sí misma ni de sus propias subobras',
+  invalid_file: 'No se pudo leer el archivo cargado',
   sub_act_empty: 'No hay nada que aceptar: añade líneas o materiales al acta del subcontratista',
   sub_act_not_draft: 'El acta del subcontratista ya está procesada: un administrador puede anular primero la aceptación',
   sub_act_exceeds_order: 'La cantidad aceptada supera la cantidad pedida en la orden de subcontratación',

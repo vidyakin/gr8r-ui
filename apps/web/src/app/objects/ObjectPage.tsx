@@ -6,9 +6,9 @@
    Субподряд (задача 1274): заказы субподрядчикам и акты субподрядчика с приёмкой — вкладка SubcontractTab.
    Прогноз прибыли (задача 1275): вкладка «Прогноз» только у owner/admin — остальным сервер отвечает 403. */
 import * as React from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Archive, CircleAlert, Pencil, Save, Send } from 'lucide-react';
-import { BUDGET_POLICIES, OBJECT_PROGRESS_MODES, OBJECT_STATUSES, REVENUE_MODES, type BudgetPolicy, type ObjectProgressMode, type ObjectStatus, type RevenueMode } from '@erp/shared';
+import { BUDGET_POLICIES, OBJECT_KINDS, OBJECT_PROGRESS_MODES, OBJECT_STATUSES, REVENUE_MODES, type BudgetPolicy, type ObjectKind, type ObjectProgressMode, type ObjectStatus, type RevenueMode } from '@erp/shared';
 import { Badge, Button, Checkbox, ConfirmDialog, EmptyState, Field, Input, Progress, Select, Skeleton, toast } from '@/components/ui';
 import { EntityDrawer } from '@/components/erp/entity-drawer';
 import { fmtAmount, useT } from '@/i18n';
@@ -21,7 +21,10 @@ import { useWarehouses } from '../docs/data';
 import { DocTabs } from '../docs/doc-tabs';
 import { fmtDate } from '../lib/dates';
 import { useCanWrite } from '../meta/custom-fields';
-import { useObject, useObjectApi, useObjectProgress, useObjectSummary, useObjectTasks, type ObjectInput } from './data';
+import { useSectionAccess } from '../positions/access';
+import { useObject, useObjectApi, useObjectOptions, useObjectProgress, useObjectSummary, useObjectTasks, type ObjectInput } from './data';
+import { useObjectUnits } from './units-data';
+import { UnitsTab } from './UnitsTab';
 import { useObjectEstimates } from './estimates-data';
 import { EstimateTab } from './EstimateTab';
 import { MilestonesTab } from './MilestonesTab';
@@ -38,7 +41,31 @@ import { usePrintOpener } from '../money/data';
 import { DateInput } from '@/components/erp/date-picker';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const blank = (): ObjectInput => ({ number: '', name: '', customerId: null, address: '', startDate: today(), dueDate: null, status: 'planning', managerId: null, revenueMode: 'acts', overheadPct: '', customerHourRate: '', budgetPolicy: 'warn', progressMode: 'tasks_closed', progressManual: '', projectId: null, warehouseId: null, note: '', foremen: [], contracts: [] });
+const blank = (parentId: string | null = null): ObjectInput => ({
+  number: '',
+  name: '',
+  customerId: null,
+  address: '',
+  startDate: today(),
+  dueDate: null,
+  status: 'planning',
+  managerId: null,
+  revenueMode: 'acts',
+  overheadPct: '',
+  customerHourRate: '',
+  budgetPolicy: 'warn',
+  progressMode: 'tasks_closed',
+  progressManual: '',
+  projectId: null,
+  warehouseId: null,
+  parentId,
+  objectKind: parentId ? 'building' : 'standard',
+  lzkPolicy: 'warn',
+  defectActPolicy: 'warn',
+  note: '',
+  foremen: [],
+  contracts: [],
+});
 const trim = (v: string | null | undefined) => (v == null ? '' : v.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1'));
 
 /** Значения формы из сохранённого объекта */
@@ -60,6 +87,10 @@ function formOf(detail: ObjectListItem): ObjectInput {
     progressManual: trim(detail.progressManual),
     projectId: detail.projectId,
     warehouseId: detail.warehouseId,
+    parentId: detail.parentId,
+    objectKind: detail.objectKind,
+    lzkPolicy: detail.lzkPolicy,
+    defectActPolicy: detail.defectActPolicy,
     note: detail.note,
     foremen: detail.foremen,
     contracts: detail.contractIds,
@@ -69,9 +100,12 @@ function formOf(detail: ObjectListItem): ObjectInput {
 export function ObjectPage() {
   const tt = useT();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const isNew = !id || id === 'new';
+  const initParentId = isNew ? searchParams.get('parentId') || null : null;
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const hasDev = useSectionAccess().module('development');
   // отмена подписи акта — admin и выше (задача 1273)
   const canAdmin = ['owner', 'admin'].includes(useSession().active?.role ?? '');
   const api = useObjectApi();
@@ -82,12 +116,14 @@ export function ObjectPage() {
   const progress = useObjectProgress(isNew ? undefined : id);
   const tasks = useObjectTasks(isNew ? undefined : id);
   const estimates = useObjectEstimates(isNew ? undefined : id);
+  const unitsQuery = useObjectUnits(hasDev && !isNew ? id : undefined);
+  const parentOptions = useObjectOptions();
   const companies = useCompanies();
   const warehouses = useWarehouses();
   const wsData = useWorkspace().data;
   const members = wsData.members.filter(m => m.status === 'active');
   const statuses = wsData.statuses;
-  const [form, setForm] = React.useState<ObjectInput>(blank);
+  const [form, setForm] = React.useState<ObjectInput>(() => blank(initParentId));
   const [busy, setBusy] = React.useState(false);
   const [archiving, setArchiving] = React.useState(false);
   const loadedFor = React.useRef<string | null>(null);
@@ -129,6 +165,7 @@ export function ObjectPage() {
         customerId: form.customerId || null,
         managerId: form.managerId || null,
         warehouseId: form.warehouseId || null,
+        parentId: form.parentId || null,
       };
       if (detail) {
         await api.update(detail.id, body);
@@ -285,6 +322,63 @@ export function ObjectPage() {
           )}
         </Field>
         <Field label={tt('objects.field.address')}>{p => <Input {...p} disabled={!editable} value={form.address ?? ''} onChange={e => set('address', e.target.value)} />}</Field>
+        {hasDev && (
+          <>
+            <Field label={tt('objects.dev.objectKind')}>
+              {p => (
+                <Select
+                  id={p.id}
+                  disabled={!editable}
+                  value={form.objectKind ?? 'standard'}
+                  onValueChange={v => set('objectKind', v as ObjectKind)}
+                  options={OBJECT_KINDS.map(k => ({ value: k, label: tt(`objects.dev.kind.${k}`) }))}
+                  aria-label={tt('objects.dev.objectKind')}
+                />
+              )}
+            </Field>
+            <Field label={tt('objects.dev.parent')}>
+              {p => (
+                <Select
+                  id={p.id}
+                  disabled={!editable}
+                  value={form.parentId ?? ''}
+                  onValueChange={v => set('parentId', v || null)}
+                  options={[
+                    { value: '', label: tt('objects.field.none') },
+                    ...(parentOptions.data ?? [])
+                      .filter(o => o.id !== detail?.id)
+                      .map(o => ({ value: o.id, label: `${o.number} · ${o.name}` })),
+                  ]}
+                  aria-label={tt('objects.dev.parent')}
+                />
+              )}
+            </Field>
+            <Field label={tt('objects.dev.lzkPolicy')}>
+              {p => (
+                <Select
+                  id={p.id}
+                  disabled={!editable}
+                  value={form.lzkPolicy ?? 'warn'}
+                  onValueChange={v => set('lzkPolicy', v as BudgetPolicy)}
+                  options={BUDGET_POLICIES.map(x => ({ value: x, label: tt(`objects.budgetPolicy.${x}`) }))}
+                  aria-label={tt('objects.dev.lzkPolicy')}
+                />
+              )}
+            </Field>
+            <Field label={tt('objects.dev.defectActPolicy')}>
+              {p => (
+                <Select
+                  id={p.id}
+                  disabled={!editable}
+                  value={form.defectActPolicy ?? 'warn'}
+                  onValueChange={v => set('defectActPolicy', v as BudgetPolicy)}
+                  options={BUDGET_POLICIES.map(x => ({ value: x, label: tt(`objects.budgetPolicy.${x}`) }))}
+                  aria-label={tt('objects.dev.defectActPolicy')}
+                />
+              )}
+            </Field>
+          </>
+        )}
         {!isNew && form.projectId && (
           <Field label={tt('objects.field.project')}>
             {() => (
@@ -432,6 +526,16 @@ export function ObjectPage() {
           <DocTabs
             label={tt('objects.list.title')}
             tabs={[
+              ...(hasDev
+                ? [
+                    {
+                      id: 'units',
+                      label: tt('objects.dev.tabUnits'),
+                      count: unitsQuery.data?.total,
+                      content: <UnitsTab objectId={detail!.id} canWrite={canWrite && !archived} />,
+                    },
+                  ]
+                : []),
               {
                 id: 'estimate',
                 label: tt('estimates.title'),

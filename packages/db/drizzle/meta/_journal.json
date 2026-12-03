@@ -1191,6 +1191,20 @@
       "when": 1798686000000,
       "tag": "0180_edo_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798772400000,
+      "tag": "0181_development_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798858800000,
+      "tag": "0182_development_templates",
+      "breakpoints": true
     }
   ]
 }

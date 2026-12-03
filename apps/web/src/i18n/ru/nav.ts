@@ -103,6 +103,7 @@ export const sections: Widen<typeof S> = {
   objectsForecast: 'Прогноз прибыли',
   shift: 'Смена прораба',
   brigades: 'Бригады',
+  devTemplates: 'Шаблоны отделки',
   contracts: 'Договоры',
   tariffPlans: 'Тарифные планы',
   priceList: 'Прайс-лист',

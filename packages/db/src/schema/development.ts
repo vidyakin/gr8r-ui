@@ -1,0 +1,131 @@
+/* Модуль «Девелопмент» (задача 1534, docs/plans/2026-12-03-development-mass-renovation.md):
+   реестр квартир и помещений (object_units) внутри объектов строительства. Таблицы арендатора с RLS и составными FK. */
+import { sql } from 'drizzle-orm';
+import { check, foreignKey, index, integer, jsonb, numeric, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { archivedAt, createdAt, money, pk, updatedAt } from './columns';
+import { products } from './catalog';
+import { objects } from './objects';
+import { wsCol } from './people';
+
+export const objectUnits = pgTable(
+  'object_units',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    objectId: uuid('object_id').notNull(),
+    /** Подъезд / секция (например, "1", "Секция А") */
+    entrance: text('entrance').notNull().default(''),
+    /** Этаж (допускаются отрицательные для паркинга) */
+    floor: integer('floor').notNull().default(1),
+    /** Номер квартиры / помещения */
+    number: text('number').notNull(),
+    /** Порядок на этаже в шахматке */
+    sortOrder: integer('sort_order').notNull().default(0),
+    unitKind: text('unit_kind', { enum: ['apartment', 'commercial', 'mop', 'parking'] }).notNull().default('apartment'),
+    /** Код типовой планировки (например, "2Е-56") */
+    layoutCode: text('layout_code').notNull().default(''),
+    /** Пакет отделки (FK на finish_packages добавит задача 1536) */
+    finishPackageId: uuid('finish_package_id'),
+    totalArea: numeric('total_area', { precision: 10, scale: 2 }).notNull().default('0'),
+    floorArea: numeric('floor_area', { precision: 10, scale: 2 }).notNull().default('0'),
+    wallArea: numeric('wall_area', { precision: 10, scale: 2 }).notNull().default('0'),
+    ceilingArea: numeric('ceiling_area', { precision: 10, scale: 2 }).notNull().default('0'),
+    wetZoneArea: numeric('wet_zone_area', { precision: 10, scale: 2 }).notNull().default('0'),
+    roomsCount: integer('rooms_count').notNull().default(1),
+    status: text('status', { enum: ['pending', 'in_progress', 'inspection', 'accepted', 'handed_over'] }).notNull().default('pending'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('object_units_ws_id_uq').on(t.workspaceId, t.id),
+    uniqueIndex('object_units_ws_obj_ent_num_uq').on(t.workspaceId, t.objectId, sql`lower(${t.entrance})`, sql`lower(${t.number})`),
+    foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'object_units_object_fk' }).onDelete('cascade'),
+    check('object_units_kind_chk', sql`${t.unitKind} in ('apartment','commercial','mop','parking')`),
+    check('object_units_status_chk', sql`${t.status} in ('pending','in_progress','inspection','accepted','handed_over')`),
+    check(
+      'object_units_areas_chk',
+      sql`${t.totalArea} >= 0 and ${t.floorArea} >= 0 and ${t.wallArea} >= 0 and ${t.ceilingArea} >= 0 and ${t.wetZoneArea} >= 0 and ${t.roomsCount} >= 0`,
+    ),
+    index('object_units_ws_object_floor_idx').on(t.workspaceId, t.objectId, t.entrance, t.floor, t.sortOrder),
+  ],
+);
+
+/** Технологический этап отделки (задача 1536): порядок, цвет и чек-лист приёмки по умолчанию */
+export const finishStages = pgTable(
+  'finish_stages',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    color: text('color').notNull().default('slate'),
+    defaultChecklist: jsonb('default_checklist').$type<{ id: string; title: string }[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('finish_stages_ws_id_uq').on(t.workspaceId, t.id),
+    uniqueIndex('finish_stages_ws_code_uq').on(t.workspaceId, sql`lower(${t.code})`),
+  ],
+);
+
+/** Пакет отделки (например, White Box, Комфорт, Бизнес) */
+export const finishPackages = pgTable(
+  'finish_packages',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    archivedAt: archivedAt(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('finish_packages_ws_id_uq').on(t.workspaceId, t.id),
+    uniqueIndex('finish_packages_ws_code_uq').on(t.workspaceId, sql`lower(${t.code})`).where(sql`${t.archivedAt} is null`),
+  ],
+);
+
+/** Нормативная строка пакета отделки (формула от площади/помещения, запас %, цена и себестоимость) */
+export const finishPackageItems = pgTable(
+  'finish_package_items',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    packageId: uuid('package_id').notNull(),
+    stageId: uuid('stage_id'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    kind: text('kind', { enum: ['work', 'material', 'subcontract', 'other'] }).notNull().default('work'),
+    name: text('name').notNull(),
+    productId: uuid('product_id'),
+    unitCode: text('unit_code').notNull().default('796'),
+    calcBasis: text('calc_basis', {
+      enum: ['per_total_m2', 'per_floor_m2', 'per_wall_m2', 'per_ceiling_m2', 'per_wet_m2', 'per_room', 'fixed_per_unit'],
+    })
+      .notNull()
+      .default('per_total_m2'),
+    normQty: numeric('norm_qty', { precision: 18, scale: 4 }).notNull().default('1'),
+    wastePct: numeric('waste_pct', { precision: 5, scale: 2 }).notNull().default('0'),
+    price: money('price').notNull().default('0'),
+    costPrice: money('cost_price').notNull().default('0'),
+    laborHours: numeric('labor_hours', { precision: 18, scale: 3 }).notNull().default('0'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('finish_package_items_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.packageId], foreignColumns: [finishPackages.workspaceId, finishPackages.id], name: 'finish_package_items_package_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.stageId], foreignColumns: [finishStages.workspaceId, finishStages.id], name: 'finish_package_items_stage_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'finish_package_items_product_fk' }).onDelete('set null'),
+    check('finish_package_items_kind_chk', sql`${t.kind} in ('work','material','subcontract','other')`),
+    check(
+      'finish_package_items_basis_chk',
+      sql`${t.calcBasis} in ('per_total_m2','per_floor_m2','per_wall_m2','per_ceiling_m2','per_wet_m2','per_room','fixed_per_unit')`,
+    ),
+    index('finish_package_items_pkg_idx').on(t.workspaceId, t.packageId, t.sortOrder),
+  ],
+);

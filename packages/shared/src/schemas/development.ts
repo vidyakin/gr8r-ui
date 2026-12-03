@@ -1,0 +1,121 @@
+/* Схемы API модуля «Девелопмент» (задача 1534): реестр квартир/помещений и импорт из XLSX. */
+import { z } from 'zod';
+import { FINISH_CALC_BASES, FINISH_ITEM_KINDS, UNIT_KINDS, UNIT_STATUSES } from '../constants';
+import { clientId, decimal, listQuery, toPatch, uuid } from './common';
+
+const areaDecimal = decimal.refine(v => Number(v) >= 0, 'Area cannot be negative');
+
+const unitHead = {
+  entrance: z.string().trim().max(60).default(''),
+  floor: z.number().int().min(-20).max(200).default(1),
+  number: z.string().trim().min(1).max(60),
+  sortOrder: z.number().int().min(0).max(10000).default(0),
+  unitKind: z.enum(UNIT_KINDS).default('apartment'),
+  layoutCode: z.string().trim().max(60).default(''),
+  finishPackageId: uuid.nullish(),
+  totalArea: areaDecimal.default('0'),
+  floorArea: areaDecimal.default('0'),
+  wallArea: areaDecimal.default('0'),
+  ceilingArea: areaDecimal.default('0'),
+  wetZoneArea: areaDecimal.default('0'),
+  roomsCount: z.number().int().min(0).max(100).default(1),
+  status: z.enum(UNIT_STATUSES).default('pending'),
+  note: z.string().max(2000).default(''),
+};
+
+export const objectUnitCreate = z.object({ id: clientId, ...unitHead });
+export const objectUnitUpdate = toPatch(objectUnitCreate.omit({ id: true }));
+
+export const objectUnitQuery = listQuery.extend({
+  entrance: z.string().max(60).optional(),
+  floor: z.coerce.number().int().optional(),
+  unitKind: z.enum(UNIT_KINDS).optional(),
+  status: z.enum(UNIT_STATUSES).optional(),
+  layoutCode: z.string().max(60).optional(),
+});
+
+/** Предпросмотр таблицы XLSX/CSV (base64 до ~15 МБ) */
+export const unitImportPreviewBody = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  dataBase64: z.string().min(1).max(20_000_000),
+});
+
+/** Сопоставление колонок (0-based индекс или null) и режим обновления дублей */
+export const unitImportBody = unitImportPreviewBody.extend({
+  headerRow: z.number().int().min(0).max(50).default(0),
+  updateExisting: z.boolean().default(true),
+  columns: z.object({
+    number: z.number().int().min(0).max(100),
+    entrance: z.number().int().min(0).max(100).nullish(),
+    floor: z.number().int().min(0).max(100).nullish(),
+    unitKind: z.number().int().min(0).max(100).nullish(),
+    layoutCode: z.number().int().min(0).max(100).nullish(),
+    totalArea: z.number().int().min(0).max(100).nullish(),
+    floorArea: z.number().int().min(0).max(100).nullish(),
+    wallArea: z.number().int().min(0).max(100).nullish(),
+    ceilingArea: z.number().int().min(0).max(100).nullish(),
+    wetZoneArea: z.number().int().min(0).max(100).nullish(),
+    roomsCount: z.number().int().min(0).max(100).nullish(),
+    note: z.number().int().min(0).max(100).nullish(),
+  }),
+});
+
+export type ObjectUnitCreate = z.infer<typeof objectUnitCreate>;
+export type ObjectUnitUpdate = z.infer<typeof objectUnitUpdate>;
+export type UnitImportBody = z.infer<typeof unitImportBody>;
+
+/* ---------- шаблоны отделки и автосмета (задача 1536) ---------- */
+
+const checklistItem = z.object({
+  id: z.string().trim().min(1).max(60),
+  title: z.string().trim().min(1).max(300),
+});
+
+export const finishStageCreate = z.object({
+  id: clientId,
+  code: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1).max(160),
+  sortOrder: z.number().int().min(0).max(1000).default(0),
+  color: z.string().trim().min(1).max(30).default('slate'),
+  defaultChecklist: z.array(checklistItem).max(100).default([]),
+});
+export const finishStageUpdate = toPatch(finishStageCreate.omit({ id: true }));
+
+export const finishPackageCreate = z.object({
+  id: clientId,
+  code: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1).max(160),
+  description: z.string().max(2000).default(''),
+});
+export const finishPackageUpdate = toPatch(finishPackageCreate.omit({ id: true }));
+
+export const finishPackageItemInput = z.object({
+  stageId: uuid.nullish(),
+  sortOrder: z.number().int().min(0).max(10000).default(0),
+  kind: z.enum(FINISH_ITEM_KINDS).default('work'),
+  name: z.string().trim().min(1).max(300),
+  productId: uuid.nullish(),
+  unitCode: z.string().trim().min(1).max(20).default('796'),
+  calcBasis: z.enum(FINISH_CALC_BASES).default('per_total_m2'),
+  normQty: decimal.refine(v => Number(v) >= 0, 'Norm quantity cannot be negative').default('1'),
+  wastePct: decimal.refine(v => Number(v) >= 0 && Number(v) <= 100, 'Waste percent must be 0..100').default('0'),
+  price: decimal.refine(v => Number(v) >= 0, 'Price cannot be negative').default('0'),
+  costPrice: decimal.refine(v => Number(v) >= 0, 'Cost price cannot be negative').default('0'),
+  laborHours: decimal.refine(v => Number(v) >= 0, 'Labor hours cannot be negative').default('0'),
+  note: z.string().max(1000).default(''),
+});
+
+export const finishPackageItemsReplace = z.object({
+  items: z.array(finishPackageItemInput).max(500),
+});
+
+export const generateEstimateBody = z.object({
+  /** Пакет отделки по умолчанию для квартир без указанного finishPackageId */
+  defaultPackageId: uuid.nullish(),
+  /** Имя основной сметы (если создаётся новая) */
+  estimateName: z.string().trim().max(200).optional(),
+});
+
+export type FinishStageCreate = z.infer<typeof finishStageCreate>;
+export type FinishPackageCreate = z.infer<typeof finishPackageCreate>;
+export type FinishPackageItemInput = z.infer<typeof finishPackageItemInput>;

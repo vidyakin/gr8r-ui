@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'wms', 'production', 'marking', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'wms', 'production', 'marking', 'construction', 'development', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -87,6 +87,13 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/objects', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast'],
     sections: ['objects', 'objectsForecast', 'shift', 'brigades'],
     jobs: ['object.progress_report', 'estimate.ai_extract'],
+  }),
+  // Девелопмент и массовый ремонт — подмодуль строительства (docs/plans/2026-12-03-development-mass-renovation.md): иерархия ЖК/корпусов, квартиры, шаблоны отделки, шахматка, дефектовка, ЛЗК
+  def({
+    id: 'development',
+    requires: ['construction'],
+    paths: ['/development'],
+    sections: ['devTemplates'],
   }),
   def({
     id: 'plm',

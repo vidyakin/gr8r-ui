@@ -212,6 +212,7 @@ export const SECTIONS = {
   // Табель прораба (задача 1271): смены бригады на объекте
   shift: { path: '/shifts', name: 'Foreman shift', icon: ScanBarcode },
   brigades: { path: '/brigades', name: 'Brigades', icon: Users },
+  devTemplates: { path: '/development/templates', name: 'Finish templates', icon: ListChecks },
   contracts: { path: '/contracts', name: 'Contracts', icon: FileSignature },
   approvals: { path: '/approvals', name: 'Approvals', icon: Stamp },
   tariffPlans: { path: '/tariff-plans', name: 'Tariff plans', icon: ListChecks },
@@ -409,6 +410,7 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   objects: 'trade',
   shift: 'trade',
   brigades: 'trade',
+  devTemplates: 'trade',
   tariffPlans: 'services',
   billing: 'services',
   deliveries: 'deliveries',
