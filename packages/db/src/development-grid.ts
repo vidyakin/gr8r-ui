@@ -1,5 +1,5 @@
 /* Модуль «Девелопмент» (задача 1537): шахматка выполнения этапов, массовые операции и генерация актов по принятым квартирам. */
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
 import type { FinishCalcBasis, UnitStageStatus } from '@erp/shared';
 import type { Db } from './client';
 import { DomainError } from './errors';
@@ -14,6 +14,7 @@ import {
   objectSubActLines,
   objectSubActs,
   objectUnits,
+  unitDefects,
   unitStageProgress,
 } from './schema';
 
@@ -58,9 +59,18 @@ export async function getObjectUnitGrid(db: Db, workspaceId: string, objectId: s
   ]);
 
   const unitIds = units.map(u => u.id);
-  const progressRows = unitIds.length
-    ? await db.select().from(unitStageProgress).where(and(eq(unitStageProgress.workspaceId, workspaceId), inArray(unitStageProgress.unitId, unitIds)))
-    : [];
+  const [progressRows, defectCounts] = unitIds.length
+    ? await Promise.all([
+        db.select().from(unitStageProgress).where(and(eq(unitStageProgress.workspaceId, workspaceId), inArray(unitStageProgress.unitId, unitIds))),
+        db
+          .select({ unitId: unitDefects.unitId, n: count() })
+          .from(unitDefects)
+          .where(and(eq(unitDefects.workspaceId, workspaceId), inArray(unitDefects.unitId, unitIds), inArray(unitDefects.status, ['open', 'in_work', 'fixed'])))
+          .groupBy(unitDefects.unitId),
+      ])
+    : [[], []];
+
+  const defectMap = new Map(defectCounts.map(d => [d.unitId, d.n]));
 
   const byUnit = new Map<string, Record<string, UnitStageProgressRow>>();
   for (const p of progressRows) {
@@ -87,7 +97,7 @@ export async function getObjectUnitGrid(db: Db, workspaceId: string, objectId: s
       roomsCount: u.roomsCount,
       status: u.status,
       progressPct,
-      openDefects: 0,
+      openDefects: defectMap.get(u.id) ?? 0,
       stages: stMap,
     };
     const floorsMap = entranceMap.get(u.entrance) ?? new Map<number, GridUnit[]>();

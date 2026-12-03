@@ -398,6 +398,7 @@ export const errors: Widen<typeof E> = {
   sub_act_not_draft: 'El acta del subcontratista ya está procesada: un administrador puede anular primero la aceptación',
   sub_act_exceeds_order: 'La cantidad aceptada supera la cantidad pedida en la orden de subcontratación',
   sub_act_has_payments: 'La recepción tiene pagos: devuélvelos antes de anular la aceptación del acta',
+  sub_act_has_open_defects: 'No se puede aceptar el acta del subcontratista: hay defectos graves o críticos abiertos en las unidades del acta',
   rejection_reason_required: 'Selecciona un motivo de rechazo para la cantidad rechazada',
   object_warehouse_required: 'Selecciona el almacén del objeto para dar de baja los materiales del subcontratista',
   customer_rate_required: 'Establece la tarifa por hora del cliente en el objeto para facturar horas',

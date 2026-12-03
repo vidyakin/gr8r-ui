@@ -27,6 +27,8 @@ import { useObjectUnits } from './units-data';
 import { UnitsTab } from './UnitsTab';
 import { UnitGridTab } from './UnitGridTab';
 import { LzkTab } from './LzkTab';
+import { useUnitDefects } from './defects-data';
+import { DefectsTab } from './DefectsTab';
 import { useObjectEstimates } from './estimates-data';
 import { EstimateTab } from './EstimateTab';
 import { MilestonesTab } from './MilestonesTab';
@@ -119,6 +121,7 @@ export function ObjectPage() {
   const tasks = useObjectTasks(isNew ? undefined : id);
   const estimates = useObjectEstimates(isNew ? undefined : id);
   const unitsQuery = useObjectUnits(hasDev && !isNew ? id : undefined);
+  const defectsQuery = useUnitDefects(hasDev && !isNew && id ? { objectId: id } : undefined);
   const parentOptions = useObjectOptions();
   const companies = useCompanies();
   const warehouses = useWarehouses();
@@ -541,6 +544,12 @@ export function ObjectPage() {
                       label: tt('objects.dev.tabUnits'),
                       count: unitsQuery.data?.total,
                       content: <UnitsTab objectId={detail!.id} canWrite={canWrite && !archived} />,
+                    },
+                    {
+                      id: 'defects',
+                      label: tt('objects.dev.tabDefects'),
+                      count: defectsQuery.data?.openCount,
+                      content: <DefectsTab objectId={detail!.id} canWrite={canWrite && !archived} />,
                     },
                     {
                       id: 'lzk',

@@ -401,6 +401,7 @@ export const errors = {
   sub_act_not_draft: 'The subcontractor act is already processed: an admin can unaccept it first',
   sub_act_exceeds_order: 'The accepted quantity exceeds the ordered quantity of the subcontract order',
   sub_act_has_payments: 'The receipt has payments: refund them before unaccepting the act',
+  sub_act_has_open_defects: 'Cannot accept the subcontract act: there are open major or critical defects in the units closed by this act',
   rejection_reason_required: 'Select a rejection reason for the rejected quantity',
   object_warehouse_required: 'Select the object warehouse to write off the subcontractor materials',
   customer_rate_required: 'Set the customer hour rate on the object to invoice hours',

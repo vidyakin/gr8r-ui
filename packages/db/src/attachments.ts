@@ -7,7 +7,7 @@ import { DomainError } from './errors';
 import { recordEvent } from './events';
 import { attachmentKey, getFileStore, sha256Hex, storageSettings, type FileStore } from './file-store';
 import { assertLimit } from './licensing';
-import { attachments, attachmentVersions, companies, contacts, contracts, deals, docTemplates, documents, emailMessages, mailboxes, leads, products, projectMembers, projects, supplierPrices, tasks, workspaces } from './schema';
+import { attachments, attachmentVersions, companies, contacts, contracts, deals, docTemplates, documents, emailMessages, mailboxes, leads, products, projectMembers, projects, supplierPrices, tasks, unitDefects, workspaces } from './schema';
 
 export type Attachment = typeof attachments.$inferSelect;
 export type AttachmentVersion = typeof attachmentVersions.$inferSelect;
@@ -76,6 +76,7 @@ const RESOLVERS: Record<AttachmentEntityType, Resolver> = {
     const [t] = await db.select({ projectId: tasks.projectId }).from(tasks).where(and(eq(tasks.id, id), eq(tasks.workspaceId, a.workspaceId)));
     return t ? projectAccess(db, a, t.projectId) : 'none';
   },
+  unit_defect: (db, a, id) => plain(db, a, db.select({ id: unitDefects.id }).from(unitDefects).where(and(eq(unitDefects.id, id), eq(unitDefects.workspaceId, a.workspaceId)))),
 };
 
 const isEntityType = (v: string): v is AttachmentEntityType => (ATTACHMENT_ENTITY_TYPES as readonly string[]).includes(v);

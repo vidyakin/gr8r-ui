@@ -205,3 +205,43 @@ export const objectMaterialLimits = pgTable(
     index('object_material_limits_ws_unit_idx').on(t.workspaceId, t.unitId).where(sql`${t.unitId} is not null`),
   ],
 );
+
+/** Замечания технадзора / дефектовка по квартире (задача 1539); фото — через attachments (entity_type = 'unit_defect') */
+export const unitDefects = pgTable(
+  'unit_defects',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    objectId: uuid('object_id').notNull(),
+    unitId: uuid('unit_id').notNull(),
+    stageId: uuid('stage_id'),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    roomLabel: text('room_label').notNull().default(''),
+    severity: text('severity', { enum: ['minor', 'major', 'critical'] }).notNull().default('major'),
+    status: text('status', { enum: ['open', 'in_work', 'fixed', 'verified', 'rejected'] }).notNull().default('open'),
+    assignedBrigadeId: uuid('assigned_brigade_id'),
+    assignedSubcontractorId: uuid('assigned_subcontractor_id'),
+    createdBy: uuid('created_by'),
+    verifiedBy: uuid('verified_by'),
+    dueDate: date('due_date', { mode: 'string' }),
+    fixedAt: ts('fixed_at'),
+    verifiedAt: ts('verified_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('unit_defects_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'unit_defects_object_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.unitId], foreignColumns: [objectUnits.workspaceId, objectUnits.id], name: 'unit_defects_unit_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.stageId], foreignColumns: [finishStages.workspaceId, finishStages.id], name: 'unit_defects_stage_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.assignedBrigadeId], foreignColumns: [brigades.workspaceId, brigades.id], name: 'unit_defects_brigade_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.assignedSubcontractorId], foreignColumns: [companies.workspaceId, companies.id], name: 'unit_defects_subcontractor_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'unit_defects_created_by_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.verifiedBy], foreignColumns: [members.workspaceId, members.id], name: 'unit_defects_verified_by_fk' }).onDelete('set null'),
+    check('unit_defects_severity_chk', sql`${t.severity} in ('minor','major','critical')`),
+    check('unit_defects_status_chk', sql`${t.status} in ('open','in_work','fixed','verified','rejected')`),
+    index('unit_defects_ws_obj_status_idx').on(t.workspaceId, t.objectId, t.status),
+    index('unit_defects_ws_unit_status_idx').on(t.workspaceId, t.unitId, t.status),
+  ],
+);

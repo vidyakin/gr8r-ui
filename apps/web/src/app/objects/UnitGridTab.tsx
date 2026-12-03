@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { FileCheck2, Grid3x3 } from 'lucide-react';
 import { UNIT_STAGE_STATUSES, type UnitStageStatus } from '@erp/shared';
-import { Button, Checkbox, EmptyState, Field, Select, Skeleton, toast } from '@/components/ui';
+import { Button, Checkbox, EmptyState, Field, Select, Skeleton, toast, Badge } from '@/components/ui';
 import { useT } from '@/i18n';
 import { errorMessage } from '../data/api';
 import { useBrigades } from './shifts-data';
@@ -26,6 +26,7 @@ export function UnitGridTab({ objectId, canWrite }: { objectId: string; canWrite
 
   const [entranceIdx, setEntranceIdx] = React.useState(0);
   const [stageId, setStageId] = React.useState<string>('all');
+  const [onlyDefects, setOnlyDefects] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
   const [activeUnitId, setActiveUnitId] = React.useState<string | null>(null);
   const [bulkStatus, setBulkStatus] = React.useState<UnitStageStatus | ''>('');
@@ -133,6 +134,10 @@ export function UnitGridTab({ objectId, canWrite }: { objectId: string; canWrite
             />
           )}
         </Field>
+        <label className="row" style={{ gap: 6, fontSize: 13, cursor: 'pointer', paddingBottom: 6 }}>
+          <Checkbox checked={onlyDefects} onChange={e => setOnlyDefects(e.target.checked)} />
+          <span>{tt('objects.dev.defOnlyWithDefects')}</span>
+        </label>
         <span style={{ flex: 1 }} />
         {canWrite && (
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void makeCustomerAct()}>
@@ -183,7 +188,7 @@ export function UnitGridTab({ objectId, canWrite }: { objectId: string; canWrite
                   <span>{tt('objects.dev.gridFloorLabel', { n: fl.floor })}</span>
                 </label>
                 <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                  {fl.units.map(u => {
+                  {fl.units.filter(u => !onlyDefects || u.openDefects > 0).map(u => {
                     const cellStatus: UnitStageStatus =
                       stageId === 'all'
                         ? u.progressPct >= 100
@@ -212,11 +217,18 @@ export function UnitGridTab({ objectId, canWrite }: { objectId: string; canWrite
                       >
                         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                           <strong className="mono" style={{ fontSize: 12 }}>№{u.number}</strong>
-                          {canWrite && (
-                            <span onClick={e => e.stopPropagation()}>
-                              <Checkbox checked={isSel} onChange={() => toggleUnit(u.id)} />
-                            </span>
-                          )}
+                          <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+                            {u.openDefects > 0 && (
+                              <Badge tone="red" title={tt('objects.dev.defOpenCount', { n: u.openDefects })}>
+                                {u.openDefects}
+                              </Badge>
+                            )}
+                            {canWrite && (
+                              <span onClick={e => e.stopPropagation()}>
+                                <Checkbox checked={isSel} onChange={() => toggleUnit(u.id)} />
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div style={{ fontSize: 11, opacity: 0.85 }}>
                           {stageId === 'all' ? `${u.progressPct}% · ${u.totalArea}м²` : tt(`objects.dev.stageStatus.${cellStatus}`)}
@@ -233,6 +245,7 @@ export function UnitGridTab({ objectId, canWrite }: { objectId: string; canWrite
 
       {activeUnit && (
         <UnitGridDrawer
+          objectId={objectId}
           unit={activeUnit}
           stages={stages}
           packages={packages}
