@@ -1401,4 +1401,31 @@ export const docs = {
       reasonPlaceholder: 'Enter rejection or amendment reason…',
     },
   },
+
+  /* ----------- резерв сырья под заказ переработчику (задача 1387) ----------- */
+  processingReserve: {
+    tab: 'Material reserve',
+    lead: 'Reserve your own raw materials for the order: the free stock of the order warehouse, batches in FEFO order and serial numbers. The transfer to the processor takes the reserved quantity, batches and numbers, and posting it releases the reserve.',
+    reserveBtn: 'Reserve materials',
+    releaseBtn: 'Release reserve',
+    transferBtn: 'Transfer to processor',
+    transferCreated: 'Transfer to the processor created from the reserved materials',
+    reserved: 'Materials reserved',
+    released: 'Reserve released',
+    empty: 'The order has no goods lines: reserving applies to goods only.',
+    serials: 'Serial numbers',
+    noBatch: 'No batch reserved',
+    noSerial: 'No numbers reserved',
+    expires: 'expires {date}',
+    col: {
+      product: 'Material',
+      qty: 'Ordered',
+      transferred: 'Transferred',
+      reserved: 'Reserved',
+      free: 'Free',
+      batches: 'Batches',
+      status: 'Reserve',
+    },
+    status: { full: 'Full', partial: 'Partial', none: 'No reserve' },
+  },
 };

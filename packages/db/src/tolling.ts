@@ -12,6 +12,7 @@ import { DomainError } from './errors';
 import { DOCUMENT_HOOKS } from './document-hooks';
 import { assertProcessingOrder, createDocument, type DocCtx, type DocumentLineRow, type DocumentRow } from './documents';
 import { recordEvent } from './events';
+import { processingTransferLines } from './processing-reserves';
 import { planComponents } from './production';
 import { companies, customerStockBalances, documentLines, documents, manufacturedItems, processingServiceCosts, productionComponents, productionHeaders, productionItems, products, warehouses } from './schema';
 import { uuidv7 } from './uuid';
@@ -192,7 +193,8 @@ export async function processorWarehouse(db: Db, counterpartyId: string): Promis
   return row?.id ?? null;
 }
 
-/** Передача своего сырья переработчику: обычное перемещение на склад контрагента (товар едет по своей средней) */
+/** Передача своего сырья переработчику: обычное перемещение на склад контрагента (товар едет по своей средней).
+    Если сырьё зарезервировано под заказ, строки берутся из резерва: количество, партия и серийные номера. */
 export async function createProcessorTransfer(db: Db, ctx: DocCtx, supplierOrderId: string, input: { date?: string; comment?: string } = {}): Promise<string> {
   const [order] = await db.select().from(documents).where(eq(documents.id, supplierOrderId)).limit(1);
   if (!order || order.type !== 'supplier_order') throw new DomainError(404, 'not_found', 'Supplier order not found');
@@ -202,19 +204,36 @@ export async function createProcessorTransfer(db: Db, ctx: DocCtx, supplierOrder
   const target = await processorWarehouse(db, order.counterpartyId);
   if (!target) throw new DomainError(422, 'processor_warehouse_required', 'Create a counterparty warehouse for this supplier first: the materials are stored there');
   if (!order.warehouseId) throw new DomainError(422, 'warehouse_required', 'The supplier order has no warehouse to move the materials from');
-  const src = await db.select().from(documentLines).where(eq(documentLines.documentId, supplierOrderId)).orderBy(asc(documentLines.sortOrder));
-  if (!src.length) throw new DomainError(422, 'nothing_to_create', 'The supplier order has no lines');
-  const kinds = new Map((await db.select({ id: products.id, kind: products.kind }).from(products).where(inArray(products.id, [...new Set(src.map(l => l.productId))]))).map(p => [p.id, p.kind]));
-  const goods = src.filter(l => kinds.get(l.productId) === 'goods');
-  if (!goods.length) throw new DomainError(422, 'nothing_to_create', 'The supplier order has no goods to move');
+  // строки передачи: зарезервированное сырьё — с количеством, партией и номерами из резерва (задача 1387)
+  const picked = await processingTransferLines(db, supplierOrderId);
+  if (!picked.length) throw new DomainError(422, 'nothing_to_create', 'There is nothing to transfer: reserve the materials or add goods lines to the order');
+  const origin = new Map<string, string>();
   const id = await createDocument(db, ctx, {
     type: 'stock_transfer',
     warehouseId: order.warehouseId,
     targetWarehouseId: target,
     date: input.date ?? order.date,
     comment: input.comment?.trim() || `To the processor: ${order.number ?? ''}`.trim(),
-    lines: goods.map(l => ({ productId: l.productId, name: l.name, unitCode: l.unitCode, qty: l.qty, price: '0', discountPct: '0', vatRate: 'none' as const })),
+    lines: picked.map(l => {
+      const lineId = uuidv7();
+      origin.set(lineId, l.orderLineId);
+      return {
+        id: lineId,
+        productId: l.productId,
+        name: l.name,
+        unitCode: l.unitCode,
+        qty: l.qty,
+        price: '0',
+        discountPct: '0',
+        vatRate: 'none' as const,
+        batchNumber: l.batchNumber,
+        batchExpiresAt: l.batchExpiresAt,
+        ...(l.serials.length ? { serials: l.serials } : {}),
+      };
+    }),
   });
+  // строка передачи ссылается на строку заказа: по ней видно, что передано, и снимается резерв
+  for (const [lineId, orderLineId] of origin) await db.update(documentLines).set({ originLineId: orderLineId }).where(eq(documentLines.id, lineId));
   await db.update(documents).set({ basedOnId: supplierOrderId }).where(eq(documents.id, id));
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'document.created', entity: 'document', recordId: id, actorId: ctx.memberId, payload: { documentType: 'stock_transfer' } });
   return id;

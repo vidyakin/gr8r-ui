@@ -425,6 +425,7 @@ export const errors = {
   in_use_holder_required: 'Select who receives the goods: a member or a work center',
   insufficient_customer_stock: 'Not enough customer materials',
   insufficient_free: 'Not enough free stock on the warehouse',
+  nothing_to_reserve: 'There is no free stock on the order warehouse to reserve',
   transfer_exceeds_norm: 'The transfer exceeds the norm of the production order with the allowed excess',
   transfer_component_mismatch: 'The line does not match the material of the production order',
   transfer_component_operation: 'Only a transfer between warehouses can be linked to a production order',

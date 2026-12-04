@@ -14,7 +14,10 @@ import {
   listProcessingOrders,
   processingOrderCost,
   processingOrderContext,
+  processingReserveRows,
   productionDetail,
+  releaseProcessingMaterials,
+  reserveProcessingMaterials,
   setComponentOwner,
 } from '@erp/db';
 import { customerBalanceQuery, idParam, materialOwnerUpdate, processingOrderQuery, processorReportCreate } from '@erp/shared';
@@ -77,19 +80,39 @@ export const tollingRoutes = new Hono<AppEnv>()
     return c.json(await documentDetail(ctx.db, id), 201);
   });
 
-/** Передача своего сырья переработчику: обычное перемещение на склад контрагента (товар едет по своей средней) */
-export const processorTransferRoutes = new Hono<AppEnv>().post(
-  '/:id/processing-transfer',
-  write,
-  zValidator('param', idParam, validationHook),
-  zValidator('json', z.object({ date: z.string().optional(), comment: z.string().max(5000).optional() }).default({}), validationHook),
-  async c => {
+/** Передача своего сырья переработчику и резерв сырья под заказ (задача 1387) */
+export const processorTransferRoutes = new Hono<AppEnv>()
+  .get('/:id/processing-reserve', zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
-    const body = c.req.valid('json');
-    const id = await createProcessorTransfer(ctx.db, docCtx(ctx), c.req.valid('param').id, { date: body.date, comment: body.comment });
-    return c.json(await documentDetail(ctx.db, id), 201);
-  },
-);
+    return c.json({ items: await processingReserveRows(ctx.db, c.req.valid('param').id) });
+  })
+  // «Зарезервировать сырьё»: свободный остаток склада заказа в пределах остатка к передаче, с партиями FEFO и номерами
+  .post('/:id/processing-reserve', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const id = c.req.valid('param').id;
+    await reserveProcessingMaterials(ctx.db, ctx.workspaceId, id);
+    return c.json({ items: await processingReserveRows(ctx.db, id) });
+  })
+  // «Снять резерв»: весь резерв заказа
+  .delete('/:id/processing-reserve', write, zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const id = c.req.valid('param').id;
+    await releaseProcessingMaterials(ctx.db, id);
+    return c.json({ items: await processingReserveRows(ctx.db, id) });
+  })
+  // передача зарезервированного сырья переработчику
+  .post(
+    '/:id/processing-transfer',
+    write,
+    zValidator('param', idParam, validationHook),
+    zValidator('json', z.object({ date: z.string().optional(), comment: z.string().max(5000).optional() }).default({}), validationHook),
+    async c => {
+      const ctx = ctxOf(c);
+      const body = c.req.valid('json');
+      const id = await createProcessorTransfer(ctx.db, docCtx(ctx), c.req.valid('param').id, { date: body.date, comment: body.comment });
+      return c.json(await documentDetail(ctx.db, id), 201);
+    },
+  );
 
 /** Отчёт переработчика: выпуск на складе переработчика — материалы, услуга переработчика и продукция */
 export const processorReportRoutes = new Hono<AppEnv>().post(

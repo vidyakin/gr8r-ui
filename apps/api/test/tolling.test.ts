@@ -504,3 +504,81 @@ describe('review fixes (stage 8)', () => {
   });
 });
 
+
+describe('raw material reserve for the processor order (1387)', () => {
+  /** Товар для резерва: партионный и/или серийный учёт */
+  const rawProduct = async (name: string, extra: Record<string, unknown> = {}) =>
+    (await mk(owner, '/products', { name: `${name} ${++counter}`, kind: 'goods', unitCode: '796', price: 200, purchasePrice: 900, vatRate: 'none', ...extra })).id as string;
+  /** Приход своего сырья на основной склад: партия и, если нужно, серийные номера */
+  const receiptToMain = async (productId: string, qty: number, number: string, serials?: string[]) => {
+    const d = await mk(owner, '/documents', {
+      type: 'receipt',
+      counterpartyId: processor,
+      warehouseId: whMain,
+      priceIncludesVat: false,
+      lines: [{ productId, qty, price: 900, batchNumber: number, batchProducedAt: '2026-08-01', batchExpiresAt: '2026-12-31', ...(serials ? { serials } : {}) }],
+    });
+    expect((await act(owner, d.id, 'post')).status).toBe(200);
+  };
+  /** Заказ переработчику: заказ поставщику с видом операции «Переработка» */
+  const processingSupplierOrder = async (productId: string, qty: number) => {
+    const d = await mk(owner, '/documents', { type: 'supplier_order', operation: 'processing', counterpartyId: processor, warehouseId: whMain, lines: [line(productId, qty, 900)] });
+    expect((await act(owner, d.id, 'post')).status).toBe(200);
+    return d.id as string;
+  };
+  const reserveRows = async (orderId: string) => (await owner.get(`/supplier-orders/${orderId}/processing-reserve`)).body.items as any[];
+
+  test('reserved quantity, batch and serial numbers go to the transfer, posting releases the reserve', async () => {
+    const raw = await rawProduct('Пиломатериал', { trackBatches: true, trackSerials: true });
+    await receiptToMain(raw, 4, 'A', ['SN-1', 'SN-2', 'SN-3', 'SN-4']);
+    const order = await processingSupplierOrder(raw, 4);
+    expect((await reserveRows(order))[0]).toMatchObject({ qty: '4.000', transferred: '0.000', reserved: '0.000', free: '4.000', status: 'none' });
+
+    const reserved = await owner.post(`/supplier-orders/${order}/processing-reserve`);
+    expect(reserved.status).toBe(200);
+    const row = (reserved.body.items as any[])[0];
+    expect(row).toMatchObject({ reserved: '4.000', free: '0.000', status: 'full' });
+    expect(row.batches.map((b: any) => b.number)).toEqual(['A']);
+    expect(row.serials.map((s: any) => s.serial)).toEqual(['SN-1', 'SN-2', 'SN-3', 'SN-4']);
+
+    // передача берёт зарезервированное количество, партию и номера
+    const transfer = await owner.post(`/supplier-orders/${order}/processing-transfer`);
+    expect(transfer.status).toBe(201);
+    const lines = transfer.body.lines as any[];
+    expect(lines.length).toBe(1);
+    expect(lines[0]).toMatchObject({ qty: '4.000', batchNumber: 'A' });
+    expect((transfer.body.serials as any[]).map(s => s.serial).sort()).toEqual(['SN-1', 'SN-2', 'SN-3', 'SN-4']);
+
+    // проведение снимает резерв, отмена проведения возвращает его
+    expect((await act(owner, transfer.body.id, 'post')).status).toBe(200);
+    expect((await reserveRows(order))[0]).toMatchObject({ reserved: '0.000', transferred: '4.000' });
+    expect((await act(owner, transfer.body.id, 'unpost')).status).toBe(200);
+    const back = (await reserveRows(order))[0];
+    expect(back.reserved).toBe('4.000');
+    expect(back.transferred).toBe('0.000');
+    expect(back.batches.map((b: any) => b.number)).toEqual(['A']);
+    expect(back.serials.length).toBe(4);
+
+    // «Снять резерв»
+    const released = await owner.del(`/supplier-orders/${order}/processing-reserve`);
+    expect(released.status).toBe(200);
+    expect((released.body.items as any[])[0].reserved).toBe('0.000');
+  });
+
+  test('a line without free stock is rejected and cancelling the order releases the reserve', async () => {
+    const raw = await rawProduct('Шпон', { trackBatches: true });
+    const order = await processingSupplierOrder(raw, 2);
+    const empty = await owner.post(`/supplier-orders/${order}/processing-reserve`);
+    expect(empty.status).toBe(422);
+    expect(empty.body.error.code).toBe('nothing_to_reserve');
+
+    await receiptToMain(raw, 3, 'B');
+    expect((await owner.post(`/supplier-orders/${order}/processing-reserve`)).status).toBe(200);
+    expect((await reserveRows(order))[0]).toMatchObject({ reserved: '2.000', status: 'full' });
+
+    // отмена заказа снимает резерв: сначала снимаем проведение, затем отменяем
+    expect((await act(owner, order, 'unpost')).status).toBe(200);
+    expect((await owner.post(`/documents/${order}/cancel`, { reason: 'нет сырья' })).status).toBe(200);
+    expect((await reserveRows(order))[0].reserved).toBe('0.000');
+  });
+});

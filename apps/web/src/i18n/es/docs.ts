@@ -1402,4 +1402,31 @@ export const docs: Widen<typeof D> = {
       reasonPlaceholder: 'Indique el motivo del rechazo o corrección…',
     },
   },
+
+  /* ----------- резерв сырья под заказ переработчику (задача 1387) ----------- */
+  processingReserve: {
+    tab: 'Reserva de materia prima',
+    lead: 'Reserve su propia materia prima para el pedido: el stock libre del almacén del pedido, los lotes por FEFO y los números de serie. La transferencia al maquilador toma la cantidad, los lotes y los números reservados, y su contabilización libera la reserva.',
+    reserveBtn: 'Reservar materia prima',
+    releaseBtn: 'Liberar reserva',
+    transferBtn: 'Transferir al maquilador',
+    transferCreated: 'Transferencia al maquilador creada con la materia prima reservada',
+    reserved: 'Materia prima reservada',
+    released: 'Reserva liberada',
+    empty: 'El pedido no tiene líneas de mercancía: solo se reservan mercancías.',
+    serials: 'Números de serie',
+    noBatch: 'Sin lote reservado',
+    noSerial: 'Sin números reservados',
+    expires: 'caduca {date}',
+    col: {
+      product: 'Materia prima',
+      qty: 'Pedido',
+      transferred: 'Transferido',
+      reserved: 'Reservado',
+      free: 'Libre',
+      batches: 'Lotes',
+      status: 'Reserva',
+    },
+    status: { full: 'Completa', partial: 'Parcial', none: 'Sin reserva' },
+  },
 };

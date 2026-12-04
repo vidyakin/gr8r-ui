@@ -6,7 +6,7 @@ import { bigint, check, date, foreignKey, index, integer, numeric, pgTable, text
 import { createdAt, pk, updatedAt } from './columns';
 import { products } from './catalog';
 import { companies } from './crm';
-import { documentLines, documents, warehouses } from './documents';
+import { documentLines, documents, stockReservations, warehouses } from './documents';
 import { wsCol } from './people';
 import { workOrderMaterials } from './services';
 
@@ -103,6 +103,27 @@ export const documentLineSerials = pgTable(
     index('document_line_serials_line_idx').on(t.documentLineId),
     index('document_line_serials_material_idx').on(t.materialId),
     index('document_line_serials_serial_idx').on(t.serialId),
+  ],
+);
+
+/** Серийные номера резерва (задача 1387): резерв под заказ переработчику удерживает конкретные номера склада.
+    Количество резерва — в stock_reservations.qty, партии — в stock_reservation_batches (schema/documents.ts) */
+export const stockReservationSerials = pgTable(
+  'stock_reservation_serials',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    reservationId: uuid('reservation_id').notNull(),
+    serialId: uuid('serial_id').notNull(),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('stock_reservation_serials_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.reservationId], foreignColumns: [stockReservations.workspaceId, stockReservations.id], name: 'stock_reservation_serials_reservation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.serialId], foreignColumns: [serialNumbers.workspaceId, serialNumbers.id], name: 'stock_reservation_serials_serial_fk' }).onDelete('cascade'),
+    uniqueIndex('stock_reservation_serials_uq').on(t.workspaceId, t.reservationId, t.serialId),
+    uniqueIndex('stock_reservation_serials_serial_uq').on(t.workspaceId, t.serialId),
+    index('stock_reservation_serials_reservation_idx').on(t.reservationId),
   ],
 );
 
