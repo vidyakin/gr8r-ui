@@ -1233,6 +1233,13 @@
       "when": 1799204400000,
       "tag": "0186_profit_split_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1799290800000,
+      "tag": "0187_cost_allocation",
+      "breakpoints": true
     }
   ]
 }

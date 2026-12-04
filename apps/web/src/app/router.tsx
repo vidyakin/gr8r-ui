@@ -163,6 +163,7 @@ const LandedCostsReportPage = lazyPage(() => import('./docs/LandedCostsReportPag
 const SalesProfitPage = lazyPage(() => import('./docs/SalesProfitPage'), 'SalesProfitPage');
 const RepairItemsPage = lazyPage(() => import('./docs/RepairItemsPage'), 'RepairItemsPage');
 const ProcessingPage = lazyPage(() => import('./docs/ProcessingPage'), 'ProcessingPage');
+const CostAllocationDocumentPage = lazyPage(() => import('./docs/CostAllocationsPage'), 'CostAllocationDocumentPage');
 const ContractsPage = lazyPage(() => import('./docs/contracts'), 'ContractsPage');
 const TariffPlansPage = lazyPage(() => import('./docs/contracts'), 'TariffPlansPage');
 const ApprovalsPage = lazyPage(() => import('./approvals/ApprovalsPage'), 'ApprovalsPage');
@@ -330,6 +331,8 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.supplierRatings.path, element: <SupplierRatingsPage /> },
   { path: SECTIONS.stockDocs.path, element: <JournalPage group="stock" /> },
   { path: SECTIONS.processingDocs.path, element: <ProcessingPage /> },
+  // карточка распределения затрат по отчёту переработчика (задача 1185)
+  { path: `${SECTIONS.processingDocs.path}/allocations/:id`, element: <CostAllocationDocumentPage /> },
   { path: '/documents/:id', element: <DocumentPage /> },
   { path: '/documents/:id/print/:form', element: <PrintPage /> },
   { path: `${SECTIONS.inventory.path}/:productId?`, element: <InventoryPage />, handle: { pageKey: SECTIONS.inventory.path } },

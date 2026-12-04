@@ -125,6 +125,15 @@
       "status": "live"
     },
     {
+      "id": "processing-cost-allocation",
+      "title": "Распределение затрат по отчёту переработчика",
+      "summary": "Документ «Распределение затрат»: сумма услуг переработчика и сопутствующих расходов делится по строкам выпуска отчёта — по количеству, стоимости строки, весу или вручную — и увеличивает себестоимость продукции и уже отгружённого; отмена проведения возвращает прежние суммы.",
+      "aiSummary": "Cost allocation document spreads processor services and related expenses over the release lines of a processor report (by quantity, line value, weight or manually) and raises the cost of the products and of goods already shipped; unposting reverts it.",
+      "uiRoute": "/processing-docs?tab=allocations",
+      "status": "live",
+      "task": "#1185"
+    },
+    {
       "id": "construction-objects",
       "title": "Подмодуль «Строительство и монтаж» (Объекты)",
       "summary": "Объекты, сметы (включая ИИ-извлечение), бригады, недельные планы работ, смены со списанием материалов и техники, акты КС-2/выполненных работ, субподряд и финпрогноз по объекту.",
@@ -201,5 +210,5 @@
     "packages/shared/src/upd-xml.ts",
     "apps/web/src/app/docs/marking-shipment.tsx"
   ],
-  "verified": "3b4c6b453a"
+  "verified": "bbdd07dd89"
 }
