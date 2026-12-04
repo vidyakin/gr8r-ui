@@ -280,7 +280,10 @@ export function ProductKindsSection({ title }: { title: string }) {
   const [name, setName] = React.useState('');
   const [type, setType] = React.useState<ProductKindType>('goods');
   const [del, setDel] = React.useState<ProductKindItem | null>(null);
+  // Переименование вида (задача 1188): название и тип правятся в строке, сохранение — PATCH /product-kinds/:id
+  const [edit, setEdit] = React.useState<{ id: string; name: string; type: ProductKindType } | null>(null);
   const typeOptions = PRODUCT_KIND_TYPES.map(k => ({ value: k, label: t(`positions.kindType.${k}`) }));
+  const startEdit = (k: ProductKindItem) => setEdit({ id: k.id, name: k.name, type: k.type });
 
   return (
     <>
@@ -325,9 +328,33 @@ export function ProductKindsSection({ title }: { title: string }) {
             )}
             {(kinds.data ?? []).map(k => (
               <div key={k.id} className="srow" style={{ display: 'block' }}>
-                <SRow t={k.name} d={t(`positions.kindType.${k.type}`)}>
-                  {isAdmin && <Button size="sm" variant="ghost" onClick={() => setDel(k)}>{t('positions.kinds.delete')}</Button>}
-                </SRow>
+                {edit?.id === k.id ? (
+                  <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                    <Field label={t('positions.kinds.name')}>{p => <Input {...p} maxLength={120} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />}</Field>
+                    <Field label={t('positions.kinds.type')}>{p => <Select id={p.id} value={edit.type} onValueChange={v => setEdit({ ...edit, type: v as ProductKindType })} options={typeOptions} aria-label={t('positions.kinds.type')} />}</Field>
+                    <Button
+                      size="sm"
+                      disabled={!edit.name.trim() || (edit.name.trim() === k.name && edit.type === k.type)}
+                      onClick={async () => {
+                        if (await api('PATCH', `/product-kinds/${k.id}`, { name: edit.name.trim(), type: edit.type })) {
+                          toast(t('positions.kinds.saved'));
+                          setEdit(null);
+                        }
+                      }}
+                    >
+                      {t('positions.kinds.save')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>{t('positions.settings.cancel')}</Button>
+                  </div>
+                ) : (
+                  <SRow
+                    t={isAdmin ? <button type="button" className="srow-open" aria-label={t('positions.kinds.editOne', { name: k.name })} onClick={() => startEdit(k)}>{k.name}</button> : k.name}
+                    d={t(`positions.kindType.${k.type}`)}
+                  >
+                    {isAdmin && <Button size="sm" variant="ghost" onClick={() => startEdit(k)}>{t('positions.settings.edit')}</Button>}
+                    {isAdmin && <Button size="sm" variant="ghost" onClick={() => setDel(k)}>{t('positions.kinds.delete')}</Button>}
+                  </SRow>
+                )}
               </div>
             ))}
           </div>

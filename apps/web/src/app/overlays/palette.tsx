@@ -37,7 +37,7 @@ import {
 import { EmptyState, toast, usePrefs } from '@/components/ui';
 import { StatusIcon } from '@/components/erp/task';
 import { cn } from '@/lib/utils';
-import { useT } from '@/i18n';
+import { useT, type TKey } from '@/i18n';
 import { fmtNumber } from '@/i18n/format';
 import { tOEnum } from './enums';
 import { useWorkspace } from '../data/store';
@@ -47,7 +47,7 @@ import { addRecentSearch, searchAll, useCatalogHits, useDocumentHits, useRecentS
 import { STATUS_LABEL, typeLabel } from '../docs/data';
 import { money as fmtMoney } from '../catalog/data';
 import { entityIcon } from '../meta/icons';
-import { SECTIONS, type SectionId } from '../routes';
+import { NAV_GROUPS, SECTIONS, type SectionId } from '../routes';
 import { MOD } from '../lib/platform';
 import { Logo } from '../components/brand';
 import { Highlight } from '../components/highlight';
@@ -238,8 +238,14 @@ interface Group {
 const TILE_COLS = 4;
 /** Карточки разделов без запроса — основные места работы */
 const NAV_TILES: SectionId[] = ['inbox', 'mytasks', 'projects', 'calendar', 'crmDeals', 'crmCompanies', 'sales', 'purchases', 'inventory', 'production', 'money', 'settings'];
+/** Экраны модулей без запроса (задача 1188): справочники и планирование, до которых иначе — только через вторую панель */
+const MODULE_TILES: SectionId[] = ['catalog', 'plm', 'marking', 'productionPlans', 'processingDocs', 'wms', 'edo', 'objects'];
 /** Разделы, которые не ищем: служебные страницы */
 const NAV_SKIP = new Set<SectionId>(['search', 'upgrade']);
+/** Подписи из второй панели: пункт ищется и по названию в меню («Потребности склада»), а не только по имени раздела */
+const NAV_ALIASES = Object.fromEntries(
+  Object.values(NAV_GROUPS).flatMap(g => g.items.flatMap(i => ('label' in i && i.label ? [[i.id, i.label] as const] : []))),
+) as Partial<Record<SectionId, TKey>>;
 
 const SCOPES: [SearchCat, LucideIcon][] = [
   ['all', Layers],
@@ -354,7 +360,14 @@ function PaletteWindow({ init, close }: { init: PaletteState; close: () => void 
   };
   const sectionTile = (id: SectionId): Item => ({ id: 'sec-' + id, icon: SECTIONS[id].icon, name: SECTIONS[id].name, count: counts[id], run: section(id) });
   const sectionHits = query
-    ? (Object.keys(SECTIONS) as SectionId[]).filter(id => !NAV_SKIP.has(id) && access.id(id) && SECTIONS[id].name.toLowerCase().includes(ql)).slice(0, TILE_COLS * 2)
+    ? (Object.keys(SECTIONS) as SectionId[])
+        .filter(id => !NAV_SKIP.has(id) && access.id(id))
+        .filter(id => {
+          if (SECTIONS[id].name.toLowerCase().includes(ql)) return true;
+          const alias = NAV_ALIASES[id];
+          return alias ? t(alias).toLowerCase().includes(ql) : false;
+        })
+        .slice(0, TILE_COLS * 2)
     : [];
 
   const groups: Group[] = [];
@@ -371,6 +384,8 @@ function PaletteWindow({ init, close }: { init: PaletteState; close: () => void 
       ).slice(0, 4);
       groups.push({ name: t('overlays.palette.group.recentTasks'), items: recentTasks.map(taskItem) });
       groups.push({ name: t('overlays.palette.group.navigation'), tiles: true, items: NAV_TILES.filter(id => access.id(id)).map(sectionTile) });
+      const modules = MODULE_TILES.filter(id => access.id(id)).map(sectionTile);
+      if (modules.length) groups.push({ name: t('overlays.palette.group.modules'), tiles: true, items: modules });
     } else {
       if (cmds.length) groups.push({ name: t('overlays.palette.group.commands'), items: cmds.slice(0, 5) });
       if (sectionHits.length) groups.push({ name: t('overlays.palette.group.navigation'), tiles: true, items: sectionHits.map(sectionTile) });

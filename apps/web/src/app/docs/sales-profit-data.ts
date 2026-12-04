@@ -13,6 +13,9 @@ export interface SalesProfitItem {
   cogs: string | null;
   grossProfit: string | null;
   grossMarginPct: string | null;
+  managerShare: string | null;
+  executorsShare: string | null;
+  companyShare: string | null;
 }
 
 export interface SalesProfitTotalsData {
@@ -21,12 +24,16 @@ export interface SalesProfitTotalsData {
   cogs: string | null;
   grossProfit: string | null;
   grossMarginPct: string | null;
+  managerShare: string | null;
+  executorsShare: string | null;
+  companyShare: string | null;
 }
 
 export interface SalesProfitData {
   dateFrom: string | null;
   dateTo: string | null;
   groupBy: SalesProfitGroupBy;
+  hasProfitSplit: boolean;
   items: SalesProfitItem[];
   totals: SalesProfitTotalsData;
   costVisible: boolean;

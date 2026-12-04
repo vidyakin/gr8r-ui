@@ -10,7 +10,7 @@ import { applySerialMoves, revertSerialEvents } from './serials';
 import { assignBatches, revertBatches, type BatchLineInput } from './batches';
 import { applyBinBalances, assertUnassignedStock, replayBinBalances, resolveWarehouseBins } from './warehouse-bins';
 import { assertNoQuarantineOut } from './quarantine';
-import { documentLines, documents, landedCostLines, manufacturedItems, productionComponents, productionHeaders, productionItems, products, stockBalances, stockCostAdjustments, stockMoves, stockReservations, workspaces } from './schema';
+import { documentLines, documents, landedCostLines, costAllocationLines, manufacturedItems, productionComponents, productionHeaders, productionItems, products, stockBalances, stockCostAdjustments, stockMoves, stockReservations, workspaces } from './schema';
 
 export interface StockKey {
   warehouseId: string;
@@ -299,7 +299,8 @@ export async function revertStockMoves(db: Db, workspaceId: string, documentId: 
     Записанная цена движения (stock_moves.cost) остаётся «базовой» — такой, какой её дало проведение. Корректировка
     stock_cost_adjustments хранит прибавку: ownDelta — своя часть (косвенные, распределённые закрытием на приход
     продукции), а итог deltaCost = своя часть + удорожание, пришедшее по цепочке. Своих частей две: closing own_delta
-    и доли дополнительных расходов (задача 1385, `landed_cost_lines`) — они складываются в `own` этого прохода.
+    и доли распределения затрат (доп. расходы, задача 1385, `landed_cost_lines`, и распределение затрат по отчёту
+    переработчика, задача 1185, `cost_allocation_lines`) — они складываются в `own` этого прохода.
     Проход идёт по всем движениям в порядке seq, как шло проведение:
     - расход списывается по средней пары (склад, товар) с учётом корректировок — разница с базовой и есть корректировка;
     - приход перемещения получает удорожание расхода той же строки (перемещение, в том числе «в пути»);
@@ -419,7 +420,7 @@ export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<
     const s = state.get(k) ?? { qty: 0n, avg: 0n };
     const qty = dec(m.qty);
     const base = dec(m.cost);
-    // своя часть = доли закрытия месяца (ownDelta) + доли дополнительных расходов по строке основания
+    // своя часть = доли закрытия месяца (ownDelta) + доли доп. расходов и распределения затрат по строке основания
     const own = dec(m.own) + (m.lineId ? (landedByLine.get(m.lineId) ?? 0n) : 0n);
     let delta: Dec;
     if (qty < 0n) {
@@ -468,17 +469,23 @@ export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<
   return changed;
 }
 
-/** Прибавка к цене единицы прихода от дополнительных расходов (задача 1385): строка документа → прибавка.
-    Долю несёт документ «Дополнительные расходы»: amount / qty строки основания, четыре знака — как цена движения.
-    Читается только проведённые документы: отмена проведения возвращает прежнюю себестоимость. */
+/** Прибавка к цене единицы прихода от дополнительных расходов (задача 1385) и распределения затрат по отчёту
+    переработчика (задача 1185): строка документа → прибавка. Долю несёт документ распределения:
+    amount / qty строки основания, четыре знака — как цена движения. Читаются только проведённые документы:
+    отмена проведения возвращает прежнюю себестоимость. */
 export async function loadLandedCostDeltas(db: Db, workspaceId: string): Promise<Map<string, Dec>> {
   const rows = await db
     .select({ lineId: landedCostLines.baseDocumentLineId, amount: landedCostLines.amount, qty: landedCostLines.qty })
     .from(landedCostLines)
     .innerJoin(documents, eq(documents.id, landedCostLines.documentId))
     .where(and(eq(landedCostLines.workspaceId, workspaceId), eq(documents.status, 'posted')));
+  const allocated = await db
+    .select({ lineId: costAllocationLines.baseDocumentLineId, amount: costAllocationLines.amount, qty: costAllocationLines.qty })
+    .from(costAllocationLines)
+    .innerJoin(documents, eq(documents.id, costAllocationLines.documentId))
+    .where(and(eq(costAllocationLines.workspaceId, workspaceId), eq(documents.status, 'posted')));
   const out = new Map<string, Dec>();
-  for (const r of rows) {
+  for (const r of [...rows, ...allocated]) {
     const qty = dec(r.qty);
     if (qty <= 0n) continue;
     out.set(r.lineId, (out.get(r.lineId) ?? 0n) + dec(fmt(div(dec(r.amount), qty), 4)));
@@ -496,6 +503,13 @@ export async function hasCostAdjustments(db: Db, workspaceId: string): Promise<b
     .where(and(eq(landedCostLines.workspaceId, workspaceId), eq(documents.status, 'posted')))
     .limit(1);
   if (landed) return true;
+  const [allocated] = await db
+    .select({ id: costAllocationLines.id })
+    .from(costAllocationLines)
+    .innerJoin(documents, eq(documents.id, costAllocationLines.documentId))
+    .where(and(eq(costAllocationLines.workspaceId, workspaceId), eq(documents.status, 'posted')))
+    .limit(1);
+  if (allocated) return true;
   const [row] = await db.select({ id: stockCostAdjustments.id }).from(stockCostAdjustments).where(eq(stockCostAdjustments.workspaceId, workspaceId)).limit(1);
   if (row) return true;
   const [alloc] = await db.select({ id: productionItems.id }).from(productionItems).where(and(eq(productionItems.workspaceId, workspaceId), sql`(${productionItems.allocCost} <> 0 or ${productionItems.closingCost} <> 0)`)).limit(1);
@@ -696,6 +710,13 @@ export async function syncReservations(db: Db, workspaceId: string, orderLineIds
   /** Сколько ещё можно держать в резерве выпущенной под строку продукции: остаток строки к отгрузке */
   const leftForProduction = new Map<string, Dec>();
   for (const l of lines) {
+    // резерв сырья под заказ переработчику (задача 1387) живёт своей жизнью: его снимает передача в переработку
+    // (processing-reserves.ts), а не пересчёт резервов заказа покупателя — поступления и перемещения на основании
+    // заказа поставщику не должны его стирать
+    if (l.type === 'supplier_order') {
+      leftForProduction.set(l.id, 0n);
+      continue;
+    }
     const reserves = DOCUMENT_META[l.type as DocumentType].reserves === true;
     const open = reserves && l.status === 'posted' && l.kind === 'goods' && !l.isKit ? dec(l.qty) - (shipped.get(l.id) ?? 0n) : 0n;
     const want = l.warehouseId ? open : 0n;

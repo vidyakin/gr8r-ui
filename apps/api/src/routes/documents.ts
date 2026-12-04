@@ -37,6 +37,8 @@ import {
   paymentStatuses,
   documentDetail,
   documentFiles,
+  // отмена заказа переработчику снимает резерв его сырья (задача 1387)
+  releaseProcessingMaterials,
   documents,
   fillCountSheet,
   jobs,
@@ -691,6 +693,7 @@ export const documentRoutes = new Hono<AppEnv>()
     if (!parsed.success) throw new AppError(422, 'validation_error', 'Invalid cancellation reason');
     await payrollGuard(c, ctx, id);
     await cancelDocument(ctx.db, docCtx(ctx), id, parsed.data.reason);
+    await releaseProcessingMaterials(ctx.db, id);
     return c.json(await respondDoc(ctx, id));
   })
   .post('/:id/restore', write, zValidator('param', idParam, validationHook), async c => {

@@ -619,6 +619,7 @@ export const stockReservations = pgTable(
     updatedAt: updatedAt(),
   },
   t => [
+    unique('stock_reservations_ws_id_uq').on(t.workspaceId, t.id),
     foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'stock_reservations_document_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.documentLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'stock_reservations_line_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.productionLineId], foreignColumns: [documentLines.workspaceId, documentLines.id], name: 'stock_reservations_production_line_fk' }).onDelete('cascade'),
@@ -632,6 +633,30 @@ export const stockReservations = pgTable(
     uniqueIndex('stock_reservations_component_uq').on(t.workspaceId, t.productionComponentId, t.warehouseId).where(sql`${t.productionComponentId} is not null`),
     index('stock_reservations_stock_idx').on(t.workspaceId, t.warehouseId, t.productId),
     index('stock_reservations_component_idx').on(t.workspaceId, t.productionComponentId),
+  ],
+);
+
+/** Партии резерва (задача 1387): резерв под заказ переработчику держит конкретные партии склада,
+    выбранные по FEFO. Сумма qty по партиям не больше qty самого резерва; свободный остаток партии —
+    остаток движений минус резервы. Серийные номера резерва — stock_reservation_serials (schema/serials.ts) */
+export const stockReservationBatches = pgTable(
+  'stock_reservation_batches',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    reservationId: uuid('reservation_id').notNull(),
+    batchId: uuid('batch_id').notNull(),
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('stock_reservation_batches_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.reservationId], foreignColumns: [stockReservations.workspaceId, stockReservations.id], name: 'stock_reservation_batches_reservation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.batchId], foreignColumns: [stockBatches.workspaceId, stockBatches.id], name: 'stock_reservation_batches_batch_fk' }).onDelete('cascade'),
+    check('stock_reservation_batches_qty_chk', sql`${t.qty} > 0`),
+    uniqueIndex('stock_reservation_batches_uq').on(t.workspaceId, t.reservationId, t.batchId),
+    index('stock_reservation_batches_batch_idx').on(t.workspaceId, t.batchId),
   ],
 );
 

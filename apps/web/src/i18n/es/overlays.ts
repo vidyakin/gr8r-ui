@@ -50,6 +50,7 @@ export const overlays: Widen<typeof O> = {
     group: {
       suggestions: 'Sugerencias',
       navigation: 'Navegación',
+      modules: 'Módulos',
       commands: 'Comandos',
       recentTasks: 'Tareas recientes',
       recentSearches: 'Búsquedas recientes',
@@ -408,6 +409,7 @@ export const overlays: Widen<typeof O> = {
       service_day: 'Servicios del día',
       other_costs: 'Otros costos',
       material_allocation: 'Asignación de materiales',
+      cost_allocation: 'Distribución de costes',
       tolling_receipt: 'Recepción para transformación',
       tolling_report: 'Informe de transformación',
       tolling_return: 'Devolución de materiales no utilizados',

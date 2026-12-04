@@ -49,6 +49,7 @@ export const overlays = {
     group: {
       suggestions: 'Suggestions',
       navigation: 'Navigation',
+      modules: 'Modules',
       commands: 'Commands',
       recentTasks: 'Recent tasks',
       recentSearches: 'Recent searches',
@@ -409,6 +410,7 @@ export const overlays = {
       service_day: 'Services of the day',
       other_costs: 'Other costs',
       material_allocation: 'Material allocation',
+      cost_allocation: 'Cost allocation',
       tolling_receipt: 'Receipt for processing',
       tolling_report: 'Processing report',
       tolling_return: 'Return of unused materials',

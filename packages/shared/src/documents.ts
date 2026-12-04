@@ -8,7 +8,7 @@ export const PRINT_FORMS = COUNTRY_PRINT_FORMS;
 
 /* ---------------- типы и статусы ---------------- */
 
-export const DOCUMENT_TYPES = ['quote', 'customer_order', 'invoice', 'realization', 'act', 'customer_return', 'supplier_order', 'receipt', 'supplier_return', 'stock_transfer', 'write_off', 'stock_posting', 'opening_stock', 'inventory_count', 'production_order', 'production', 'work_order', 'piecework_order', 'other_costs', 'material_allocation', 'tolling_receipt', 'tolling_report', 'tolling_return', 'sales_plan', 'service_day', 'cash_receipt', 'cash_payment', 'bank_receipt', 'bank_payment', 'advance_report', 'payment_request', 'opening_balance', 'payroll', 'payroll_statement', 'price_setting', 'landed_cost'] as const;
+export const DOCUMENT_TYPES = ['quote', 'customer_order', 'invoice', 'realization', 'act', 'customer_return', 'supplier_order', 'receipt', 'supplier_return', 'stock_transfer', 'write_off', 'stock_posting', 'opening_stock', 'inventory_count', 'production_order', 'production', 'work_order', 'piecework_order', 'other_costs', 'material_allocation', 'tolling_receipt', 'tolling_report', 'tolling_return', 'sales_plan', 'service_day', 'cash_receipt', 'cash_payment', 'bank_receipt', 'bank_payment', 'advance_report', 'payment_request', 'opening_balance', 'payroll', 'payroll_statement', 'price_setting', 'landed_cost', 'cost_allocation'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export const DOCUMENT_STATUSES = ['draft', 'posted', 'cancelled'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
@@ -213,6 +213,9 @@ export const DOCUMENT_META: Record<DocumentType, DocumentTypeMeta> = {
   // дополнительные расходы в себестоимость (задача 1385): своими строками распределяет сумму расходов
   // по приходным строкам поступлений и выпусков; движений склада не делает, а меняет себестоимость приходов
   landed_cost: { label: 'Additional costs', group: 'purchases', prefix: 'ДР', stock: null, party: null, basedOn: [], fulfils: false, forms: [], ownLines: true, section: true },
+  // распределение затрат по отчёту переработчика (задача 1185): сумма услуг переработчика и сопутствующих
+  // расходов делится по строкам выпуска отчёта и увеличивает себестоимость продукции; движений склада нет
+  cost_allocation: { label: 'Cost allocation', group: 'production', prefix: 'РЗ', stock: null, party: null, basedOn: [], fulfils: false, forms: [], ownLines: true, section: true },
   // распределение материалов по итогам смены: фактический расход делится между выпусками участка в режиме «по итогам смены»
   material_allocation: { label: 'Material allocation', group: 'production', prefix: 'РМ', stock: null, party: null, basedOn: [], fulfils: false, forms: [], stockRole: 'out' },
   // переработка давальческого сырья (мы — переработчик): приём сырья заказчика, отчёт перед ним и возврат остатков
@@ -285,6 +288,7 @@ export const DOCUMENT_LABELS_RU: Record<DocumentType, string> = {
   payroll_statement: 'Ведомость на выплату зарплаты',
   price_setting: 'Установка цен номенклатуры',
   landed_cost: 'Дополнительные расходы',
+  cost_allocation: 'Распределение затрат',
 };
 
 export const documentTypesOf = (group: DocumentGroup): DocumentType[] => DOCUMENT_TYPES.filter(t => DOCUMENT_META[t].group === group && !DOCUMENT_META[t].section);

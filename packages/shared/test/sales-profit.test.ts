@@ -7,7 +7,7 @@ describe('sales profit', () => {
       { groupId: '1', groupName: 'Product', type: 'realization', revenue: '100.10', discount: '10.00', cogs: '60.00' },
       { groupId: '1', groupName: 'Product', type: 'customer_return', revenue: '20.10', discount: '2.00', cogs: '12.00' },
     ]);
-    expect(rows).toEqual([{ groupId: '1', groupName: 'Product', revenue: '80.00', discount: '8.00', cogs: '48.00', grossProfit: '32.00', grossMarginPct: '40.00' }]);
+    expect(rows).toEqual([{ groupId: '1', groupName: 'Product', revenue: '80.00', discount: '8.00', cogs: '48.00', grossProfit: '32.00', grossMarginPct: '40.00', managerShare: '0.00', executorsShare: '0.00', companyShare: '32.00' }]);
   });
   test('does not divide by zero', () => {
     expect(calculateSalesProfit([{ groupId: '1', groupName: 'P', type: 'realization', revenue: '0', discount: '0', cogs: '2' }])[0]?.grossMarginPct).toBeNull();

@@ -121,6 +121,8 @@ export const positions: Widen<typeof P> = {
     type: 'Tipo',
     save: 'Guardar',
     saved: 'Tipo guardado',
+    edit: 'Cambiar',
+    editOne: 'Renombrar el tipo «{name}»',
     delete: 'Eliminar',
     deleted: 'Tipo eliminado',
     empty: 'Aún no hay tipos de nomenclatura',

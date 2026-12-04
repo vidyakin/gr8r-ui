@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { money, unitSymbol, useUnits } from '../catalog/data';
 import { fmtDate, parse } from '../lib/dates';
 import { useCanWrite } from '../meta/custom-fields';
+import { CostAllocationsTab } from './CostAllocationsPage';
 import { JournalPage } from './JournalPage';
 import { useCustomerBalances, useDocsApi, useProcessingOrders, type CustomerBalance, type DocDetail, type ProcessingOrderItem } from './data';
 import { docStatusColumn } from './status-icon';
@@ -22,6 +23,8 @@ const TABS = [
   { id: 'reports' },
   { id: 'journal' },
   { id: 'balances' },
+  // распределение затрат по отчёту переработчика (задача 1185)
+  { id: 'allocations' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -63,6 +66,7 @@ export function ProcessingPage() {
       {tab === 'reports' && <JournalPage group="tolling" type="tolling_report" />}
       {tab === 'journal' && <JournalPage group="tolling" />}
       {tab === 'balances' && <BalancesTab />}
+      {tab === 'allocations' && <CostAllocationsTab />}
     </div>
   );
 }

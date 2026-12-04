@@ -711,6 +711,37 @@ export function useProcessingOrders(params: { status?: string; q?: string } = {}
   });
 }
 
+/** Строка резерва сырья под заказ переработчику (задача 1387): заказано, передано, в резерве, свободно */
+export interface ProcessingReserveRow {
+  lineId: string;
+  productId: string;
+  productName: string;
+  unitCode: string;
+  qty: string;
+  transferred: string;
+  reserved: string;
+  free: string;
+  status: 'full' | 'partial' | 'none';
+  trackBatches: boolean;
+  trackSerials: boolean;
+  batches: { batchId: string; number: string; qty: string; expiresAt: string | null }[];
+  serials: { serialId: string; serial: string }[];
+}
+
+/** Резерв сырья под заказ переработчику: зарезервированное, партии и серийные номера */
+export function useProcessingReserve(orderId: string | undefined) {
+  const ws = useWsId();
+  return useQuery({
+    queryKey: docsKey(ws, 'processing-reserve', orderId),
+    queryFn: async () => (await call<{ items: ProcessingReserveRow[] }>(ws, 'GET', `/supplier-orders/${orderId}/processing-reserve`)).items,
+    enabled: !!orderId,
+    staleTime: 0,
+  });
+}
+
+/** Цвет статуса резерва строки */
+export const PROCESSING_RESERVE_TONE: Record<ProcessingReserveRow['status'], 'green' | 'amber' | 'gray'> = { full: 'green', partial: 'amber', none: 'gray' };
+
 /* ---------------- заказ-наряды ---------------- */
 
 /** Состояние заказ-наряда: набор задаёт воркспейс, логика — по категории */

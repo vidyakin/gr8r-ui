@@ -7,6 +7,7 @@ export * from './catalog';
 export * from './production';
 export * from './documents';
 export * from './landed-costs';
+export * from './cost-allocations';
 export * from './automations';
 export * from './services';
 export * from './billing';
