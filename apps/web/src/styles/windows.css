@@ -108,10 +108,6 @@
   background: transparent;
   z-index: auto;
 }
-.drawer.in-win .drawer-h {
-  height: 42px;
-  padding: 0 8px 0 12px;
-}
 .drawer.in-win .drawer-b {
   padding: 16px 18px 28px;
 }

@@ -49,6 +49,7 @@ export const overlays = {
     group: {
       suggestions: 'Suggestions',
       navigation: 'Navigation',
+      modules: 'Modules',
       commands: 'Commands',
       recentTasks: 'Recent tasks',
       recentSearches: 'Recent searches',

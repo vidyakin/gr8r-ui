@@ -114,6 +114,8 @@ export const positions = {
     type: 'Тип',
     save: 'Сохранить',
     saved: 'Вид сохранён',
+    edit: 'Изменить',
+    editOne: 'Переименовать вид «{name}»',
     delete: 'Удалить',
     deleted: 'Вид удалён',
     empty: 'Видов номенклатуры пока нет',

@@ -137,10 +137,8 @@ export function DrawerPanel(p: DrawerPanelProps) {
   const tt = useT();
   const { task: t, full } = p;
   const { data, dispatch } = useWorkspace();
-  const actions = useTaskActions();
   const pr = project(data, t.project);
   const sub = findSub(t.subtasks, p.subId);
-  const done = t.status === 'done';
   const update = (patch: TaskPatch) => dispatch({ type: 'task/update', id: t.id, patch });
 
   const Root = p.inWindow ? 'div' : 'aside';
@@ -156,54 +154,34 @@ export function DrawerPanel(p: DrawerPanelProps) {
           {sub ? `${tt('views.drawer.subtaskAria')}: ${sub.title}` : `${tt('views.drawer.taskAria')}: ${t.title}`}
         </h2>
       )}
-      <div className="drawer-h">
-        {pr && (
-          <button className="pillbtn" style={{ fontSize: 12.5 }} onClick={() => p.onProject(pr)}>
-            <ProjectDot project={pr} />
-            {pr.name}
-          </button>
-        )}
-        <span className="faint">/</span>
-        <span className="mono faint" style={{ fontSize: 11.5, padding: '0 6px' }}>
-          {t.key}
-        </span>
-        <span className="sp" />
-        <button className={cn('btn btn-sm', done ? 'btn-secondary' : 'btn-ghost')} style={done ? { color: 'var(--green)' } : undefined} onClick={() => actions.toggleDone(t)}>
-          {done ? <CircleCheck size={14} /> : <Circle size={14} />}
-          <span className="hide-m">{done ? tt('views.drawer.completed') : tt('views.drawer.markComplete')}</span>
-        </button>
-        <IconButton size="sm" label={t.fav ? tt('views.drawer.unfavorite') : tt('views.drawer.favorite')} aria-label={tt('views.drawer.favorite')} aria-pressed={t.fav} style={t.fav ? { color: 'var(--amber)' } : undefined} onClick={() => actions.toggleFav(t)}>
-          <Star size={15} />
-        </IconButton>
-        <IconButton size="sm" label={tt('views.drawer.copyLink')} onClick={() => actionsCopy(data.ws.url, t, tt)}>
-          <Link2 size={15} />
-        </IconButton>
-        {!p.inWindow && p.onPopOut && (
-          <IconButton size="sm" label={tt('views.drawer.popOutLabel')} aria-label={tt('views.drawer.popOut')} onClick={p.onPopOut}>
-            <PictureInPicture2 size={15} />
-          </IconButton>
-        )}
-        {!p.inWindow && (
+      {!p.inWindow && (
+        <div className="drawer-h">
+          {pr && (
+            <button className="pillbtn" style={{ fontSize: 12.5 }} onClick={() => p.onProject(pr)}>
+              <ProjectDot project={pr} />
+              {pr.name}
+            </button>
+          )}
+          <span className="faint">/</span>
+          <span className="mono faint" style={{ fontSize: 11.5, padding: '0 6px' }}>
+            {t.key}
+          </span>
+          <span className="sp" />
+          <TaskHeaderToggles task={t} />
+          {p.onPopOut && (
+            <IconButton size="sm" label={tt('views.drawer.popOutLabel')} aria-label={tt('views.drawer.popOut')} onClick={p.onPopOut}>
+              <PictureInPicture2 size={15} />
+            </IconButton>
+          )}
           <IconButton size="sm" className="hide-m" label={full ? tt('views.drawer.minimize') : tt('views.drawer.maximize')} aria-label={tt('views.drawer.toggleFull')} onClick={p.onToggleFull}>
             {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </IconButton>
-        )}
-        <Menu>
-          <MenuTrigger asChild>
-            <IconButton size="sm" label={tt('views.drawer.more')} tooltip={false}>
-              <Ellipsis size={15} />
-            </IconButton>
-          </MenuTrigger>
-          <MenuContent align="end">
-            <TaskMenuItems task={t} hideOpen hideWindow={p.inWindow} />
-          </MenuContent>
-        </Menu>
-        {!p.inWindow && (
+          <TaskHeaderMenu task={t} />
           <IconButton size="sm" label={tt('common.close')} shortcut="Esc" onClick={p.onClose}>
             <X size={16} />
           </IconButton>
-        )}
-      </div>
+        </div>
+      )}
       <div className="drawer-b">
         {sub ? (
           <SubtaskView task={t} sub={sub} onClose={() => p.onOpenSub(null)} onOpenSub={p.onOpenSub} onOpenTask={p.onOpenTask} />
@@ -221,6 +199,45 @@ function actionsCopy(wsUrl: string, t: Task, tt: ReturnType<typeof useT>) {
     .then(() => navigator.clipboard.writeText(url))
     .then(() => toast(tt('common.linkCopied')))
     .catch(() => toast.info(tt('views.drawer.copyNotAvailable', { url }), { duration: 6000 }));
+}
+
+/** Переключатели задачи для шапки: завершить, избранное, ссылка. Общие для карточки и плавающего окна (задача 1188) */
+export function TaskHeaderToggles({ task }: { task: Task }) {
+  const tt = useT();
+  const { data } = useWorkspace();
+  const actions = useTaskActions();
+  const done = task.status === 'done';
+  return (
+    <>
+      <button className={cn('btn btn-sm', done ? 'btn-secondary' : 'btn-ghost')} style={done ? { color: 'var(--green)' } : undefined} onClick={() => actions.toggleDone(task)}>
+        {done ? <CircleCheck size={14} /> : <Circle size={14} />}
+        <span className="hide-m">{done ? tt('views.drawer.completed') : tt('views.drawer.markComplete')}</span>
+      </button>
+      <IconButton size="sm" label={task.fav ? tt('views.drawer.unfavorite') : tt('views.drawer.favorite')} aria-label={tt('views.drawer.favorite')} aria-pressed={task.fav} style={task.fav ? { color: 'var(--amber)' } : undefined} onClick={() => actions.toggleFav(task)}>
+        <Star size={15} />
+      </IconButton>
+      <IconButton size="sm" label={tt('views.drawer.copyLink')} onClick={() => actionsCopy(data.ws.url, task, tt)}>
+        <Link2 size={15} />
+      </IconButton>
+    </>
+  );
+}
+
+/** Меню «Ещё» карточки задачи; в плавающем окне без пунктов открытия карточки и выноса в окно */
+export function TaskHeaderMenu({ task, inWindow }: { task: Task; inWindow?: boolean }) {
+  const tt = useT();
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <IconButton size="sm" label={tt('views.drawer.more')} tooltip={false}>
+          <Ellipsis size={15} />
+        </IconButton>
+      </MenuTrigger>
+      <MenuContent align="end">
+        <TaskMenuItems task={task} hideOpen hideWindow={inWindow} />
+      </MenuContent>
+    </Menu>
+  );
 }
 
 function Prop({ icon: I, label, children }: { icon: typeof User; label: string; children: React.ReactNode }) {

@@ -50,6 +50,7 @@ export const overlays: Widen<typeof O> = {
     group: {
       suggestions: 'Sugerencias',
       navigation: 'Navegación',
+      modules: 'Módulos',
       commands: 'Comandos',
       recentTasks: 'Tareas recientes',
       recentSearches: 'Búsquedas recientes',

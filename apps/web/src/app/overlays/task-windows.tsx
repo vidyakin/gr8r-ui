@@ -11,7 +11,7 @@ import { useT } from '@/i18n';
 import { useWorkspace } from '../data/store';
 import { canSee, project as findProject } from '../data/selectors';
 import { findSub } from '../data/subtasks';
-import { DrawerPanel } from '../components/task-drawer/drawer-panel';
+import { DrawerPanel, TaskHeaderMenu, TaskHeaderToggles } from '../components/task-drawer/drawer-panel';
 import { PanelSharedCtx, useTaskDrawer } from './task-drawer';
 
 /** Состояние одного окна */
@@ -237,6 +237,8 @@ function TaskWindowView({ win: w, z }: { win: TaskWindow; z: number }) {
       }
       actions={
         <>
+          <TaskHeaderToggles task={task} />
+          <TaskHeaderMenu task={task} inWindow />
           <IconButton size="sm" label={t('overlays.taskWindows.minimize')} onClick={() => api.minimize(w.id)}>
             <Minus size={16} />
           </IconButton>

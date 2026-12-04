@@ -115,6 +115,8 @@ export const positions = {
     type: 'Type',
     save: 'Save',
     saved: 'Kind saved',
+    edit: 'Change',
+    editOne: 'Rename the kind “{name}”',
     delete: 'Delete',
     deleted: 'Kind deleted',
     empty: 'No nomenclature kinds yet',
