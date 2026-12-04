@@ -10,6 +10,7 @@ export * from './plm';
 export * from './documents';
 export * from './traceability';
 export * from './landed-costs';
+export * from './cost-allocations';
 export * from './investments';
 export * from './calculations';
 export * from './billing';

@@ -28,6 +28,7 @@ import { QuoteVariants } from './quote-variants';
 import { CalculationDialog, ParamsDialog } from './calculation';
 import { StockMovesDialog } from './stock-moves-dialog';
 import { DocumentProfitSplitCard } from './DocumentProfitSplitCard';
+import { useCostAllocationApi } from './cost-allocations-data';
 import { CounterpartyPicker } from './pickers';
 import { ProductField } from './position-field';
 import { AttributionFields } from '../crm/AttributionFields';
@@ -371,6 +372,8 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const [shipByOpen, setShipByOpen] = React.useState(false);
   const [shipByDate, setShipByDate] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  // распределение затрат по отчёту переработчика (задача 1185): черновик создаётся кнопкой из карточки отчёта
+  const allocationApi = useCostAllocationApi();
   const latest = React.useRef(form);
   latest.current = form;
   const dirty = React.useRef(false);
@@ -1268,6 +1271,29 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             </Menu>
           )}
           <PayControls docId={doc.id} type={doc.type} status={doc.status} />
+          {doc.type === 'production' && doc.operation === 'processing' && doc.status === 'posted' && canWrite && (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    // черновик распределения: строки выпуска отчёта заполняет сервер, дальше — сумма и способ
+                    const created = await allocationApi.create({ date: doc.date, processorReportId: doc.id, costItemId: null, method: 'by_qty', amount: '0', comment: '' });
+                    toast(t('docs.costAllocation.form.created'));
+                    await navigate(`/processing-docs/allocations/${created.id}`);
+                  } catch (e) {
+                    toast.error((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              <Calculator size={14} />
+              {t('docs.costAllocation.createFromReport')}
+            </Button>
+          )}
           {doc.type === 'tolling_report' && doc.status === 'posted' && (
             <Button
               onClick={() => {

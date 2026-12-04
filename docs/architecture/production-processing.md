@@ -49,12 +49,24 @@ API — `apps/api/src/routes/tolling.ts`, клиент — `apps/web/src/app/doc
   факт при проведении равен ей): услуга идёт в себестоимость продукции обычным механизмом, а не в периодические затраты. Остаток у
   переработчика — обычный отчёт остатков по его складу. Ограничение: расход подрядчику учитывается ещё и поступлением услуги со статьёй —
   при закрытии месяца такая поступление будет распределено повторно (известное ограничение этапа 7).
+- **Распределение затрат по отчёту переработчика (задача 1185).** Документ `cost_allocation` (префикс `РЗ`, группа
+  `production`, свой раздел): шапка `cost_allocations (document_id, processor_report_id, method, cost_item_id)` и строки
+  `cost_allocation_lines` (строка выпуска отчёта, товар, количество, стоимость строки, вес, доля). Основание — проведённый
+  выпуск с видом операции `processing` (`documents.based_on_id` и `processor_report_id`); способ распределения общий
+  с доп. расходами (`LANDED_COST_METHODS`): по количеству, по стоимости строки выпуска, по весу и вручную, считает та же
+  чистая функция `allocateLandedCost`. Движений склада документ не делает: доли читает `loadLandedCostDeltas`
+  (`stock.ts`) вместе с `landed_cost_lines`, поэтому дорожает приход продукции отчёта, остаток, вложенные выпуски
+  и уже отгружённое; отмена проведения возвращает прежние суммы (`hasCostAdjustments` учитывает и эти строки).
+  Строки по умолчанию заполняются строками выпуска отчёта, при проведении распределение пересчитывается по актуальным
+  движениям; при проведении требуется положительная сумма, при снятии отчёта с проведения сработает общий 409
+  `has_posted_children`. Суммы видят admin и owner (`canSeeCost`).
 - **Резервы и потребности.** Строки состава с `owner_kind = 'customer'` не резервируются со своего склада (`reserveOrderMaterials`) и не
   дают дефицита: потребность уменьшается на остаток давальца по этому заказу (`materialRows`, `customerAvailability`). Потребность по
   плану производства (этап 5) про давальческое сырьё не знает — там материалы берутся из спецификации без заказа на переработку.
 - **API:** `GET /processing/balances` (отчёт «Запасы, принятые в переработку»), `GET /processing/orders` и `GET /processing/orders/:id`
   (заказы на переработку с себестоимостью услуги), `POST /processing/reports/:id/act`, `POST /supplier-orders/:id/processing-transfer`,
-  `POST /processor-reports`, `PATCH /production-orders/:id/components/:componentId`. Вкладки приёма, отчёта и журнала — общий
+  `POST /processor-reports`, `PATCH /production-orders/:id/components/:componentId`, журнал и карточка распределения затрат —
+  `/cost-allocations` (основания `/cost-allocations/bases`, строки выпуска `/cost-allocations/bases/lines`). Вкладки приёма, отчёта и журнала — общий
   `/documents?group=tolling`.
 - **Интерфейс:** `/processing-docs` — «Documents of processing»: вкладки **Orders / Receipts / Reports / Journal** и отчёт
   **Stock received for processing** (склад, товар, давалец, заказ). В форме документа — вид операции заказа, заказ на переработку и вкладка

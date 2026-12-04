@@ -409,6 +409,7 @@ export const overlays: Widen<typeof O> = {
       service_day: 'Оказанные услуги за день',
       other_costs: 'Прочие затраты',
       material_allocation: 'Распределение материалов',
+      cost_allocation: 'Распределение затрат',
       tolling_receipt: 'Приём в переработку',
       tolling_report: 'Отчёт о переработке',
       tolling_return: 'Возврат давальческого сырья',

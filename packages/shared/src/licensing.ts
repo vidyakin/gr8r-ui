@@ -55,7 +55,7 @@ export const MODULES: readonly ModuleDef[] = [
   }),
   def({
     id: 'trade',
-    paths: ['/documents', '/stock', '/stock-levels', '/landed-costs', '/pricing', '/loyalty', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/doc-templates', '/supplier-ratings', '/edo'],
+    paths: ['/documents', '/stock', '/stock-levels', '/landed-costs', '/cost-allocations', '/pricing', '/loyalty', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/doc-templates', '/supplier-ratings', '/edo'],
     hooks: ['prices'],
     sections: ['sales', 'salesProfit', 'purchases', 'stockDocs', 'processingDocs', 'inventory', 'inUse', 'serials', 'batches', 'stockAging', 'landedCosts', 'priceList', 'priceSettings', 'priceKinds', 'discountRules', 'promoCodes', 'loyaltyCards', 'loyaltyProgram', 'crmQuoteTemplates', 'supplierRatings', 'edo'],
     settings: ['edo'],
