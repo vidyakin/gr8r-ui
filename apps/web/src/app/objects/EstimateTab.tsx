@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
+import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
 import { computeEstimateTotals, dec, ESTIMATE_ITEM_KINDS, fmt, OBJECT_COST_CATEGORIES, priceFromMarkup, type EstimateItemKind, type EstimatePdfRegion, type ObjectCostCategory } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger, Select, Skeleton, Tab, Tabs, TabsContent, TabsList, Tooltip, toast } from '@/components/ui';
 import { NumberField } from '@/components/erp/number-field';
@@ -25,6 +25,9 @@ import type { Item as ManufacturedItem } from '../production/data';
 import { CatalogPickDialog, ItemCard, ProductCard } from '../docs/position-field';
 import { useObjectBudget, useObjectOptions } from './data';
 import { useEstimate, useEstimateApi, useObjectEstimates, type EstimateDetail, type EstimateImportRow, type EstimateSummary } from './estimates-data';
+import { useSectionAccess } from '../positions/access';
+import { GenerateEstimateDialog } from './GenerateEstimateDialog';
+import { EstimateKbFileSelect } from './EstimateKbFileSelect';
 
 const EstimatePdfPreview = React.lazy(() => import('./EstimatePdfPreview'));
 
@@ -86,12 +89,13 @@ export function EstimateTab({ objectId, objectName, canWrite }: { objectId: stri
   const { busy, run } = useRun();
   const { active } = useSession();
   const isAdmin = active?.role === 'owner' || active?.role === 'admin';
+  const hasDev = useSectionAccess().module('development');
   const list = useObjectEstimates(objectId);
   const items = list.data ?? [];
   const main = items.find(x => x.kind === 'main') ?? null;
   const changes = items.filter(x => x.kind === 'change');
   const [picked, setPicked] = React.useState<string | null>(null);
-  const [dialog, setDialog] = React.useState<'create' | 'copy' | 'change' | null>(null);
+  const [dialog, setDialog] = React.useState<'create' | 'copy' | 'change' | 'generate' | null>(null);
   const [name, setName] = React.useState('');
   const [changeName, setChangeName] = React.useState('');
   const [changeNote, setChangeNote] = React.useState('');
@@ -128,6 +132,7 @@ export function EstimateTab({ objectId, objectName, canWrite }: { objectId: stri
             <div className="row" style={{ gap: 8 }}>
               <Button variant="primary" disabled={busy} onClick={() => { setName(objectName); setDialog('create'); }}><Plus size={14} />{tt('estimates.create')}</Button>
               <Button onClick={() => setDialog('copy')}><Copy size={14} />{tt('estimates.actions.copy')}</Button>
+              {hasDev && <Button onClick={() => setDialog('generate')}><Calculator size={14} />{tt('objects.dev.genBtn')}</Button>}
             </div>
           ) : undefined
         }>
@@ -153,6 +158,7 @@ export function EstimateTab({ objectId, objectName, canWrite }: { objectId: stri
           </Dialog>
         )}
         {dialog === 'copy' && <CopyDialog objectId={objectId} onClose={() => setDialog(null)} onDone={id => { setDialog(null); setPicked(id); }} />}
+        {dialog === 'generate' && <GenerateEstimateDialog objectId={objectId} objectName={objectName} onClose={() => setDialog(null)} onGenerated={id => setPicked(id)} />}
       </>
     );
 
@@ -183,6 +189,9 @@ export function EstimateTab({ objectId, objectName, canWrite }: { objectId: stri
         )}
         {canWrite && (
           <Button size="sm" variant="ghost" onClick={() => setDialog('copy')} title={tt('estimates.actions.copy')}><Copy size={14} />{tt('estimates.actions.copy')}</Button>
+        )}
+        {canWrite && hasDev && main.status === 'draft' && (
+          <Button size="sm" variant="ghost" onClick={() => setDialog('generate')}><Calculator size={14} />{tt('objects.dev.genBtn')}</Button>
         )}
         {detail.data?.approvedByName && <span className="faint">{detail.data.approvedByName}</span>}
         {detail.data?.parent && <span className="faint mono">{detail.data.parent.number}</span>}
@@ -218,6 +227,7 @@ export function EstimateTab({ objectId, objectName, canWrite }: { objectId: stri
       )}
 
       {dialog === 'copy' && <CopyDialog objectId={objectId} onClose={() => setDialog(null)} onDone={id => { setDialog(null); setPicked(id); }} />}
+      {dialog === 'generate' && <GenerateEstimateDialog objectId={objectId} objectName={objectName} onClose={() => setDialog(null)} onGenerated={id => setPicked(id)} />}
     </div>
   );
 }
@@ -1195,30 +1205,33 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
               </Button>
             </div>
           ) : (
-            <button
-              type="button"
-              className={dragOver ? 'dropzone w-full over' : 'dropzone w-full'}
-              disabled={busy}
-              onClick={() => fileInput.current?.click()}
-              onDragOver={e => {
-                e.preventDefault();
-                if (e.dataTransfer.types.includes('Files')) setDragOver(true);
-              }}
-              onDragLeave={e => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
-              }}
-              onDrop={e => {
-                e.preventDefault();
-                setDragOver(false);
-                if (busy) return;
-                const files = e.dataTransfer.files;
-                if (files.length > 1) setImportError(tt('estimates.importFileSingle'));
-                else if (files[0]) pick(files[0]);
-              }}
-            >
-              <UploadCloud size={18} aria-hidden />
-              <span>{tt('estimates.importFileDrop')}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className={dragOver ? 'dropzone w-full over' : 'dropzone w-full'}
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+                onDragOver={e => {
+                  e.preventDefault();
+                  if (e.dataTransfer.types.includes('Files')) setDragOver(true);
+                }}
+                onDragLeave={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
+                }}
+                onDrop={e => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  if (busy) return;
+                  const files = e.dataTransfer.files;
+                  if (files.length > 1) setImportError(tt('estimates.importFileSingle'));
+                  else if (files[0]) pick(files[0]);
+                }}
+              >
+                <UploadCloud size={18} aria-hidden />
+                <span>{tt('estimates.importFileDrop')}</span>
+              </button>
+              <EstimateKbFileSelect disabled={busy} onPick={pick} onError={setImportError} />
+            </>
           )}
           {importError && <Alert tone="danger">{importError}</Alert>}
           {docWaiting && !docProgress && <p role="status" className="faint">{tt('estimates.importAiWaiting')}</p>}

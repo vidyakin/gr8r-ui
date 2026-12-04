@@ -47,6 +47,10 @@ const CATEGORY_KEY = {
 /** Предупреждения приёмки: закрытый период и превышение бюджета объекта */
 function warningText(tt: ReturnType<typeof useT>, code: string): string {
   if (code === 'period_closed') return tt('objects.subcontract.periodClosed');
+  if (code === 'sub_act_has_open_defects' || code.startsWith('sub_act_has_open_defects:')) {
+    const n = code.includes(':') ? code.slice('sub_act_has_open_defects:'.length) : '1';
+    return tt('objects.dev.defSubActWarn', { n: n || '1' });
+  }
   if (code.startsWith('budget_exceeded:')) {
     const cat = code.slice('budget_exceeded:'.length);
     const key = cat in CATEGORY_KEY ? CATEGORY_KEY[cat as keyof typeof CATEGORY_KEY] : CATEGORY_KEY.other;

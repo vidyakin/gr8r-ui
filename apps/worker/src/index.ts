@@ -12,8 +12,10 @@ import { runDealOverdueOnce } from './deal-overdue';
 import { runNextContactsOnce } from './next-contacts';
 import { runObjectReportsOnce } from './object-reports';
 import { runAppointmentsOnce } from './appointments';
+import { runCarrierSyncOnce } from './delivery-carriers';
 import { runFleetOnce } from './fleet';
 import { runMarkingSyncOnce } from './marking-sync';
+import { runEdoSyncOnce } from './edo-sync';
 import { runMrpOnce } from './mrp';
 import { scheduleIcSyncs } from './integrations-1c-sync';
 import { runIcExportsOnce } from './integrations-1c';
@@ -131,12 +133,18 @@ while (!stopping) {
       // автопарк: сроки документов машин и водителей (ОСАГО, права, техосмотр…)
       const fleet = await runFleetOnce(sql);
       if (fleet) o.log(`fleet documents: ${fleet} reminder(s)`);
+      // трекинг отправлений ТК (задача 1215): безопасный пропуск, если ключей нет
+      const carrierTracks = await runCarrierSyncOnce(sql);
+      if (carrierTracks) o.log(`queued ${carrierTracks} carrier track job(s)`);
       // фоновый MRP-прогон: расчёт сигналов и уведомления по критичным дефицитам/срывам
       const mrpCritical = await runMrpOnce(sql);
       if (mrpCritical) o.log(`mrp: ${mrpCritical} critical signal(s)`);
       // маркировка: ночная синхронизация статусов кодов с ЧЗ (час — из настроек организации, раз в сутки)
       const markingSyncs = await runMarkingSyncOnce(sql);
       if (markingSyncs) o.log(`marking sync: ${markingSyncs} organization(s)`);
+      // ЭДО: периодический опрос статусов и входящих документов по активным подключениям
+      const edoSyncs = await runEdoSyncOnce(sql);
+      if (edoSyncs) o.log(`edo sync: ${edoSyncs} connection(s)`);
       if (appts.reminders || appts.alerts) o.log(`appointments: ${appts.reminders} reminder(s), ${appts.alerts} unclosed-day alert(s)`);
     }
     const events = await processEventsOnce(sql, o);

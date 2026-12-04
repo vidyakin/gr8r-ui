@@ -8,6 +8,7 @@ import { DEFAULT_SECTION, SET_NAV, SET_TAB_GROUPS } from '../settings/nav';
 import { AppearanceSection, DateTimeSection, LanguageSection, MembersSection, PermissionsSection, ProjectsSection, TeamsSection, WorkspaceSection } from '../settings/general';
 import { DataModelSection } from '../settings/data-model';
 import { MarkingSettingsSection } from '../settings/marking-settings';
+import { EdoSettingsSection } from '../settings/edo-settings';
 import { PlmSection, ProductionSection } from '../settings/production';
 import { CostItemsSection, OrganizationsSection, WarehousesSection } from '../settings/documents';
 import { WorkOrderKindsSection } from '../settings/work-orders';
@@ -63,6 +64,8 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <ProductionSection title={title} />;
     case 'marking':
       return <MarkingSettingsSection title={title} />;
+    case 'edo':
+      return <EdoSettingsSection title={title} />;
     case 'plm':
       return <PlmSection title={title} />;
     case 'organizations':

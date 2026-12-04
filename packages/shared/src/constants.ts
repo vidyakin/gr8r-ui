@@ -30,6 +30,30 @@ export type BudgetPolicy = (typeof BUDGET_POLICIES)[number];
 /** Категории затрат объекта (задача 1270): материалы, труд, субподряд, прочие прямые затраты */
 export const OBJECT_COST_CATEGORIES = ['material', 'labor', 'subcontract', 'other'] as const;
 export type ObjectCostCategory = (typeof OBJECT_COST_CATEGORIES)[number];
+/** Уровень объекта в иерархии девелопмента (задача 1534): обычный, ЖК, корпус, секция */
+export const OBJECT_KINDS = ['standard', 'complex', 'building', 'section'] as const;
+export type ObjectKind = (typeof OBJECT_KINDS)[number];
+/** Тип единицы объекта (квартиры/помещения) в девелопменте */
+export const UNIT_KINDS = ['apartment', 'commercial', 'mop', 'parking'] as const;
+export type UnitKind = (typeof UNIT_KINDS)[number];
+/** Статус отделки/готовности единицы объекта */
+export const UNIT_STATUSES = ['pending', 'in_progress', 'inspection', 'accepted', 'handed_over'] as const;
+export type UnitStatus = (typeof UNIT_STATUSES)[number];
+/** База параметрического расчёта объёма в шаблоне отделки (задача 1536) */
+export const FINISH_CALC_BASES = ['per_total_m2', 'per_floor_m2', 'per_wall_m2', 'per_ceiling_m2', 'per_wet_m2', 'per_room', 'fixed_per_unit'] as const;
+export type FinishCalcBasis = (typeof FINISH_CALC_BASES)[number];
+/** Вид нормативной позиции в пакете отделки */
+export const FINISH_ITEM_KINDS = ['work', 'material', 'subcontract', 'other'] as const;
+export type FinishItemKind = (typeof FINISH_ITEM_KINDS)[number];
+/** Статус этапа отделки по квартире на шахматке (задача 1537) */
+export const UNIT_STAGE_STATUSES = ['not_started', 'in_progress', 'ready_for_inspection', 'rework', 'accepted'] as const;
+export type UnitStageStatus = (typeof UNIT_STAGE_STATUSES)[number];
+/** Критичность замечания технадзора (задача 1539) */
+export const DEFECT_SEVERITIES = ['minor', 'major', 'critical'] as const;
+export type DefectSeverity = (typeof DEFECT_SEVERITIES)[number];
+/** Статус замечания технадзора (задача 1539) */
+export const DEFECT_STATUSES = ['open', 'in_work', 'fixed', 'verified', 'rejected'] as const;
+export type DefectStatus = (typeof DEFECT_STATUSES)[number];
 
 /** Модуль задач: general — обычные задачи, production — производство, services — услуги.
     Модуль задачи совпадает с модулем проекта, в котором она лежит (у каждого модуля свой системный проект) */

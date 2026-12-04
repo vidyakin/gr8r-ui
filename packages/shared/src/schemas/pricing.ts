@@ -165,6 +165,10 @@ export const supplierPriceUploadFields = z.object({
   profileId: uuid,
   date: isoDate,
   name: z.string().trim().max(200).optional(),
+  /** Загружать строки без цены (для создания товаров в справочнике без записи цен) */
+  allowEmptyPrice: z
+    .union([z.boolean(), z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1')])
+    .optional(),
 });
 export const supplierPriceDetailQuery = z.object({ status: z.enum(['matched', 'unmatched', 'conflict', 'skipped']).optional() });
 export const supplierPriceLinePatch = z

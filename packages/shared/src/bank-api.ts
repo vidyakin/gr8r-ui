@@ -28,7 +28,7 @@ export const PROVIDER_BASE: Record<ConnectionProvider, string> = {
 };
 
 export interface HttpCall {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT';
   url: string;
   headers?: Record<string, string>;
   body?: string;

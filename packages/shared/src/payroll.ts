@@ -4,7 +4,7 @@ import { dec, fmt, mul, pctOf, roundDiv } from './decimal';
 
 /** Базы начисления: по ним сервис заполняет строки документа.
     trip_piecework/trip_km/trip_stop/trip_perdiem — оплата водителям по рейсам (задача 1224) */
-export const PAYROLL_BASE_TYPES = ['salary', 'piecework', 'sales_percent', 'bonus', 'one_time', 'deduction', 'trip_piecework', 'trip_km', 'trip_stop', 'trip_perdiem'] as const;
+export const PAYROLL_BASE_TYPES = ['salary', 'piecework', 'sales_percent', 'bonus', 'one_time', 'deduction', 'trip_piecework', 'trip_km', 'trip_stop', 'trip_perdiem', 'profit_share'] as const;
 export type PayrollBaseType = (typeof PAYROLL_BASE_TYPES)[number];
 /** Системные виды: создаются при первом обращении, не удаляются */
 export interface SystemPayrollKind {
@@ -24,6 +24,7 @@ export const SYSTEM_PAYROLL_KINDS: SystemPayrollKind[] = [
   { key: 'trip_km', name: 'Оплата за км', insurable: true },
   { key: 'trip_stop', name: 'Оплата за точку', insurable: true },
   { key: 'trip_perdiem', name: 'Суточные (междугородние рейсы)', insurable: false },
+  { key: 'profit_share', name: 'Доля от прибыли заказов', insurable: true },
 ];
 /** Виды, которые задаются плановыми начислениями сотрудника (остальные — факт периода или разовые строки) */
 export const PLANNED_BASE_TYPES: PayrollBaseType[] = ['salary', 'sales_percent', 'bonus'];
@@ -33,6 +34,8 @@ export const isDeductionBase = (b: string): boolean => b === 'deduction';
 
 export const PERCENT_BASES = ['revenue', 'margin'] as const;
 export type PercentBasis = (typeof PERCENT_BASES)[number];
+export const POOL_SPLIT_MODES = ['equal', 'proportional'] as const;
+export type PoolSplitMode = (typeof POOL_SPLIT_MODES)[number];
 
 export const DEFAULT_NDFL_RATE = '13';
 export const DEFAULT_INSURANCE_RATE = '30';
@@ -110,4 +113,25 @@ export function lineMoves(l: { amount: string; ndfl: string; deduction: boolean 
 export function salaryRegistryCsv(rows: { name: string; account: string; amount: string }[]): string {
   const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return ['ФИО;Счёт;Сумма', ...rows.map(r => [esc(r.name), esc(r.account), r.amount].join(';'))].join('\r\n') + '\r\n';
+}
+
+/** Распределение пула мастеров между участниками (поровну или пропорционально весам; остаток округления — последнему) */
+export function splitExecutorPool(
+  poolAmount: string,
+  executors: { memberId: string; weight: number }[],
+  mode: PoolSplitMode,
+): { memberId: string; amount: string }[] {
+  const total = dec(poolAmount);
+  if (total <= 0n || !executors.length) return [];
+  const totalWeight = mode === 'proportional' ? executors.reduce((s, e) => s + Math.max(0, e.weight), 0) : executors.length;
+  const useEqual = mode === 'equal' || totalWeight <= 0;
+  let distributed = 0n;
+  return executors.map((e, idx) => {
+    if (idx === executors.length - 1) return { memberId: e.memberId, amount: fmt(total - distributed, 2) };
+    const w = useEqual ? 1 : Math.max(0, e.weight);
+    const denom = useEqual ? executors.length : totalWeight;
+    const share = roundDiv(total * BigInt(Math.round(w * 1000)), BigInt(Math.round(denom * 1000)));
+    distributed += share;
+    return { memberId: e.memberId, amount: fmt(share, 2) };
+  });
 }

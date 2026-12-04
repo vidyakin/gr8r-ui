@@ -6,6 +6,7 @@ import { boolean, check, date, foreignKey, index, integer, numeric, pgTable, pri
 import { archivedAt, createdAt, money, pk, updatedAt } from './columns';
 import { costItems, documents, organizations } from './documents';
 import { members, wsCol } from './people';
+import { productKinds } from './positions';
 import { workCenters } from './production';
 import { fleetTrips } from './trips';
 
@@ -46,7 +47,7 @@ export const payrollKinds = pgTable(
   },
   t => [
     unique('payroll_kinds_ws_id_uq').on(t.workspaceId, t.id),
-    check('payroll_kinds_base_chk', sql`${t.baseType} in ('salary','piecework','sales_percent','bonus','one_time','deduction','trip_piecework','trip_km','trip_stop','trip_perdiem')`),
+    check('payroll_kinds_base_chk', sql`${t.baseType} in ('salary','piecework','sales_percent','bonus','one_time','deduction','trip_piecework','trip_km','trip_stop','trip_perdiem','profit_share')`),
     uniqueIndex('payroll_kinds_system_uq').on(t.workspaceId, t.systemKey).where(sql`${t.systemKey} is not null`),
   ],
 );
@@ -220,5 +221,55 @@ export const payrollMoves = pgTable(
     check('payroll_moves_kind_chk', sql`${t.kind} in ('accrual','ndfl','deduction','payment')`),
     index('payroll_moves_member_idx').on(t.workspaceId, t.memberId, t.date),
     index('payroll_moves_document_idx').on(t.documentId),
+  ],
+);
+
+/** Правила распределения прибыли заказов по видам номенклатуры (NULL product_kind_id = правило по умолчанию) */
+export const profitSplitRules = pgTable(
+  'profit_split_rules',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    productKindId: uuid('product_kind_id'),
+    name: text('name').notNull(),
+    managerPct: numeric('manager_pct', { precision: 5, scale: 2 }).notNull().default('0'),
+    executorsPct: numeric('executors_pct', { precision: 5, scale: 2 }).notNull().default('0'),
+    poolSplitMode: text('pool_split_mode', { enum: ['equal', 'proportional'] }).notNull().default('equal'),
+    validFrom: date('valid_from', { mode: 'string' }).notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('profit_split_rules_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.productKindId], foreignColumns: [productKinds.workspaceId, productKinds.id], name: 'profit_split_rules_kind_fk' }).onDelete('cascade'),
+    check('profit_split_rules_pct_chk', sql`${t.managerPct} >= 0 and ${t.executorsPct} >= 0 and (${t.managerPct} + ${t.executorsPct}) <= 100`),
+    check('profit_split_rules_mode_chk', sql`${t.poolSplitMode} in ('equal','proportional')`),
+  ],
+);
+
+/** Регистр начисленных долей прибыли (защита от двойного начисления в документах зарплаты) */
+export const profitShareAllocations = pgTable(
+  'profit_share_allocations',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    sourceDocumentId: uuid('source_document_id').notNull(),
+    payrollDocumentId: uuid('payroll_document_id').notNull(),
+    memberId: uuid('member_id').notNull(),
+    roleKind: text('role_kind', { enum: ['manager', 'executor'] }).notNull(),
+    baseProfit: money('base_profit').notNull().default('0'),
+    pct: numeric('pct', { precision: 5, scale: 2 }).notNull().default('0'),
+    amount: money('amount').notNull().default('0'),
+    createdAt: createdAt(),
+  },
+  t => [
+    unique('profit_share_allocations_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.sourceDocumentId], foreignColumns: [documents.workspaceId, documents.id], name: 'profit_share_allocations_source_doc_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.payrollDocumentId], foreignColumns: [documents.workspaceId, documents.id], name: 'profit_share_allocations_payroll_doc_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.memberId], foreignColumns: [members.workspaceId, members.id], name: 'profit_share_allocations_member_fk' }).onDelete('cascade'),
+    check('profit_share_allocations_role_chk', sql`${t.roleKind} in ('manager','executor')`),
+    index('profit_share_allocations_source_idx').on(t.workspaceId, t.sourceDocumentId),
+    index('profit_share_allocations_payroll_idx').on(t.workspaceId, t.payrollDocumentId),
   ],
 );

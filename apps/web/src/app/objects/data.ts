@@ -1,7 +1,7 @@
 /* Объекты объектного учёта на клиенте (задача 1268): список, карточка, сводка и действия.
    Запросы живут под ['ws', id, 'objects', …]: событие object.* сбрасывает их через realtime. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BudgetPolicy, MilestoneKind, ObjectCostCategory, ObjectProgressMode, ObjectStatus, RevenueMode } from '@erp/shared';
+import type { BudgetPolicy, MilestoneKind, ObjectCostCategory, ObjectKind, ObjectProgressMode, ObjectStatus, RevenueMode } from '@erp/shared';
 import { call, useWsId } from '../meta/data';
 
 export interface ObjectListItem {
@@ -30,6 +30,10 @@ export interface ObjectListItem {
   projectName: string | null;
   warehouseId: string | null;
   warehouseName: string | null;
+  parentId: string | null;
+  objectKind: ObjectKind;
+  lzkPolicy: BudgetPolicy;
+  defectActPolicy: BudgetPolicy;
   note: string;
   archivedAt: string | null;
   foremen: string[];
@@ -56,6 +60,10 @@ export interface ObjectInput {
   progressManual?: string | null;
   projectId?: string | null;
   warehouseId?: string | null;
+  parentId?: string | null;
+  objectKind?: ObjectKind;
+  lzkPolicy?: BudgetPolicy;
+  defectActPolicy?: BudgetPolicy;
   note?: string;
   foremen?: string[];
   contracts?: string[];
@@ -81,6 +89,20 @@ export interface ObjectTaskRow {
 
 export const objectsKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'objects', ...rest] as const;
 
+export interface ObjectTreeTotals {
+  ownUnits: number;
+  totalUnits: number;
+  totalArea: string;
+  estimateTotal: string | null;
+  factTotal: string | null;
+  progressPct: number;
+}
+
+export interface ObjectTreeNode extends ObjectListItem {
+  totals: ObjectTreeTotals;
+  children: ObjectTreeNode[];
+}
+
 export function useObjects(params: { q?: string; status?: ObjectStatus } = {}) {
   const ws = useWsId();
   const sp = new URLSearchParams({ limit: '200', sort: 'createdAt' });
@@ -89,6 +111,18 @@ export function useObjects(params: { q?: string; status?: ObjectStatus } = {}) {
   return useQuery({
     queryKey: objectsKey(ws, 'list', params),
     queryFn: () => call<{ items: ObjectListItem[]; total: number }>(ws, 'GET', `/objects?${sp}`),
+  });
+}
+
+export function useObjectsTree(params: { q?: string; status?: ObjectStatus } = {}, enabled = true) {
+  const ws = useWsId();
+  const sp = new URLSearchParams({ tree: '1' });
+  if (params.q) sp.set('q', params.q);
+  if (params.status) sp.set('status', params.status);
+  return useQuery({
+    queryKey: objectsKey(ws, 'tree', params),
+    queryFn: () => call<{ items: ObjectTreeNode[]; total: number }>(ws, 'GET', `/objects?${sp}`),
+    enabled,
   });
 }
 

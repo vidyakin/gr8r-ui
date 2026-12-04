@@ -27,6 +27,7 @@ import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArti
 import { QuoteVariants } from './quote-variants';
 import { CalculationDialog, ParamsDialog } from './calculation';
 import { StockMovesDialog } from './stock-moves-dialog';
+import { DocumentProfitSplitCard } from './DocumentProfitSplitCard';
 import { CounterpartyPicker } from './pickers';
 import { ProductField } from './position-field';
 import { AttributionFields } from '../crm/AttributionFields';
@@ -35,6 +36,7 @@ import { useBillingBreakdown, useContracts } from './billing-data';
 import { WorkOrderPanel } from './work-orders';
 import { SerialsButton } from './serials-ui';
 import { MarkingCodesButton, UpdXmlButton, shipmentLinesById, useMarkingShipment, type ShipmentMarking } from './marking-shipment';
+import { EdoSendButton } from './edo-send';
 import { BatchButton } from './batch-ui';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
@@ -46,7 +48,7 @@ import { DocLoyaltyFields } from './DocLoyalty';
 import { DISCOUNT_DOC_TYPES } from '../loyalty/data';
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
 import { DocInvestmentField } from '../finance/DocInvestmentField';
-import { ObjectField } from '../objects/fields';
+import { ObjectField, ObjectUnitField } from '../objects/fields';
 import { warningText } from '../data/warnings';
 import { ComposeDialog } from '../email/ComposeDialog';
 import { hasKey, t, tEnum, tProductionEnum, useT, type TKey } from '@/i18n';
@@ -124,6 +126,8 @@ interface Form {
   investmentProjectId: string | null;
   /** Объект объектного учёта */
   objectId: string | null;
+  /** Квартира / помещение объекта (ЛЗК) */
+  objectUnitId: string | null;
   /** Источник привлечения (документы продаж) */
   sourceId: string | null;
   campaignId: string | null;
@@ -168,6 +172,7 @@ function toForm(d: DocDetail): Form {
     tollingOrderId: d.tollingOrderId ?? null,
     investmentProjectId: d.investmentProjectId ?? null,
     objectId: d.objectId ?? null,
+    objectUnitId: d.objectUnitId ?? null,
     sourceId: d.sourceId ?? null,
     campaignId: d.campaignId ?? null,
     utmSource: d.utmSource ?? '',
@@ -209,6 +214,7 @@ function toPayload(f: Form) {
     tollingOrderId: f.tollingOrderId,
     investmentProjectId: f.investmentProjectId,
     objectId: f.objectId,
+    objectUnitId: f.objectUnitId,
     sourceId: f.sourceId,
     campaignId: f.campaignId,
     utmSource: f.utmSource,
@@ -1284,6 +1290,7 @@ function DocumentView({ doc }: { doc: DocDetail }) {
           {doc.type === 'realization' && markingShipment.data?.marked && (
             <UpdXmlButton doc={doc} ready={markingShipment.data.ready} />
           )}
+          <EdoSendButton doc={doc} />
           {canPrint && !!printForms.length && (
             <Menu>
               <MenuTrigger asChild>
@@ -1663,7 +1670,23 @@ function DocumentView({ doc }: { doc: DocDetail }) {
           </Field>
         )}
         {isInvestmentFactType(doc.type) && <DocInvestmentField value={form.investmentProjectId} current={doc.investmentProject} disabled={!editable} onChange={v => edit(f => ({ ...f, investmentProjectId: v }))} />}
-        <ObjectField className="o8" value={form.objectId} current={doc.object} disabled={!editable} onChange={v => edit(f => ({ ...f, objectId: v }))} />
+        <ObjectField
+          className="o8"
+          value={form.objectId}
+          current={doc.object}
+          disabled={!editable}
+          onChange={v => edit(f => ({ ...f, objectId: v, objectUnitId: v === f.objectId ? f.objectUnitId : null }))}
+        />
+        {(doc.type === 'write_off' || doc.type === 'stock_transfer' || doc.type === 'material_allocation') && (
+          <ObjectUnitField
+            className="o8"
+            objectId={form.objectId}
+            value={form.objectUnitId}
+            current={doc.objectUnit}
+            disabled={!editable}
+            onChange={v => edit(f => ({ ...f, objectUnitId: v }))}
+          />
+        )}
         <Field className="o4" label={t('docs.header.date')}>{p => <DateInput {...p} disabled={!editable} value={form.date} onChange={v => edit(f => ({ ...f, date: v }))} />}</Field>
         {(doc.type === 'invoice' || doc.type === 'quote' || doc.type === 'customer_order') && (
           <Field label={doc.type === 'quote' ? t('docs.document.validUntil') : doc.type === 'invoice' ? t('docs.document.payBy') : t('docs.document.dueDate')}>
@@ -1714,6 +1737,7 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             <p className="faint">{t('docs.document.noChildren')}</p>
           )}
         </section>
+        <DocumentProfitSplitCard documentId={doc.id} docType={doc.type} status={doc.status} />
         {showTotals && <section className="doc-totals panel" aria-label={t('docs.document.totals.total')}>
           {isCount ? (
             <dl>

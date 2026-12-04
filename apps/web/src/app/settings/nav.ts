@@ -80,6 +80,7 @@ export const SET_TAB_GROUPS: Record<string, readonly [id: string, nameKey: strin
     ['positions', 'positions'],
     ['departments', 'departments'],
     ['warehouses', 'warehouses'],
+    ['edo', 'edo'],
     ['cost-items', 'costItems'],
     ['delivery-methods', 'deliveryMethods'],
   ],

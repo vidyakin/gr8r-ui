@@ -15,6 +15,7 @@ import { licenseRoutes } from './routes/license';
 import { securityRoutes } from './routes/security';
 import { INTERNAL_HEADER, INTERNAL_IP_HEADER, INTERNAL_SECRET } from './token-rate';
 import { objectRoutes } from './routes/objects';
+import { developmentRoutes } from './routes/development';
 import { estimateRoutes, objectEstimateRoutes } from './routes/estimates';
 import { apiTokenRoutes } from './routes/api-tokens';
 import { webhookRoutes } from './routes/webhooks';
@@ -41,6 +42,8 @@ import { planningRoutes } from './routes/planning';
 import { productionWorkbenchRoutes } from './routes/production-workbench';
 import { companyRoutes, contactRoutes, crmActivityRoutes, crmAiRoutes, dealRoutes } from './routes/crm';
 import { bankAccountRoutes, companyBankRoutes, companyPartnerRoutes, productPartnerRoutes, costItemRoutes, documentRoutes, organizationBankRoutes, organizationRoutes, stockRoutes, warehouseRoutes } from './routes/documents';
+import { wmsRoutes } from './routes/wms';
+import { wmsOrderRoutes } from './routes/wms-orders';
 import { salesProfitRoutes } from './routes/sales-profit';
 import { supplierRatingRoutes } from './routes/supplier-ratings';
 import { componentOwnerRoutes, processorReportRoutes, processorTransferRoutes, tollingRoutes } from './routes/tolling';
@@ -49,6 +52,7 @@ import { serviceReportRoutes } from './routes/service-reports';
 import { salesPlanRoutes } from './routes/sales-plan';
 import { appointmentRoutes } from './routes/appointments';
 import { markingRoutes } from './routes/marking';
+import { edoRoutes } from './routes/edo';
 import { repairItemRoutes, serialRoutes } from './routes/serials';
 import { batchQualityRoutes, defectReasonRoutes, reworkRoutes } from './routes/quality';
 import { traceabilityRoutes } from './routes/traceability';
@@ -139,7 +143,7 @@ export interface AppDeps {
 }
 
 /** Ресурсы арендатора: каждый путь защищён цепочкой «сессия → членство → транзакция с RLS» */
-export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/telephony', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/plm', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/marking', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/ai-employees', '/ai-adapters', '/ai-model-profiles', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
+export const TENANT_PATHS = ['/projects', '/statuses', '/tasks', '/comments', '/time-logs', '/notifications', '/members', '/teams', '/saved-views', '/calendar-events', '/activity', '/events', '/companies', '/contacts', '/deals', '/deal-pipelines', '/deal-stages', '/deal-lost-reasons', '/deal-funnel', '/crm-activities', '/crm', '/telephony', '/entities', '/data', '/data-search', '/units', '/product-categories', '/attribute-defs', '/products', '/work-centers', '/manufactured-items', '/bom-lines', '/production', '/plm', '/production-orders', '/production-plans', '/stock-levels', '/organizations', '/bank-accounts', '/warehouses', '/cost-items', '/documents', '/order-calculations', '/stock', '/wms', '/flows', '/flow-runs', '/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/other-costs', '/material-allocations', '/investments', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/marking', '/edo', '/repair-items', '/sales-plan', '/appointments', '/delivery-methods', '/deliveries', '/positions', '/departments', '/product-kinds', '/leads', '/lead-statuses', '/lead-forms', '/cases', '/case-forms', '/case-sla-rules', '/lead-sources', '/ad-campaigns', '/ad-expenses', '/ad-report', '/ai-chats', '/ai-agent', '/ai-employees', '/ai-adapters', '/ai-model-profiles', '/secrets', '/mailboxes', '/emails', '/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/bank-connections', '/payment-links', '/integrations', '/payroll', '/pricing', '/loyalty', '/doc-templates', '/license', '/fleet', '/trips', '/transport-orders', '/attachments', '/defect-reasons', '/landed-costs', '/objects', '/development', '/supplier-ratings', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast', '/api-tokens', '/security', '/webhooks', '/project-templates', '/approval-routes', '/approvals', '/approval-tasks', '/whiteboards', '/chats', '/weighings', '/kb'];
 
 function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   const guarded = new Hono<AppEnv>();
@@ -265,6 +269,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/work-orders', workOrderRoutes)
     .route('/serials', serialRoutes)
     .route('/marking', markingRoutes)
+    .route('/edo', edoRoutes)
     .route('/delivery-methods', deliveryMethodRoutes)
     .route('/deliveries', deliveryRoutes)
     .route('/fleet', fleetRoutes)
@@ -295,6 +300,8 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/stock', stockRoutes)
     .route('/stock', batchQualityRoutes)
     .route('/stock', traceabilityRoutes)
+    .route('/wms', wmsRoutes)
+    .route('/wms', wmsOrderRoutes)
     .route('/flows', flowRoutes)
     .route('/flow-runs', flowRunRoutes)
     .route('/supplier-ratings', supplierRatingRoutes)
@@ -306,6 +313,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/objects', objectSubActObjectRoutes)
     .route('/objects', objectForecastObjectRoutes)
     .route('/objects', objectReportRoutes)
+    .route('/development', developmentRoutes)
     .route('/shifts', objectShiftRoutes)
     .route('/brigades', brigadeRoutes)
     .route('/object-acts', objectActRoutes)

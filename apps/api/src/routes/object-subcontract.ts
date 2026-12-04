@@ -72,7 +72,14 @@ export const objectSubActRoutes = new Hono<AppEnv>()
   .post('/:id/accept', requireRole('member'), zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
-    const done = await acceptSubAct(ctx.db, subActCtx(ctx), id);
+    let force = false;
+    try {
+      const body = (await c.req.json()) as { force?: boolean } | null;
+      force = Boolean(body?.force);
+    } catch {
+      /* пустое тело — стандартная приёмка */
+    }
+    const done = await acceptSubAct(ctx.db, subActCtx(ctx), id, { force });
     return c.json({
       receiptDocumentId: done.receiptDocumentId,
       writeOffDocumentId: done.writeOffDocumentId,

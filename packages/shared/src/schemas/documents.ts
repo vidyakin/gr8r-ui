@@ -8,6 +8,7 @@ import { COST_ITEM_KINDS, DOCUMENT_GROUPS, DOCUMENT_OPERATIONS, DOCUMENT_STATUSE
 import { COMPANY_KINDS } from '../ru';
 import { clientId, decimal, isoDate, listQuery, queryBool, shortText, toPatch, uuid } from './common';
 import { originCountryDetails } from '../origin-country';
+import { WMS_BIN_TYPES } from '../wms-abc-xyz';
 import { customData } from './meta';
 
 const nonNeg = (max = 1e13) => decimal.refine(v => Number(v) >= 0 && Number(v) < max, 'Must not be negative');
@@ -129,6 +130,12 @@ export const warehouseBinCreate = z.object({
   shelf: binLabel,
   cell: binLabel,
   parentId: uuid.nullish(),
+  zoneId: uuid.nullish(),
+  rackId: uuid.nullish(),
+  binType: z.enum(WMS_BIN_TYPES).default('shelf'),
+  sortOrder: z.number().int().min(0).max(100000).default(0),
+  maxWeightKg: nonNeg().nullish(),
+  maxVolumeM3: nonNeg().nullish(),
   active: z.boolean().default(true),
 });
 export const warehouseBinUpdate = toPatch(warehouseBinCreate);
@@ -261,6 +268,8 @@ export const documentCreate = z.object({
   investmentProjectId: uuid.nullish(),
   /** Объект объектного учёта (задача 1268) */
   objectId: uuid.nullish(),
+  /** Квартира / помещение объекта (задача 1538, ЛЗК) */
+  objectUnitId: uuid.nullish(),
   /** Вид заказ-наряда (только у work_order): пусто — вид по умолчанию */
   workOrderKindId: uuid.nullish(),
   /** Пусто — сегодня */
@@ -298,6 +307,8 @@ export const documentQuery = listQuery.extend({
   dealId: uuid.optional(),
   /** Документы объекта */
   objectId: uuid.optional(),
+  /** Документы квартиры / помещения */
+  objectUnitId: uuid.optional(),
   warehouseId: uuid.optional(),
   basedOnId: uuid.optional(),
   from: isoDate.optional(),

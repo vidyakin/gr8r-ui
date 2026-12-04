@@ -3,7 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { assertNotDemo } from './auth';
 import { and, count, desc, eq, getTableColumns, gt, isNull, sql as dsql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { assertLimit, invites, members, memberships, recordEvent, uuidv7, withContext, workspaces } from '@erp/db';
+import { assertLimit, invites, members, memberships, recordEvent, users, uuidv7, withContext, workspaces } from '@erp/db';
 import { inviteAcceptBody, inviteCreateBody, inviteLinkBody, memberParam, roleChangeBody, workspaceCreateBody, workspaceParam, workspaceUpdateBody, idParam } from '@erp/shared';
 import { AppError, forbidden, notFound } from './errors';
 import { ctxOf, validationHook } from './crud';
@@ -124,8 +124,28 @@ export const workspaceRoutes = new Hono<AppEnv>()
     return c.json(updated!);
   });
 
-/** Принятие приглашения по токену: `POST /invites/accept`. Не требует X-Workspace-Id — воркспейс зашит в токен */
-export const inviteRoutes = new Hono<AppEnv>().use('*', requireSession).post('/accept', zValidator('json', inviteAcceptBody, validationHook), async c => {
+/** Приглашения по токену: `POST /invites/preview` (публичный предпросмотр) и `POST /invites/accept` (принятие с сессией). Воркспейс зашит в токен */
+export const inviteRoutes = new Hono<AppEnv>()
+  .post('/preview', zValidator('json', inviteAcceptBody, validationHook), async c => {
+    const { token } = c.req.valid('json');
+    const wsId = token.split('.')[0] ?? '';
+    if (!/^[0-9a-f-]{36}$/i.test(wsId)) throw new AppError(404, 'invite_not_found', 'Invite not found or expired');
+    const info = await withContext(c.get('sql'), { workspaceId: wsId.toLowerCase() }, async db => {
+      const [inv] = await db
+        .select({ email: invites.email, role: invites.role, workspaceId: invites.workspaceId })
+        .from(invites)
+        .where(and(eq(invites.tokenHash, sha256(token)), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date())))
+        .limit(1);
+      if (!inv) return null;
+      const [ws] = await db.select({ id: workspaces.id, name: workspaces.name, color: workspaces.color }).from(workspaces).where(eq(workspaces.id, inv.workspaceId)).limit(1);
+      if (!ws) return null;
+      const [existing] = await db.select({ id: users.id }).from(users).where(eq(dsql`lower(${users.email})`, inv.email.toLowerCase())).limit(1);
+      return { workspaceName: ws.name, workspaceColor: ws.color, email: inv.email, role: inv.role, userExists: Boolean(existing) };
+    });
+    if (!info) throw new AppError(404, 'invite_not_found', 'Invite not found or expired');
+    return c.json(info);
+  })
+  .post('/accept', requireSession, zValidator('json', inviteAcceptBody, validationHook), async c => {
   assertNotDemo(c);
   const user = c.get('user');
   const { token } = c.req.valid('json');

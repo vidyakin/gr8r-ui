@@ -46,6 +46,7 @@ export const settings = {
       agentAccess: 'Agent access',
       dataModel: 'Data model',
       marking: "Product marking",
+      edo: "EDO (Electronic Documents)",
       plm: 'PLM',
       production: 'Production',
       organizations: 'Organizations',

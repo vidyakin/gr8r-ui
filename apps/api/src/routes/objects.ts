@@ -12,6 +12,7 @@ import {
   deleteObjectMilestone,
   getObject,
   listObjects,
+  listObjectsTree,
   milestoneView,
   objectBudget,
   objectMilestonesView,
@@ -36,8 +37,13 @@ export const objectRoutes = new Hono<AppEnv>()
   .get('/', zValidator('query', objectQuery, validationHook), async c => {
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
+    if (q.tree === '1' || q.tree === 'true') {
+      const tree = await listObjectsTree(ctx.db, ctx.workspaceId, { status: q.status, q: q.q, archived: q.archived }, ctx.role);
+      return c.json(tree);
+    }
     const page = await listObjects(ctx.db, ctx.workspaceId, {
       status: q.status,
+      parentId: q.parentId,
       q: q.q,
       archived: q.archived,
       sort: q.sort,

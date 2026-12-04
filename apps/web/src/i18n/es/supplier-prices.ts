@@ -66,6 +66,8 @@ export const supplierPrices: typeof en = {
     name: 'Nombre',
     namePlaceholder: 'Por defecto, el nombre del archivo',
     date: 'Fecha de vigencia',
+    allowEmptyPrice: 'Cargar productos sin precio',
+    allowEmptyPriceHint: 'Las filas sin precio pasarán a la conciliación para poder crear fichas de productos; al aplicar la tarifa sus precios no cambiarán.',
     submit: 'Subir',
     uploaded: 'Tarifa subida',
   },

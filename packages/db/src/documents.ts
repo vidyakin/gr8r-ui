@@ -51,13 +51,15 @@ import { counterpartyCodeFor, partnerArticlesFor } from './partner-articles';
 import { assertSameWarehouseTransfer, resolveWarehouseBins } from './warehouse-bins';
 import { assertMarkingQuantities } from './marking';
 import { assertShipmentMarkingReady, releaseShipmentCodes } from './marking-shipment';
+import { assertDocumentNotSentToEdo } from './edo/outgoing';
 import { applyStockMoves, defaultPostingCost, documentCosts, documentLineCosts, loadInventorySettings, revertStockMoves, sourceMoveCosts, sourceMoveProductCosts, syncReservations, type MoveRequest } from './stock';
 import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, sourceKitComponentsOf, type DocumentLineKitItemView, type ExpandedKitComponent } from './product-kits';
 import { syncWorkOrderResources } from './planning';
 import { assertPeriodOpen, assertServiceCostItems, clearPeriodCosts, syncPeriodCosts } from './cost-closing';
 import { assertObjectRef } from './objects';
 import { documentBudgetWarnings } from './object-budget';
-import { bankAccounts, companies, deals, contracts, discountRules, loyaltyCards, paymentLinks, costItems, documentCounters, documentLineDiscounts, documentLineKitItems, documentLines, documentStates, documents, investmentProjects, landedCostLines, materialAllocationItems, members, organizations, products, promoCodes, stockMoves, tasks, units, warehouses, workCenters, workOrderAssignments, workOrderKinds, workOrderMaterials, objects } from './schema';
+import { applyLzkOnPost, revertLzkOnUnpost } from './development-lzk';
+import { bankAccounts, companies, deals, contracts, discountRules, loyaltyCards, paymentLinks, costItems, documentCounters, documentLineDiscounts, documentLineKitItems, documentLines, documentStates, documents, investmentProjects, landedCostLines, materialAllocationItems, members, objectUnits, organizations, products, promoCodes, stockMoves, tasks, units, warehouses, workCenters, workOrderAssignments, workOrderKinds, workOrderMaterials, objects } from './schema';
 import { assertInvestmentTarget, investmentOpen } from './investments';
 import { assertContractOfCompany, contractDocumentProducts, contractPlanProductIds, defaultContract } from './contracts';
 import { ensureVariant, specParamsOfProduct } from './variants';
@@ -600,6 +602,8 @@ export interface DocumentCreateInput {
   investmentProjectId?: string | null;
   /** Объект объектного учёта (задача 1268) */
   objectId?: string | null;
+  /** Квартира / помещение объекта (задача 1538, ЛЗК) */
+  objectUnitId?: string | null;
   /** Вид перемещения: сразу, «в пути», в эксплуатацию или обратно (только у перемещения между складами) */
   operation?: string;
   /** Получатель в эксплуатацию: участник или участок (ровно один) */
@@ -711,6 +715,12 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
   if (investmentProjectId) await assertInvestmentTarget(db, investmentProjectId, input.type);
   const objectId = input.objectId ?? null;
   if (objectId) await assertObjectRef(db, objectId);
+  const objectUnitId = input.objectUnitId ?? null;
+  if (objectUnitId) {
+    if (!objectId) throw new DomainError(422, 'invalid_reference', 'Select an object before selecting a unit');
+    const [u] = await db.select({ id: objectUnits.id }).from(objectUnits).where(and(eq(objectUnits.id, objectUnitId), eq(objectUnits.objectId, objectId))).limit(1);
+    if (!u) throw new DomainError(422, 'invalid_reference', 'The unit does not exist in this object');
+  }
   // договор: заданный или по умолчанию у контрагента; его условия подставляются в документ
   let contractId: string | null = null;
   let contract: Awaited<ReturnType<typeof defaultContract>> = null;
@@ -754,6 +764,7 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
       tollingOrderId,
       investmentProjectId,
       objectId,
+      objectUnitId,
       basedOnId: input.basedOnId ?? null,
       ...(attribution ?? {}),
       priceIncludesVat: input.priceIncludesVat ?? true,
@@ -791,6 +802,8 @@ export interface DocumentPatch {
   investmentProjectId?: string | null;
   /** Объект объектного учёта (задача 1268) */
   objectId?: string | null;
+  /** Квартира / помещение объекта (задача 1538, ЛЗК) */
+  objectUnitId?: string | null;
   /** Вид перемещения (только у перемещения между складами) */
   operation?: string;
   /** Получатель в эксплуатацию: участник или участок */
@@ -884,6 +897,16 @@ export async function updateDocument(db: Db, ctx: DocCtx, id: string, patch: Doc
   if (patch.objectId !== undefined && patch.objectId !== doc.objectId) {
     if (patch.objectId) await assertObjectRef(db, patch.objectId);
     set.objectId = patch.objectId;
+  }
+  const nextObjectId = patch.objectId === undefined ? doc.objectId : patch.objectId;
+  const nextUnitId = patch.objectUnitId === undefined ? (patch.objectId === null ? null : doc.objectUnitId) : patch.objectUnitId;
+  if (nextUnitId !== doc.objectUnitId) {
+    if (nextUnitId) {
+      if (!nextObjectId) throw new DomainError(422, 'invalid_reference', 'Select an object before selecting a unit');
+      const [u] = await db.select({ id: objectUnits.id }).from(objectUnits).where(and(eq(objectUnits.id, nextUnitId), eq(objectUnits.objectId, nextObjectId))).limit(1);
+      if (!u) throw new DomainError(422, 'invalid_reference', 'The unit does not exist in this object');
+    }
+    set.objectUnitId = nextUnitId;
   }
   if (patch.inUseMemberId !== undefined && type === 'stock_transfer') set.inUseMemberId = patch.inUseMemberId;
   if (patch.inUseWorkCenterId !== undefined && type === 'stock_transfer') set.inUseWorkCenterId = patch.inUseWorkCenterId;
@@ -1178,6 +1201,8 @@ export async function postDocument(db: Db, ctx: DocCtx, id: string): Promise<str
   // контроль бюджета объекта (задача 1270): факт считается после записи движений и статуса,
   // block бросает 422 budget_exceeded и откатывает проведение, warn добавляет код предупреждения в ответ
   contractWarnings.push(...(await documentBudgetWarnings(db, ctx, { id, type, objectId: doc.objectId })));
+  // контроль ЛЗК объекта (задача 1538): списание/перемещение на объект проверяется по лимиту и увеличивает issued_qty
+  contractWarnings.push(...(await applyLzkOnPost(db, ctx, { id, type, operation: doc.operation, objectId: doc.objectId, objectUnitId: doc.objectUnitId }, lines)));
   // взаиморасчёты (задача 1174б): начисление долга контрагента и зачёт авансов
   await postAccrual(db, ctx.workspaceId, id);
   // повторные продажи (задача 1133): у покупателя ставится дата следующего контакта
@@ -1312,6 +1337,8 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   }
   // свои проверки типа документа: например, промежуточный этап нельзя снимать, если следующий уже выполнен
   if (!opts.repost) await DOCUMENT_HOOKS[type]?.beforeUnpost?.(db, ctx, doc);
+  // ЭДО (задача 1528): отправленный/подписанный документ ЭДО блокирует отмену проведения до аннулирования
+  if (!opts.repost) await assertDocumentNotSentToEdo(db, ctx.workspaceId, id);
   // маркировка (задача 1382): отмена проведения освобождает привязанные коды — их можно отгрузить другим документом.
   // При repost документ сразу проводится заново, поэтому привязка остаётся.
   if (!opts.repost) await releaseShipmentCodes(db, ctx, id);
@@ -1321,8 +1348,10 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   await removeStockBatchLinks(db, ctx.workspaceId, id);
   await db.delete(documentLineKitItems).where(and(eq(documentLineKitItems.workspaceId, ctx.workspaceId), eq(documentLineKitItems.documentId, id)));
   await db.update(documents).set({ status: 'draft', postedAt: null, postedBy: null, updatedAt: new Date() }).where(eq(documents.id, id));
-  await syncAfterChange(db, ctx, { ...doc, status: 'draft' }, await linesOf(db, id), false);
-  await DOCUMENT_HOOKS[doc.type as DocumentType]?.afterUnpost?.(db, ctx, { ...doc, status: 'draft' }, await linesOf(db, id));
+  const docLines = await linesOf(db, id);
+  await syncAfterChange(db, ctx, { ...doc, status: 'draft' }, docLines, false);
+  await revertLzkOnUnpost(db, ctx, { id, type, operation: doc.operation, objectId: doc.objectId, objectUnitId: doc.objectUnitId }, docLines);
+  await DOCUMENT_HOOKS[doc.type as DocumentType]?.afterUnpost?.(db, ctx, { ...doc, status: 'draft' }, docLines);
   if (!isCashDocType(doc.type)) await removeSettlementMoves(db, ctx.workspaceId, id);
   // лояльность (задача 1179): сторно баллов, начисленных/списанных при проведении; возврат счётчика промокода
   if ((LOYALTY_SALE_TYPES as readonly string[]).includes(type)) {
@@ -1589,7 +1618,8 @@ export async function documentDetail(db: Db, id: string) {
   const costs = DOCUMENT_META[type].party === null ? await documentCosts(db, [id]) : new Map<string, string>();
   const [investmentProject] = doc.investmentProjectId ? await db.select({ id: investmentProjects.id, name: investmentProjects.name, status: investmentProjects.status }).from(investmentProjects).where(eq(investmentProjects.id, doc.investmentProjectId)).limit(1) : [];
   const [object] = doc.objectId ? await db.select({ id: objects.id, number: objects.number, name: objects.name }).from(objects).where(eq(objects.id, doc.objectId)).limit(1) : [];
-  return { ...doc, investmentProject: investmentProject ?? null, object: object ?? null, organization: org ?? null, counterparty: cp ?? null, contract: contract ?? null, warehouse: wh ?? null, targetWarehouse: targetWh ?? null, costItem: costItem ?? null, workCenter: workCenter ?? null, inUseMember: inUseMember ?? null, inUseWorkCenter: inUseWorkCenter ?? null, costTotal: costs.get(id) ?? '0.00', basedOn: base ?? null, children, lines, loyalty, totals, serials: await lineSerialsView(db, id), variants: hasQuoteVariants(type) ? await variantsOf(db, doc) : [] };
+  const [objectUnit] = doc.objectUnitId ? await db.select({ id: objectUnits.id, entrance: objectUnits.entrance, floor: objectUnits.floor, number: objectUnits.number }).from(objectUnits).where(eq(objectUnits.id, doc.objectUnitId)).limit(1) : [];
+  return { ...doc, investmentProject: investmentProject ?? null, object: object ?? null, objectUnit: objectUnit ?? null, organization: org ?? null, counterparty: cp ?? null, contract: contract ?? null, warehouse: wh ?? null, targetWarehouse: targetWh ?? null, costItem: costItem ?? null, workCenter: workCenter ?? null, inUseMember: inUseMember ?? null, inUseWorkCenter: inUseWorkCenter ?? null, costTotal: costs.get(id) ?? '0.00', basedOn: base ?? null, children, lines, loyalty, totals, serials: await lineSerialsView(db, id), variants: hasQuoteVariants(type) ? await variantsOf(db, doc) : [] };
 }
 
 /* ---------------- данные для печатной формы ---------------- */

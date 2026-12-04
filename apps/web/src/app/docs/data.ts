@@ -149,6 +149,9 @@ export interface DocListItem {
   /** Объект объектного учёта (задача 1268) */
   objectId?: string | null;
   object?: { id: string; number: string; name: string } | null;
+  /** Квартира / помещение объекта (задача 1538, ЛЗК) */
+  objectUnitId?: string | null;
+  objectUnit?: { id: string; entrance: string; floor: number; number: string } | null;
   /** Вид операции: «Переработка» у заказа на переработку и отчёта переработчика */
   operation?: string | null;
   workCenter?: { id: string; name: string } | null;
@@ -408,6 +411,12 @@ export interface WarehouseBin {
   shelf: string;
   cell: string;
   parentId: string | null;
+  zoneId?: string | null;
+  rackId?: string | null;
+  binType?: string;
+  sortOrder?: number;
+  maxWeightKg?: string | null;
+  maxVolumeM3?: string | null;
   active: boolean;
 }
 

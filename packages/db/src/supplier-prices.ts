@@ -216,6 +216,8 @@ export interface UploadSupplierPriceInput {
   date: string;
   /** Строки файла как таблица (результат readTable), с нулевой строкой-шапкой включительно */
   rows: string[][];
+  /** Загружать строки без цены (они попадут в сопоставление, а не в skipped) */
+  allowEmptyPrice?: boolean | undefined;
   file?: { name: string; mime?: string | null; data: Uint8Array } | undefined;
 }
 
@@ -236,17 +238,20 @@ export async function uploadSupplierPrice(db: Db, actor: Actor, input: UploadSup
   for (let i = profile.firstRow - 1; i < input.rows.length; i++) {
     const row = input.rows[i] ?? [];
     const article = cell(row, profile.articleCol);
+    const nameText = cell(row, profile.nameCol);
     const netRaw = cell(row, profile.priceNetCol);
     const grossRaw = cell(row, profile.priceGrossCol);
-    if (!article && !netRaw && !grossRaw) continue;
+    if (!article && !netRaw && !grossRaw && !(input.allowEmptyPrice && nameText)) continue;
     const net = netRaw ? parsePriceCell(netRaw) : null;
     const gross = grossRaw ? parsePriceCell(grossRaw) : null;
-    // нечисловое значение в любой из заданных колонок или обе пустые — строка skipped (price_invalid)
-    const invalid = (!!netRaw && net === null) || (!!grossRaw && gross === null) || (net === null && gross === null);
+    // без allowEmptyPrice: нечисловая цена или обе пустые — строка skipped (price_invalid); с allowEmptyPrice пустая/нечисловая цена допускается
+    const invalid = input.allowEmptyPrice
+      ? !article && !nameText
+      : (!!netRaw && net === null) || (!!grossRaw && gross === null) || (net === null && gross === null);
     // кратность: число > 0 (запятая как разделитель); пусто или мусор — не задана
     const factorRaw = cell(row, profile.factorCol).replace(/\s/g, '').replace(',', '.');
     const factor = /^\d+(\.\d+)?$/.test(factorRaw) ? normFactor(factorRaw) : null;
-    drafts.push({ rowNo: i + 1, article, name: cell(row, profile.nameCol), unitText: cell(row, profile.unitCol), factor, net, gross, invalid });
+    drafts.push({ rowNo: i + 1, article, name: nameText, unitText: cell(row, profile.unitCol), factor, net, gross, invalid });
   }
   if (!drafts.length) throw new DomainError(422, 'supplier_price_empty', 'The file has no data rows for this format');
 

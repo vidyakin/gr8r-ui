@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'production', 'marking', 'construction', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'wms', 'production', 'marking', 'construction', 'development', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -55,11 +55,18 @@ export const MODULES: readonly ModuleDef[] = [
   }),
   def({
     id: 'trade',
-    paths: ['/documents', '/stock', '/stock-levels', '/landed-costs', '/pricing', '/loyalty', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/doc-templates', '/supplier-ratings'],
+    paths: ['/documents', '/stock', '/stock-levels', '/landed-costs', '/pricing', '/loyalty', '/processing', '/processor-reports', '/supplier-orders', '/supplier-portal', '/serials', '/doc-templates', '/supplier-ratings', '/edo'],
     hooks: ['prices'],
-    sections: ['sales', 'salesProfit', 'purchases', 'stockDocs', 'processingDocs', 'inventory', 'inUse', 'serials', 'batches', 'stockAging', 'landedCosts', 'priceList', 'priceSettings', 'priceKinds', 'discountRules', 'promoCodes', 'loyaltyCards', 'loyaltyProgram', 'crmQuoteTemplates', 'supplierRatings'],
+    sections: ['sales', 'salesProfit', 'purchases', 'stockDocs', 'processingDocs', 'inventory', 'inUse', 'serials', 'batches', 'stockAging', 'landedCosts', 'priceList', 'priceSettings', 'priceKinds', 'discountRules', 'promoCodes', 'loyaltyCards', 'loyaltyProgram', 'crmQuoteTemplates', 'supplierRatings', 'edo'],
+    settings: ['edo'],
     jobs: ['document.pdf', 'document.docx', 'settlement.act_pdf'],
     nodes: ['action.send_stock_report'],
+  }),
+  def({
+    id: 'wms',
+    requires: ['trade'],
+    paths: ['/wms'],
+    sections: ['wms'],
   }),
   def({
     id: 'production',
@@ -80,6 +87,13 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/objects', '/estimates', '/shifts', '/brigades', '/object-acts', '/sub-acts', '/objects-forecast'],
     sections: ['objects', 'objectsForecast', 'shift', 'brigades'],
     jobs: ['object.progress_report', 'estimate.ai_extract'],
+  }),
+  // Девелопмент и массовый ремонт — подмодуль строительства (docs/plans/2026-12-03-development-mass-renovation.md): иерархия ЖК/корпусов, квартиры, шаблоны отделки, шахматка, дефектовка, ЛЗК
+  def({
+    id: 'development',
+    requires: ['construction'],
+    paths: ['/development'],
+    sections: ['devTemplates'],
   }),
   def({
     id: 'plm',
@@ -109,7 +123,7 @@ export const MODULES: readonly ModuleDef[] = [
     paths: ['/work-orders', '/work-order-assignments', '/work-order-kinds', '/document-states', '/services', '/contracts', '/tariff-plans', '/billing', '/deliveries', '/delivery-methods', '/appointments', '/repair-items'],
     sections: ['workOrders', 'repairItems', 'servicesTimesheet', 'servicesPlanner', 'servicesReports', 'contracts', 'tariffPlans', 'billing', 'deliveries', 'myDeliveries', 'crmAppointments'],
     settings: ['work-orders', 'delivery-methods'],
-    jobs: ['billing.export_zip', 'contract.pdf', 'delivery.notify'],
+    jobs: ['billing.export_zip', 'contract.pdf', 'delivery.notify', 'delivery.carrier_track'],
   }),
   def({
     id: 'money',

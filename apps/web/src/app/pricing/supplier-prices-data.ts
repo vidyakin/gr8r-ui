@@ -134,12 +134,13 @@ export function useSupplierPricesApi() {
     },
     saveProfile: (b: SupplierProfileBody) => call<SupplierProfile>(ws, 'POST', '/pricing/supplier-profiles', b),
     deleteProfile: (id: string) => call(ws, 'DELETE', `/pricing/supplier-profiles/${id}`),
-    upload: (b: { companyId: string; profileId: string; date: string; name: string; file: File }) => {
+    upload: (b: { companyId: string; profileId: string; date: string; name: string; allowEmptyPrice?: boolean; file: File }) => {
       const f = new FormData();
       f.set('companyId', b.companyId);
       f.set('profileId', b.profileId);
       f.set('date', b.date);
       if (b.name.trim()) f.set('name', b.name.trim());
+      if (b.allowEmptyPrice) f.set('allowEmptyPrice', 'true');
       f.set('file', b.file);
       return form<{ price: SupplierPrice; lines: SupplierPriceLine[] }>('/pricing/supplier-prices/upload', f);
     },

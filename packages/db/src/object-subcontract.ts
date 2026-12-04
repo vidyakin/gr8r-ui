@@ -37,8 +37,11 @@ import {
   objectSubActLines,
   objectSubActMaterials,
   objectSubActs,
+  objectUnits,
   objects,
   products,
+  unitDefects,
+  unitStageProgress,
   units,
 } from './schema';
 
@@ -525,7 +528,7 @@ export interface AcceptedSubAct {
 }
 
 /** Приёмка: только принятые количества идут в поступление услуг, материалы — в списание со склада объекта */
-export async function acceptSubAct(db: Db, ctx: SubActCtx, id: string): Promise<AcceptedSubAct> {
+export async function acceptSubAct(db: Db, ctx: SubActCtx, id: string, opts?: { force?: boolean }): Promise<AcceptedSubAct> {
   const row = await loadSubAct(db, id, true);
   assertDraft(row);
   const lines = await db.select().from(objectSubActLines).where(eq(objectSubActLines.actId, id)).orderBy(asc(objectSubActLines.sortOrder));
@@ -543,6 +546,47 @@ export async function acceptSubAct(db: Db, ctx: SubActCtx, id: string): Promise<
   const object = await assertObjectRef(db, row.objectId);
   const docCtx = { workspaceId: ctx.workspaceId, memberId: ctx.memberId, ...(ctx.role ? { role: ctx.role } : {}) };
   const warnings: string[] = [];
+
+  // Контроль открытых замечаний технадзора по квартирам, закрываемым этим актом (задача 1539)
+  if (object.defectActPolicy !== 'none') {
+    const unitRows = await db
+      .selectDistinct({ unitId: unitStageProgress.unitId })
+      .from(unitStageProgress)
+      .where(and(eq(unitStageProgress.workspaceId, ctx.workspaceId), eq(unitStageProgress.subActId, id)));
+    const linkedUnitIds = unitRows.map(u => u.unitId);
+    if (linkedUnitIds.length) {
+      const openDefects = await db
+        .select({
+          id: unitDefects.id,
+          unitId: unitDefects.unitId,
+          unitNumber: objectUnits.number,
+          title: unitDefects.title,
+          severity: unitDefects.severity,
+          status: unitDefects.status,
+        })
+        .from(unitDefects)
+        .innerJoin(objectUnits, and(eq(objectUnits.workspaceId, unitDefects.workspaceId), eq(objectUnits.id, unitDefects.unitId)))
+        .where(
+          and(
+            eq(unitDefects.workspaceId, ctx.workspaceId),
+            inArray(unitDefects.unitId, linkedUnitIds),
+            inArray(unitDefects.status, ['open', 'in_work', 'fixed']),
+            inArray(unitDefects.severity, ['major', 'critical']),
+          ),
+        );
+      if (openDefects.length > 0) {
+        if (object.defectActPolicy === 'block') {
+          throw new DomainError(422, 'sub_act_has_open_defects', 'Subcontract act has units with open major or critical defects', {
+            count: openDefects.length,
+            defects: openDefects,
+          });
+        }
+        if (!opts?.force) {
+          warnings.push(`sub_act_has_open_defects:${openDefects.length}`);
+        }
+      }
+    }
+  }
   const label = `Акт субподрядчика ${row.number}${row.docNumber ? ` № ${row.docNumber}` : ''} — ${object.name}`;
 
   let receiptDocumentId: string | null = null;

@@ -43,6 +43,14 @@ export const objects = pgTable(
     projectId: uuid('project_id'),
     /** Склад объекта (необязательно): составной FK (workspace_id, warehouse_id) → warehouses добавляет миграция */
     warehouseId: uuid('warehouse_id'),
+    /** Родительский объект в иерархии (ЖК → Корпус → Секция, задача 1534) */
+    parentId: uuid('parent_id'),
+    /** Уровень объекта: обычный, ЖК, корпус, секция */
+    objectKind: text('object_kind', { enum: ['standard', 'complex', 'building', 'section'] }).notNull().default('standard'),
+    /** Политика контроля лимитно-заборных карт (ЛЗК) */
+    lzkPolicy: text('lzk_policy', { enum: ['none', 'warn', 'block'] }).notNull().default('warn'),
+    /** Политика проверки открытых дефектов в актах субподрядчика */
+    defectActPolicy: text('defect_act_policy', { enum: ['none', 'warn', 'block'] }).notNull().default('warn'),
     note: text('note').notNull().default(''),
     archivedAt: archivedAt(),
     createdAt: createdAt(),
@@ -62,7 +70,13 @@ export const objects = pgTable(
     check('objects_budget_policy_chk', sql`${t.budgetPolicy} in ('none','warn','block')`),
     check('objects_progress_mode_chk', sql`${t.progressMode} in ('tasks_closed','tasks_avg','task_weights','estimate_volume','manual')`),
     check('objects_progress_manual_chk', sql`${t.progressManual} is null or (${t.progressManual} >= 0 and ${t.progressManual} <= 100)`),
+    check('objects_parent_self_chk', sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`),
+    check('objects_kind_chk', sql`${t.objectKind} in ('standard','complex','building','section')`),
+    check('objects_lzk_policy_chk', sql`${t.lzkPolicy} in ('none','warn','block')`),
+    check('objects_defect_act_policy_chk', sql`${t.defectActPolicy} in ('none','warn','block')`),
+    foreignKey({ columns: [t.workspaceId, t.parentId], foreignColumns: [t.workspaceId, t.id], name: 'objects_parent_fk' }).onDelete('restrict'),
     index('objects_ws_status_idx').on(t.workspaceId, t.status),
+    index('objects_ws_parent_idx').on(t.workspaceId, t.parentId),
   ],
 );
 

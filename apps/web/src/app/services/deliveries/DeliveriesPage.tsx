@@ -3,18 +3,20 @@
 import * as React from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Bell, CircleAlert, Copy, Printer, Truck } from 'lucide-react';
-import { DELIVERY_STATUSES } from '@erp/shared';
+import { CARRIER_PROVIDERS, DELIVERY_STATUSES } from '@erp/shared';
 import { Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, toast } from '@/components/ui';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
 import { fmtAmount, useT } from '@/i18n';
 import { iso, today, fmtDate, parse } from '../../lib/dates';
 import { useDocsApi, useCanSeeCost, typeLabel } from '../../docs/data';
+import { DeliveryCarrierPanel } from '../../docs/DeliveryCarrierPanel';
 import { DELIVERY_TONE } from '../../docs/DeliveryTab';
 import { DeliveryTrackingPanel } from '../../docs/DeliveryTrackingPanel';
 import { deliveryTrackingUrl, openRouteSheet, useCouriers, useDeliveries, useDeliveryMethods, type DeliveryItem } from '../../docs/delivery-data';
 import { useCanWrite } from '../../meta/custom-fields';
 import { useWsId } from '../../meta/data';
 import { useWorkspace } from '../../data/store';
+import { CarrierReconciliationTab } from './CarrierReconciliationTab';
 import { DeliveryReportTab } from './DeliveryReportTab';
 import { DateInput } from '@/components/erp/date-picker';
 
@@ -24,7 +26,8 @@ const NONE = 'none';
 export function DeliveriesPage() {
   const t = useT();
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') === 'report' ? 'report' : 'list';
+  const rawTab = sp.get('tab');
+  const tab = rawTab === 'report' ? 'report' : rawTab === 'reconciliation' ? 'reconciliation' : 'list';
   return (
     <div className="page flush">
       <div className="ph">
@@ -34,13 +37,13 @@ export function DeliveriesPage() {
         </div>
       </div>
       <nav className="tabs doc-tabs" aria-label={t('delivery.list.tabs')}>
-        {(['list', 'report'] as const).map(x => (
+        {(['list', 'report', 'reconciliation'] as const).map(x => (
           <button key={x} type="button" className={`tab${x === tab ? ' on' : ''}`} aria-current={x === tab ? 'page' : undefined} onClick={() => setSp(x === 'list' ? {} : { tab: x }, { replace: true })}>
-            {x === 'list' ? t('delivery.list.tabList') : t('delivery.list.tabReport')}
+            {x === 'list' ? t('delivery.list.tabList') : x === 'report' ? t('delivery.list.tabReport') : t('delivery.list.tabReconciliation')}
           </button>
         ))}
       </nav>
-      {tab === 'report' ? <DeliveryReportTab /> : <DeliveriesList />}
+      {tab === 'report' ? <DeliveryReportTab /> : tab === 'reconciliation' ? <CarrierReconciliationTab /> : <DeliveriesList />}
     </div>
   );
 }
@@ -101,6 +104,20 @@ function DeliveriesList() {
             options={[{ value: NONE, label: t('delivery.list.unassigned') }, ...(r.courierMemberId && !courierOptions.some(c => c.id === r.courierMemberId) ? [{ value: r.courierMemberId, label: r.courierName ?? '' }] : []), ...(courierOptions.length ? courierOptions : members).map(c => ({ value: c.id, label: c.name }))]}
           />
         ),
+      },
+      {
+        id: 'carrier',
+        header: t('delivery.list.col.carrier'),
+        width: 170,
+        value: r => r.shipment?.trackingNumber ?? r.carrierName ?? '',
+        cell: r =>
+          r.shipment ? (
+            <span className="trunc num" title={`${CARRIER_PROVIDERS[r.shipment.provider]?.name ?? r.shipment.provider}: ${r.shipment.trackingNumber}`}>
+              {CARRIER_PROVIDERS[r.shipment.provider]?.name ?? r.shipment.provider}: {r.shipment.trackingNumber || r.shipment.externalId}
+            </span>
+          ) : (
+            <span className="muted trunc">{r.carrierName ?? '—'}</span>
+          ),
       },
       { id: 'price', header: t('delivery.list.col.price'), width: 100, value: r => r.price, cell: r => <span className="num">{fmtAmount(r.price)}</span> },
       ...(seeCost ? [{ id: 'cost', header: t('delivery.list.col.cost'), width: 110, value: (r: DeliveryItem) => r.ourCost ?? '', cell: (r: DeliveryItem) => <span className="num muted">{r.ourCost === null ? '—' : fmtAmount(r.ourCost)}</span> }] : []),
@@ -214,7 +231,12 @@ function DeliveriesList() {
           title={selected ? `${typeLabel(selected.documentType as never)} ${selected.documentNumber ?? ''}` : ''}
           description={selected ? `${selected.address}${selected.contactName ? ` · ${selected.contactName}` : ''}` : undefined}
         >
-          {selected && <DeliveryTrackingPanel item={selected} canWrite={canWrite} />}
+          {selected && (
+            <>
+              <DeliveryCarrierPanel item={selected} canWrite={canWrite} />
+              <DeliveryTrackingPanel item={selected} canWrite={canWrite} />
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>

@@ -7,7 +7,9 @@ import { Badge, Button, EmptyState, Field, Input, Select, Skeleton } from '@/com
 import { useT } from '@/i18n';
 import { fmtDate } from '../lib/dates';
 import { useCanWrite } from '../meta/custom-fields';
-import { useObjects } from './data';
+import { useSectionAccess } from '../positions/access';
+import { useObjects, useObjectsTree } from './data';
+import { ObjectsTreeTable } from './ObjectsTreeTable';
 
 export const statusTone = (s: ObjectStatus) => (s === 'active' ? 'green' : s === 'done' || s === 'closed' ? 'neutral' : s === 'hold' ? 'amber' : 'gray');
 
@@ -15,10 +17,16 @@ export function ObjectsPage() {
   const tt = useT();
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const hasDev = useSectionAccess().module('development');
   const [q, setQ] = React.useState('');
   const [status, setStatus] = React.useState<ObjectStatus | ''>('');
-  const list = useObjects({ q: q || undefined, status: status || undefined });
-  const rows = list.data?.items ?? [];
+  const queryParams = { q: q || undefined, status: status || undefined };
+  const flatList = useObjects(queryParams);
+  const treeList = useObjectsTree(queryParams, hasDev);
+  const list = hasDev ? treeList : flatList;
+  const rows = flatList.data?.items ?? [];
+  const treeRows = treeList.data?.items ?? [];
+  const isEmpty = hasDev ? !treeRows.length : !rows.length;
 
   return (
     <div className="page flush">
@@ -57,10 +65,12 @@ export function ObjectsPage() {
         <div style={{ padding: 16 }}>
           <Skeleton w="100%" h={36} />
         </div>
-      ) : !rows.length ? (
+      ) : isEmpty ? (
         <EmptyState icon={<Building2 size={20} />} title={tt('objects.list.empty')}>
           {tt('objects.list.emptyHint')}
         </EmptyState>
+      ) : hasDev ? (
+        <ObjectsTreeTable nodes={treeRows} canWrite={canWrite} />
       ) : (
         <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px' }}>
           {/* строка объекта в два ряда: код на оба ряда; 1-й — название, дата начала, статус; 2-й — заказчик, проект, дата окончания, ответственный */}
