@@ -5,7 +5,8 @@ import { MAX_ESTIMATE_PDF_REGIONS, MAX_ESTIMATE_PDF_REGION_CHARS, type EstimateP
 import { Alert, Button } from '@/components/ui';
 import { useT } from '@/i18n';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
+// Версия в query сбрасывает закэшированный immutable-ответ со старым MIME application/octet-stream
+GlobalWorkerOptions.workerSrc = `${workerUrl}${workerUrl.includes('?') ? '&' : '?'}v=2`;
 
 const assets = import.meta.glob<string>(
   '../../../node_modules/pdfjs-dist/{cmaps,standard_fonts,wasm}/*.{bcmap,pfb,ttf,wasm}',

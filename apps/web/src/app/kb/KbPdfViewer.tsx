@@ -5,7 +5,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ChevronLeft, ChevronRight, CircleAlert, Download, ExternalLink, Loader2, Maximize2, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button, EmptyState, IconButton } from '@/components/ui';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
+// Версия в query сбрасывает закэшированный immutable-ответ со старым MIME application/octet-stream
+GlobalWorkerOptions.workerSrc = `${workerUrl}${workerUrl.includes('?') ? '&' : '?'}v=2`;
 
 const assets = import.meta.glob<string>(
   '../../../node_modules/pdfjs-dist/{cmaps,standard_fonts,wasm}/*.{bcmap,pfb,ttf,wasm}',
