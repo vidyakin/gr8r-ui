@@ -57,6 +57,7 @@ export function SalesProfitPage() {
   const abcQuery = useSalesAbc(abcParams, tab === 'abc' && validThresholds);
   const active = tab === 'profit' ? profitQuery : abcQuery;
   const costVisible = profitQuery.data?.costVisible ?? abcQuery.data?.costVisible ?? false;
+  const hasProfitSplit = Boolean(costVisible && profitQuery.data?.hasProfitSplit);
 
   React.useEffect(() => {
     if (!costVisible && metric === 'profit') setMetric('revenue');
@@ -85,9 +86,16 @@ export function SalesProfitPage() {
         { id: 'grossProfit', header: t('docs.salesProfit.col.grossProfit'), width: 140, align: 'right', value: r => Number(r.grossProfit ?? 0), cell: r => <span className="num" style={{ fontWeight: 500 }}>{fmtAmount(r.grossProfit)}</span> },
         { id: 'grossMarginPct', header: t('docs.salesProfit.col.grossMarginPct'), width: 120, align: 'right', value: r => Number(r.grossMarginPct ?? -999999), cell: r => (r.grossMarginPct === null ? <span className="faint">—</span> : <span className="num">{`${fmtNumber(r.grossMarginPct)}%`}</span>) },
       );
+      if (hasProfitSplit) {
+        cols.push(
+          { id: 'managerShare', header: t('docs.salesProfit.col.managerShare'), width: 130, align: 'right', value: r => Number(r.managerShare ?? 0), cell: r => <span className="num muted">{fmtAmount(r.managerShare)}</span> },
+          { id: 'executorsShare', header: t('docs.salesProfit.col.executorsShare'), width: 130, align: 'right', value: r => Number(r.executorsShare ?? 0), cell: r => <span className="num muted">{fmtAmount(r.executorsShare)}</span> },
+          { id: 'companyShare', header: t('docs.salesProfit.col.companyShare'), width: 140, align: 'right', value: r => Number(r.companyShare ?? 0), cell: r => <span className="num" style={{ fontWeight: 500 }}>{fmtAmount(r.companyShare)}</span> },
+        );
+      }
     }
     return cols;
-  }, [t, groupBy, costVisible, labelOf]);
+  }, [t, groupBy, costVisible, hasProfitSplit, labelOf]);
 
   const abcColumns = React.useMemo<Column<SalesAbcItem>[]>(() => {
     const cols: Column<SalesAbcItem>[] = [
@@ -151,6 +159,9 @@ export function SalesProfitPage() {
           {costVisible && <Stat label={t('docs.salesProfit.col.cogs')} value={totals ? fmtAmount(totals.cogs) : '—'} note={undefined} />}
           {costVisible && <Stat label={t('docs.salesProfit.col.grossProfit')} value={totals ? fmtAmount(totals.grossProfit) : '—'} note={undefined} />}
           {costVisible && <Stat label={t('docs.salesProfit.col.grossMarginPct')} value={totals?.grossMarginPct ? `${fmtNumber(totals.grossMarginPct)}%` : '—'} note={undefined} />}
+          {hasProfitSplit && <Stat label={t('docs.salesProfit.col.managerShare')} value={totals ? fmtAmount(totals.managerShare) : '—'} note={undefined} />}
+          {hasProfitSplit && <Stat label={t('docs.salesProfit.col.executorsShare')} value={totals ? fmtAmount(totals.executorsShare) : '—'} note={undefined} />}
+          {hasProfitSplit && <Stat label={t('docs.salesProfit.col.companyShare')} value={totals ? fmtAmount(totals.companyShare) : '—'} note={undefined} />}
         </div>
       ) : (
         <div className="stats" style={{ padding: '0 16px 12px' }}>

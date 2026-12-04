@@ -28,20 +28,27 @@ export const salesProfitRoutes = new Hono<AppEnv>()
     const q = c.req.valid('query');
     const see = canSeeCost(ctx.role);
     const r = await salesProfitReport(ctx.db, ctx.workspaceId, q);
+    const split = see && r.hasProfitSplit;
     const header: Cell[] = see
-      ? ['Group', 'Revenue', 'Discount', 'COGS', 'Gross profit', 'Gross margin %']
+      ? split
+        ? ['Group', 'Revenue', 'Discount', 'COGS', 'Gross profit', 'Gross margin %', 'Manager share', 'Executors pool', 'Company net']
+        : ['Group', 'Revenue', 'Discount', 'COGS', 'Gross profit', 'Gross margin %']
       : ['Group', 'Revenue', 'Discount'];
     const table: Cell[][] = [header];
     for (const row of r.items) {
       table.push(
         see
-          ? [row.groupName || row.groupId, num(row.revenue), num(row.discount), num(row.cogs), num(row.grossProfit), num(row.grossMarginPct)]
+          ? split
+            ? [row.groupName || row.groupId, num(row.revenue), num(row.discount), num(row.cogs), num(row.grossProfit), num(row.grossMarginPct), num(row.managerShare), num(row.executorsShare), num(row.companyShare)]
+            : [row.groupName || row.groupId, num(row.revenue), num(row.discount), num(row.cogs), num(row.grossProfit), num(row.grossMarginPct)]
           : [row.groupName || row.groupId, num(row.revenue), num(row.discount)],
       );
     }
     table.push(
       see
-        ? ['Total', num(r.totals.revenue), num(r.totals.discount), num(r.totals.cogs), num(r.totals.grossProfit), num(r.totals.grossMarginPct)]
+        ? split
+          ? ['Total', num(r.totals.revenue), num(r.totals.discount), num(r.totals.cogs), num(r.totals.grossProfit), num(r.totals.grossMarginPct), num(r.totals.managerShare), num(r.totals.executorsShare), num(r.totals.companyShare)]
+          : ['Total', num(r.totals.revenue), num(r.totals.discount), num(r.totals.cogs), num(r.totals.grossProfit), num(r.totals.grossMarginPct)]
         : ['Total', num(r.totals.revenue), num(r.totals.discount)],
     );
     const stamp = q.dateTo ?? new Date().toISOString().slice(0, 10);

@@ -31,12 +31,16 @@ export interface SalesProfitTotals {
   cogs: string;
   grossProfit: string;
   grossMarginPct: string | null;
+  managerShare: string;
+  executorsShare: string;
+  companyShare: string;
 }
 
 export interface SalesProfitReport {
   dateFrom: string | null;
   dateTo: string | null;
   groupBy: SalesProfitGroupBy;
+  hasProfitSplit: boolean;
   items: SalesProfitRow[];
   totals: SalesProfitTotals;
 }
@@ -71,6 +75,8 @@ interface RawEntry {
   revenue: string;
   discount: string;
   cogs: string;
+  manager_share: string;
+  executors_share: string;
 }
 
 const GROUP_EXPR: Record<SalesProfitGroupBy, { id: ReturnType<typeof sql>; name: ReturnType<typeof sql> }> = {
@@ -86,18 +92,26 @@ function computeTotals(rows: readonly SalesProfitRow[]): SalesProfitTotals {
   let revenue = 0n;
   let discount = 0n;
   let cogs = 0n;
+  let managerShare = 0n;
+  let executorsShare = 0n;
   for (const r of rows) {
     revenue += dec(r.revenue);
     discount += dec(r.discount);
     cogs += dec(r.cogs);
+    managerShare += dec(r.managerShare);
+    executorsShare += dec(r.executorsShare);
   }
   const grossProfit = revenue - cogs;
+  const companyShare = grossProfit - managerShare - executorsShare;
   return {
     revenue: fmt(revenue, 2),
     discount: fmt(discount, 2),
     cogs: fmt(cogs, 2),
     grossProfit: fmt(grossProfit, 2),
     grossMarginPct: revenue === 0n ? null : fmt(mul(div(grossProfit, revenue), dec('100')), 2),
+    managerShare: fmt(managerShare, 2),
+    executorsShare: fmt(executorsShare, 2),
+    companyShare: fmt(companyShare, 2),
   };
 }
 
@@ -122,7 +136,9 @@ async function loadEntries(db: Db, workspaceId: string, f: SalesProfitFilter): P
            d.type as doc_type,
            sum(l.net)::numeric(18,2)::text as revenue,
            coalesce(round(sum((l.qty / nullif(l.unit_factor, 0)) * l.price * (l.discount_pct / 100.0)), 2), 0)::numeric(18,2)::text as discount,
-           coalesce(sum(lc.cogs), 0)::numeric(18,2)::text as cogs
+           coalesce(sum(lc.cogs), 0)::numeric(18,2)::text as cogs,
+           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce(pr.manager_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as manager_share,
+           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce(pr.executors_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as executors_share
     from documents d
     join document_lines l on l.workspace_id = d.workspace_id and l.document_id = d.id
     join products p on p.workspace_id = l.workspace_id and p.id = l.product_id
@@ -132,6 +148,16 @@ async function loadEntries(db: Db, workspaceId: string, f: SalesProfitFilter): P
     left join members mb on mb.workspace_id = d.workspace_id and mb.id = d.responsible_id
     left join warehouses w on w.workspace_id = d.workspace_id and w.id = d.warehouse_id
     left join line_cogs lc on lc.document_line_id = l.id
+    left join lateral (
+      select r.manager_pct, r.executors_pct
+      from profit_split_rules r
+      where r.workspace_id = d.workspace_id
+        and r.active = true
+        and r.valid_from <= d.date
+        and (r.product_kind_id = p.product_kind_id or r.product_kind_id is null)
+      order by (r.product_kind_id is not null) desc, r.valid_from desc, r.created_at desc
+      limit 1
+    ) pr on true
     where d.workspace_id = ${workspaceId}::uuid
       and d.status = 'posted'
       and d.type in ('realization', 'customer_return')
@@ -146,12 +172,18 @@ async function loadEntries(db: Db, workspaceId: string, f: SalesProfitFilter): P
     revenue: r.revenue,
     discount: r.discount,
     cogs: r.cogs,
+    managerShare: r.manager_share,
+    executorsShare: r.executors_share,
   }));
 }
 
 export async function salesProfitReport(db: Db, workspaceId: string, f: SalesProfitFilter = {}): Promise<SalesProfitReport> {
   const groupBy = f.groupBy ?? 'product';
-  const entries = await loadEntries(db, workspaceId, f);
+  const [entries, rulesCheck] = await Promise.all([
+    loadEntries(db, workspaceId, f),
+    db.execute(sql`select 1 as ok from profit_split_rules where workspace_id = ${workspaceId}::uuid and active = true and (manager_pct > 0 or executors_pct > 0) limit 1`),
+  ]);
+  const hasProfitSplit = (rulesCheck as unknown as { ok: number }[]).length > 0;
   const items = calculateSalesProfit(entries).sort((a, b) => {
     const diff = dec(b.revenue) - dec(a.revenue);
     return diff > 0n ? 1 : diff < 0n ? -1 : a.groupName.localeCompare(b.groupName);
@@ -160,6 +192,7 @@ export async function salesProfitReport(db: Db, workspaceId: string, f: SalesPro
     dateFrom: f.dateFrom ?? null,
     dateTo: f.dateTo ?? null,
     groupBy,
+    hasProfitSplit,
     items,
     totals: computeTotals(items),
   };
@@ -203,8 +236,9 @@ export function maskSalesProfitReport(r: SalesProfitReport, showCost: boolean) {
   return {
     ...r,
     costVisible: false as const,
-    items: r.items.map(i => ({ ...i, cogs: null, grossProfit: null, grossMarginPct: null })),
-    totals: { ...r.totals, cogs: null, grossProfit: null, grossMarginPct: null },
+    hasProfitSplit: false,
+    items: r.items.map(i => ({ ...i, cogs: null, grossProfit: null, grossMarginPct: null, managerShare: null, executorsShare: null, companyShare: null })),
+    totals: { ...r.totals, cogs: null, grossProfit: null, grossMarginPct: null, managerShare: null, executorsShare: null, companyShare: null },
   };
 }
 
@@ -213,8 +247,8 @@ export function maskSalesAbcReport(r: SalesAbcReport, showCost: boolean) {
   return {
     ...r,
     costVisible: false as const,
-    items: r.items.map(i => ({ ...i, cogs: null, grossProfit: null, grossMarginPct: null })),
-    totals: { ...r.totals, cogs: null, grossProfit: null, grossMarginPct: null },
+    items: r.items.map(i => ({ ...i, cogs: null, grossProfit: null, grossMarginPct: null, managerShare: null, executorsShare: null, companyShare: null })),
+    totals: { ...r.totals, cogs: null, grossProfit: null, grossMarginPct: null, managerShare: null, executorsShare: null, companyShare: null },
     summary: {
       A: { ...r.summary.A, grossProfit: null },
       B: { ...r.summary.B, grossProfit: null },

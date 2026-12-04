@@ -10,6 +10,10 @@ export interface SalesProfitEntry {
   discount: string;
   /** Сумма движений склада по цене движения. */
   cogs: string;
+  /** Доля менеджера по правилам распределения прибыли (опционально). */
+  managerShare?: string;
+  /** Доля пула мастеров/исполнителей по правилам распределения прибыли (опционально). */
+  executorsShare?: string;
 }
 
 export interface SalesProfitRow {
@@ -20,25 +24,34 @@ export interface SalesProfitRow {
   cogs: string;
   grossProfit: string;
   grossMarginPct: string | null;
+  managerShare: string;
+  executorsShare: string;
+  companyShare: string;
 }
 
 /** Возвраты уменьшают все суммы; маржа не определена при нулевой выручке. */
 export function calculateSalesProfit(entries: readonly SalesProfitEntry[]): SalesProfitRow[] {
-  const groups = new Map<string, { name: string; revenue: bigint; discount: bigint; cogs: bigint }>();
+  const groups = new Map<string, { name: string; revenue: bigint; discount: bigint; cogs: bigint; managerShare: bigint; executorsShare: bigint }>();
   for (const entry of entries) {
-    const g = groups.get(entry.groupId) ?? { name: entry.groupName, revenue: 0n, discount: 0n, cogs: 0n };
+    const g = groups.get(entry.groupId) ?? { name: entry.groupName, revenue: 0n, discount: 0n, cogs: 0n, managerShare: 0n, executorsShare: 0n };
     const sign = entry.type === 'customer_return' ? -1n : 1n;
     g.revenue += sign * dec(entry.revenue);
     g.discount += sign * dec(entry.discount);
     g.cogs += sign * dec(entry.cogs);
+    if (entry.managerShare) g.managerShare += sign * dec(entry.managerShare);
+    if (entry.executorsShare) g.executorsShare += sign * dec(entry.executorsShare);
     groups.set(entry.groupId, g);
   }
   return [...groups].map(([groupId, g]) => {
     const profit = g.revenue - g.cogs;
+    const companyShare = profit - g.managerShare - g.executorsShare;
     return {
       groupId, groupName: g.name, revenue: fmt(g.revenue, 2), discount: fmt(g.discount, 2),
       cogs: fmt(g.cogs, 2), grossProfit: fmt(profit, 2),
       grossMarginPct: g.revenue === 0n ? null : fmt(mul(div(profit, g.revenue), dec('100')), 2),
+      managerShare: fmt(g.managerShare, 2),
+      executorsShare: fmt(g.executorsShare, 2),
+      companyShare: fmt(companyShare, 2),
     };
   });
 }
