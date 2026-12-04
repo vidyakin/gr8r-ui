@@ -53,7 +53,7 @@ ARG VITE_CHAT_URL
 ARG SITE_URL
 RUN ASTRO_TELEMETRY_DISABLED=1 bun run --cwd apps/landing build
 
-FROM nginx:1.27-alpine AS web
+FROM nginx:1.30-alpine AS web
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=755 docker/web-config.sh /docker-entrypoint.d/40-erp-config.sh
 COPY --from=landing-build /app/apps/landing/dist /usr/share/nginx/html
@@ -61,7 +61,7 @@ COPY --from=web-build /app/apps/web/dist /usr/share/nginx/html/app
 EXPOSE 80
 
 # ---- Отдельный лендинг (apps/landing): оставлен для обратной совместимости ----
-FROM nginx:1.27-alpine AS landing
+FROM nginx:1.30-alpine AS landing
 COPY docker/landing-nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=landing-build /app/apps/landing/dist /usr/share/nginx/html
 EXPOSE 80

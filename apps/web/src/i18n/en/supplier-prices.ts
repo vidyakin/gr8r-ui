@@ -64,6 +64,8 @@ export const supplierPrices = {
     name: 'Name',
     namePlaceholder: 'Defaults to the file name',
     date: 'Effective date',
+    allowEmptyPrice: 'Load products without prices',
+    allowEmptyPriceHint: 'Rows without a price will enter matching so you can create product cards for them; applying the price list will leave their prices untouched.',
     submit: 'Upload',
     uploaded: 'Price list uploaded',
   },

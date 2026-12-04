@@ -418,6 +418,7 @@ function UploadDialog({ companyId, profiles, onClose }: { companyId: string; pro
   const [file, setFile] = React.useState<File | null>(null);
   const [name, setName] = React.useState('');
   const [date, setDate] = React.useState(today());
+  const [allowEmptyPrice, setAllowEmptyPrice] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
@@ -425,7 +426,7 @@ function UploadDialog({ companyId, profiles, onClose }: { companyId: string; pro
     if (!file || !profileId || !date) return;
     setBusy(true);
     try {
-      const r = await api.upload({ companyId, profileId, date, name: name || file.name.replace(/\.[^.]+$/, ''), file });
+      const r = await api.upload({ companyId, profileId, date, name: name || file.name.replace(/\.[^.]+$/, ''), allowEmptyPrice, file });
       toast(t('supplierPrices.upload.uploaded'));
       onClose();
       navigate(supplierPricePath(companyId, r.price.id));
@@ -466,6 +467,15 @@ function UploadDialog({ companyId, profiles, onClose }: { companyId: string; pro
           </Field>
           <Field label={t('supplierPrices.upload.name')}>{f => <Input {...f} maxLength={200} placeholder={file ? file.name.replace(/\.[^.]+$/, '') : t('supplierPrices.upload.namePlaceholder')} value={name} onChange={e => setName(e.target.value)} />}</Field>
           <Field label={t('supplierPrices.upload.date')}>{f => <DateInput id={f.id} required value={date} onChange={setDate} />}</Field>
+          <div>
+            <label className="row" style={{ gap: 8, cursor: 'pointer', fontSize: 13 }}>
+              <input type="checkbox" className="check" checked={allowEmptyPrice} onChange={e => setAllowEmptyPrice(e.target.checked)} />
+              <span>{t('supplierPrices.upload.allowEmptyPrice')}</span>
+            </label>
+            <div className="faint" style={{ fontSize: 12, marginTop: 4, marginLeft: 24 }}>
+              {t('supplierPrices.upload.allowEmptyPriceHint')}
+            </div>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

@@ -66,6 +66,8 @@ export const supplierPrices: typeof en = {
     name: 'Название',
     namePlaceholder: 'По умолчанию — имя файла',
     date: 'Дата действия',
+    allowEmptyPrice: 'Загружать товары без цен',
+    allowEmptyPriceHint: 'Строки без цены попадут в сопоставление — для них можно создать карточки товаров, при применении их цены не изменятся.',
     submit: 'Загрузить',
     uploaded: 'Прайс загружен',
   },

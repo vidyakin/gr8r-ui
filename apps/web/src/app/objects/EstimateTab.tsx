@@ -27,6 +27,7 @@ import { useObjectBudget, useObjectOptions } from './data';
 import { useEstimate, useEstimateApi, useObjectEstimates, type EstimateDetail, type EstimateImportRow, type EstimateSummary } from './estimates-data';
 import { useSectionAccess } from '../positions/access';
 import { GenerateEstimateDialog } from './GenerateEstimateDialog';
+import { EstimateKbFileSelect } from './EstimateKbFileSelect';
 
 const EstimatePdfPreview = React.lazy(() => import('./EstimatePdfPreview'));
 
@@ -1204,30 +1205,33 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
               </Button>
             </div>
           ) : (
-            <button
-              type="button"
-              className={dragOver ? 'dropzone w-full over' : 'dropzone w-full'}
-              disabled={busy}
-              onClick={() => fileInput.current?.click()}
-              onDragOver={e => {
-                e.preventDefault();
-                if (e.dataTransfer.types.includes('Files')) setDragOver(true);
-              }}
-              onDragLeave={e => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
-              }}
-              onDrop={e => {
-                e.preventDefault();
-                setDragOver(false);
-                if (busy) return;
-                const files = e.dataTransfer.files;
-                if (files.length > 1) setImportError(tt('estimates.importFileSingle'));
-                else if (files[0]) pick(files[0]);
-              }}
-            >
-              <UploadCloud size={18} aria-hidden />
-              <span>{tt('estimates.importFileDrop')}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className={dragOver ? 'dropzone w-full over' : 'dropzone w-full'}
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+                onDragOver={e => {
+                  e.preventDefault();
+                  if (e.dataTransfer.types.includes('Files')) setDragOver(true);
+                }}
+                onDragLeave={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false);
+                }}
+                onDrop={e => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  if (busy) return;
+                  const files = e.dataTransfer.files;
+                  if (files.length > 1) setImportError(tt('estimates.importFileSingle'));
+                  else if (files[0]) pick(files[0]);
+                }}
+              >
+                <UploadCloud size={18} aria-hidden />
+                <span>{tt('estimates.importFileDrop')}</span>
+              </button>
+              <EstimateKbFileSelect disabled={busy} onPick={pick} onError={setImportError} />
+            </>
           )}
           {importError && <Alert tone="danger">{importError}</Alert>}
           {docWaiting && !docProgress && <p role="status" className="faint">{tt('estimates.importAiWaiting')}</p>}
