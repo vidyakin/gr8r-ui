@@ -845,11 +845,14 @@ export const productionOperations = pgTable(
     plannedEnd: date('planned_end', { mode: 'string' }),
     /** Даты проставлены автопланированием: ручные даты автопланирование не двигает */
     autoPlanned: boolean('auto_planned').notNull().default(false),
+    /** Заказ переработчику на выполнение этой операции (задача 1388): заказ поставщику с видом операции «Переработка» */
+    subcontractOrderId: uuid('subcontract_order_id'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
   },
   t => [
     unique('production_operations_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.subcontractOrderId], foreignColumns: [documents.workspaceId, documents.id], name: 'production_operations_subcontract_fk' }).onDelete('set null'),
     foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'production_operations_document_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.itemId], foreignColumns: [productionItems.workspaceId, productionItems.id], name: 'production_operations_item_fk' }).onDelete('cascade'),
     foreignKey({ columns: [t.workspaceId, t.componentId], foreignColumns: [productionComponents.workspaceId, productionComponents.id], name: 'production_operations_component_fk' }).onDelete('cascade'),
@@ -862,6 +865,90 @@ export const productionOperations = pgTable(
     index('production_operations_document_idx').on(t.documentId),
     index('production_operations_item_idx').on(t.itemId),
     index('production_operations_member_idx').on(t.memberId),
+  ],
+);
+
+/** Пооперационное списание материалов (Job Card, задача 1388): сколько материала операции израсходовано.
+    Строка состава заказа относится к операции через этап: материалы берутся из состава того же этапа.
+    Склад спишет материалы при проведении выпуска, здесь фиксируется факт расхода (НЗП по операциям). */
+export const productionOperationMaterials = pgTable(
+  'production_operation_materials',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Заказ на производство */
+    documentId: uuid('document_id').notNull(),
+    /** Операция заказа (назначение исполнителю) */
+    operationId: uuid('operation_id').notNull(),
+    /** Строка состава заказа — материал или полуфабрикат */
+    componentId: uuid('component_id').notNull(),
+    /** Материал */
+    productId: uuid('product_id').notNull(),
+    /** Израсходовано на операции */
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    /** Стоимость по средней склада на дату списания */
+    cost: numeric('cost', { precision: 18, scale: 4 }).notNull().default('0'),
+    /** Дата списания */
+    date: date('date', { mode: 'string' }).notNull(),
+    /** Кто списал */
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('production_operation_materials_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'production_operation_materials_document_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.operationId], foreignColumns: [productionOperations.workspaceId, productionOperations.id], name: 'production_operation_materials_operation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.componentId], foreignColumns: [productionComponents.workspaceId, productionComponents.id], name: 'production_operation_materials_component_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'production_operation_materials_product_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'production_operation_materials_member_fk' }).onDelete('set null'),
+    check('production_operation_materials_qty_chk', sql`${t.qty} > 0`),
+    check('production_operation_materials_cost_chk', sql`${t.cost} >= 0`),
+    uniqueIndex('production_operation_materials_op_component_uq').on(t.workspaceId, t.operationId, t.componentId),
+    index('production_operation_materials_document_idx').on(t.workspaceId, t.documentId),
+    index('production_operation_materials_operation_idx').on(t.workspaceId, t.operationId),
+  ],
+);
+
+/** Выпуск полуфабриката (или продукции на финальной операции) прямо на операции — задача 1388.
+    Себестоимость выпуска — материалы, израсходованные на этой операции. Приёмка на склад идёт
+    обычным выпуском заказа; здесь видно, что и сколько операция уже сделала. */
+export const productionOperationOutputs = pgTable(
+  'production_operation_outputs',
+  {
+    id: pk(),
+    workspaceId: wsCol(),
+    /** Заказ на производство */
+    documentId: uuid('document_id').notNull(),
+    /** Операция заказа */
+    operationId: uuid('operation_id').notNull(),
+    /** Что выпущено: полуфабрикат или продукция заказа */
+    itemId: uuid('item_id').notNull(),
+    /** Товар каталога выпуска (у полуфабриката может не быть) */
+    productId: uuid('product_id'),
+    /** Выпущено на операции */
+    qty: numeric('qty', { precision: 18, scale: 3 }).notNull().default('0'),
+    /** Себестоимость выпуска: израсходованные материалы операции */
+    cost: numeric('cost', { precision: 18, scale: 4 }).notNull().default('0'),
+    /** Дата выпуска */
+    date: date('date', { mode: 'string' }).notNull(),
+    /** Кто зафиксировал выпуск */
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  t => [
+    unique('production_operation_outputs_ws_id_uq').on(t.workspaceId, t.id),
+    foreignKey({ columns: [t.workspaceId, t.documentId], foreignColumns: [documents.workspaceId, documents.id], name: 'production_operation_outputs_document_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.operationId], foreignColumns: [productionOperations.workspaceId, productionOperations.id], name: 'production_operation_outputs_operation_fk' }).onDelete('cascade'),
+    foreignKey({ columns: [t.workspaceId, t.itemId], foreignColumns: [manufacturedItems.workspaceId, manufacturedItems.id], name: 'production_operation_outputs_item_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.productId], foreignColumns: [products.workspaceId, products.id], name: 'production_operation_outputs_product_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.createdBy], foreignColumns: [members.workspaceId, members.id], name: 'production_operation_outputs_member_fk' }).onDelete('set null'),
+    check('production_operation_outputs_qty_chk', sql`${t.qty} > 0`),
+    check('production_operation_outputs_cost_chk', sql`${t.cost} >= 0`),
+    uniqueIndex('production_operation_outputs_op_item_uq').on(t.workspaceId, t.operationId, t.itemId),
+    index('production_operation_outputs_document_idx').on(t.workspaceId, t.documentId),
+    index('production_operation_outputs_operation_idx').on(t.workspaceId, t.operationId),
   ],
 );
 

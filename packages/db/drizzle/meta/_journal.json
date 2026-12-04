@@ -1247,6 +1247,13 @@
       "when": 1799550000000,
       "tag": "0188_processing_reserves",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1799636400000,
+      "tag": "0189_production_operation_job_card",
+      "breakpoints": true
     }
   ]
 }

@@ -636,6 +636,38 @@ export const operationDone = z.object({
   date: isoDate.optional(),
 });
 
+/* ---------------- пооперационный учёт: материалы, выпуск, передача на сторону (задача 1388) ---------------- */
+
+/** Списание материалов на операцию заказа: строки состава этапа операции */
+export const operationMaterialIssue = z.object({
+  /** Дата списания (по умолчанию сегодня) */
+  date: isoDate.optional(),
+  /** Материалы и количества */
+  lines: z
+    .array(z.object({ componentId: uuid, qty: positive(1e9) }))
+    .min(1)
+    .max(200),
+});
+
+/** Выпуск полуфабриката (или продукции) на операции */
+export const operationOutputIssue = z.object({
+  /** Что выпустили: полуфабрикат или продукция заказа */
+  itemId: uuid,
+  /** Сколько выпустили */
+  qty: positive(1e9),
+  /** Дата выпуска (по умолчанию сегодня) */
+  date: isoDate.optional(),
+});
+
+/** Передача операции на сторону: заказ переработчику */
+export const operationSubcontractCreate = z.object({
+  /** Дата заказа (по умолчанию сегодня) */
+  date: isoDate.optional(),
+  /** Переработчик */
+  supplierId: uuid.nullish(),
+  comment: z.string().max(1000).optional(),
+});
+
 /** Строка сдельного наряда: выполненная операция */
 export const pieceworkLineInput = z.object({
   /** Операция (товар каталога) */

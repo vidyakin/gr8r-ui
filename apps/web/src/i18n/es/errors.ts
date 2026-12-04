@@ -727,4 +727,10 @@ export const errors: Widen<typeof E> = {
   edo_sync_running: 'La sincronización de EDO ya está en curso para esta conexión',
   edo_title2_not_prepared: 'Prepare el Título 2 del comprador antes de firmar el documento entrante',
   edo_upd_no_lines: 'El UPD entrante no tiene líneas reconocidas para crear una recepción',
+  order_not_posted: 'Primero contabilice la orden de producción: los materiales y la producción se registran en una orden activa',
+  operation_material_mismatch: 'El material no pertenece a la etapa de esta operación',
+  operation_material_excess: 'La cantidad consumida supera la norma de composición de la operación',
+  operation_output_item_invalid: 'La operación puede producir el producto de la orden o un semielaborado',
+  operation_output_excess: 'La producción supera la cantidad asignada a la operación',
+  operation_already_subcontracted: 'La operación ya está enviada a un subcontratista',
 };

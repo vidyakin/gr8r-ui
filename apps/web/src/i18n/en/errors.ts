@@ -730,4 +730,10 @@ export const errors = {
   edo_sync_running: 'EDO synchronization is already running for this connection',
   edo_title2_not_prepared: 'Prepare Buyer Title 2 before signing the incoming document',
   edo_upd_no_lines: 'Incoming UPD has no parsed lines to create a receipt',
+  order_not_posted: 'Post the production order first: materials and output are recorded on an active order',
+  operation_material_mismatch: 'The material does not belong to the stage of this operation',
+  operation_material_excess: 'The issued quantity exceeds the composition norm of the operation',
+  operation_output_item_invalid: 'The operation can produce the goods of the order or a semi-finished product',
+  operation_output_excess: 'The output exceeds the quantity assigned to the operation',
+  operation_already_subcontracted: 'The operation is already sent to a subcontractor',
 };
