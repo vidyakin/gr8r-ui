@@ -37,6 +37,7 @@ import { recordEvent } from './events';
 import { createPayment, ensureCashFlowItems, printOrg } from './payments';
 import { calendarContext } from './planning';
 import { pieceworkReport } from './piecework';
+import { computePeriodProfitShares } from './profit-split';
 import { postedSalesDocs, workOrdersFactDocs } from './service-reports';
 import {
   costItems,
@@ -56,6 +57,7 @@ import {
   payrollStatementHeaders,
   payrollStatementLines,
   periodCosts,
+  profitShareAllocations,
   stockMoves,
   workCenters,
   workspaces,
@@ -539,6 +541,9 @@ export async function fillPayroll(db: Db, ctx: DocCtx, id: string, memberIds?: s
   const tripAccruals = await tripAccrualsReport(db, ctx.workspaceId, from, to, { tripPieceworkRate, tripKmRate, tripStopRate, tripPerdiemRate }, id);
   const tripByMember = new Map<string, (typeof tripAccruals)[number][]>();
   for (const t of tripAccruals) tripByMember.set(t.memberId, [...(tripByMember.get(t.memberId) ?? []), t]);
+  const profitShares = await computePeriodProfitShares(db, ctx.workspaceId, from, to, id);
+  const profitByMember = new Map<string, (typeof profitShares)[number][]>();
+  for (const ps of profitShares) profitByMember.set(ps.memberId, [...(profitByMember.get(ps.memberId) ?? []), ps]);
 
   const auto: PayrollLineInput[] = [];
   for (const { m, e } of emps) {
@@ -579,17 +584,43 @@ export async function fillPayroll(db: Db, ctx: DocCtx, id: string, memberIds?: s
     if (pieceSum > 0n) push(kinds.get('piecework')!.id, fmt(pieceSum, 2), '0', fmt(pieceSum, 2));
     // одна строка на сотрудника × вид × рейс, номер рейса — в комментарии (задача 1224)
     for (const t of tripByMember.get(m.id) ?? []) push(kinds.get(t.base)!.id, t.amount, '0', t.amount, { tripId: t.tripId, comment: `рейс ${t.tripNumber}` });
+    // доля от прибыли заказов (менеджер + пул мастеров по правилам видов номенклатуры)
+    const psList = profitByMember.get(m.id) ?? [];
+    if (psList.length && kinds.has('profit_share')) {
+      const psSum = psList.reduce((acc, x) => acc + dec(x.amount), 0n);
+      const psBase = psList.reduce((acc, x) => acc + dec(x.baseProfit), 0n);
+      const docNums = [...new Set(psList.map(x => x.documentNumber))].slice(0, 8).join(', ');
+      if (psSum > 0n) push(kinds.get('profit_share')!.id, fmt(psBase, 2), '0', fmt(psSum, 2), { comment: docNums ? `заказы: ${docNums}` : '' });
+    }
   }
 
   // сохраняем ручные строки (разовые, удержания) и строки сотрудников вне выборки
   const existing = await db.select().from(payrollLines).where(eq(payrollLines.documentId, id)).orderBy(asc(payrollLines.sortOrder));
   const keepRows = existing.filter(l => {
     const b = kindById.get(l.kindId)?.baseType;
-    const isAuto = b === 'salary' || b === 'piecework' || b === 'sales_percent' || b === 'bonus' || (TRIP_BASE_TYPES as readonly string[]).includes(b ?? '');
+    const isAuto = b === 'salary' || b === 'piecework' || b === 'sales_percent' || b === 'bonus' || b === 'profit_share' || (TRIP_BASE_TYPES as readonly string[]).includes(b ?? '');
     return !(isAuto && (!memberIds?.length || memberIds.includes(l.memberId)));
   });
   const keepInputs: PayrollLineInput[] = keepRows.map(l => ({ id: l.id, memberId: l.memberId, kindId: l.kindId, base: l.base, rate: l.rate, workedDays: l.workedDays, normDays: l.normDays, amount: l.amount, ndfl: l.ndfl, insurance: l.insurance, reflectionId: l.reflectionId, tripId: l.tripId, comment: l.comment }));
   await savePayrollLines(db, ctx, doc, [...keepInputs, ...auto]);
+  // обновляем регистр распределённых долей прибыли для защиты от двойного начисления
+  const empMemberIds = new Set(emps.map(x => x.m.id));
+  await db.delete(profitShareAllocations).where(eq(profitShareAllocations.payrollDocumentId, id));
+  const toInsert = profitShares.filter(ps => empMemberIds.has(ps.memberId));
+  if (toInsert.length) {
+    await db.insert(profitShareAllocations).values(
+      toInsert.map(ps => ({
+        workspaceId: ctx.workspaceId,
+        sourceDocumentId: ps.sourceDocumentId,
+        payrollDocumentId: id,
+        memberId: ps.memberId,
+        roleKind: ps.roleKind,
+        baseProfit: ps.baseProfit,
+        pct: ps.pct,
+        amount: ps.amount,
+      })),
+    );
+  }
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'document.updated', entity: 'document', recordId: id, actorId: ctx.memberId, payload: { documentType: 'payroll', filled: true } });
 }
 

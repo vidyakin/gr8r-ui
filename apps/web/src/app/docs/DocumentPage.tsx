@@ -27,6 +27,7 @@ import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArti
 import { QuoteVariants } from './quote-variants';
 import { CalculationDialog, ParamsDialog } from './calculation';
 import { StockMovesDialog } from './stock-moves-dialog';
+import { DocumentProfitSplitCard } from './DocumentProfitSplitCard';
 import { CounterpartyPicker } from './pickers';
 import { ProductField } from './position-field';
 import { AttributionFields } from '../crm/AttributionFields';
@@ -1736,6 +1737,7 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             <p className="faint">{t('docs.document.noChildren')}</p>
           )}
         </section>
+        <DocumentProfitSplitCard documentId={doc.id} docType={doc.type} status={doc.status} />
         {showTotals && <section className="doc-totals panel" aria-label={t('docs.document.totals.total')}>
           {isCount ? (
             <dl>

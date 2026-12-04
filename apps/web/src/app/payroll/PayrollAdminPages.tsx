@@ -11,6 +11,7 @@ import { useWorkCenters } from '../catalog/data';
 import { fmtDate } from '../lib/dates';
 import { useEmployees, usePayrollApi, usePayrollKinds, usePayrollSettings, usePayslip, useReflections, useSettlementsReport, useSummaryReport, type Employee } from './data';
 import { DateInput } from '@/components/erp/date-picker';
+import { ProfitRulesPanel } from './ProfitRulesPanel';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -221,6 +222,7 @@ function Dictionaries() {
           </tr>
         </tbody>
       </table>
+      <ProfitRulesPanel />
     </section>
   );
 }

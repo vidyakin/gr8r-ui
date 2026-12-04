@@ -3,8 +3,8 @@
    Себестоимость, валовая прибыль и маржа видны только admin и owner (`canSeeCost`); ABC по прибыли — 403 для остальных. */
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
-import { canSeeCost, maskSalesAbcReport, maskSalesProfitReport, salesAbcReport, salesProfitReport } from '@erp/db';
-import { salesAbcQuery, salesProfitQuery } from '@erp/shared';
+import { canSeeCost, computeDocumentProfitSplit, maskSalesAbcReport, maskSalesProfitReport, salesAbcReport, salesProfitReport } from '@erp/db';
+import { idParam, salesAbcQuery, salesProfitQuery } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { hiddenFieldsOf, requireVisibleFields } from '../field-access';
 import { AppError } from '../errors';
@@ -82,4 +82,9 @@ export const salesProfitRoutes = new Hono<AppEnv>()
     c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     c.header('Content-Disposition', `attachment; filename="sales-abc-${stamp}.xlsx"`);
     return c.body(buildXlsx('Sales ABC', table) as unknown as ArrayBuffer);
+  })
+  .get('/:id/profit-split', zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    if (!canSeeCost(ctx.role)) throw COST_FORBIDDEN();
+    return c.json(await computeDocumentProfitSplit(ctx.db, ctx.workspaceId, c.req.valid('param').id));
   });

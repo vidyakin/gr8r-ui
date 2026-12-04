@@ -1,6 +1,6 @@
 /* zod-схемы зарплаты (задача 1184): кадровые данные, виды и способы отражения, документы начисления и ведомости, отчёты. */
 import { z } from 'zod';
-import { ADVANCE_KINDS, PAYOUT_METHODS, PAYROLL_BASE_TYPES, PERCENT_BASES } from '../payroll';
+import { ADVANCE_KINDS, PAYOUT_METHODS, PAYROLL_BASE_TYPES, PERCENT_BASES, POOL_SPLIT_MODES } from '../payroll';
 import { clientId, decimal, isoDate, listQuery, shortText, toPatch, uuid } from './common';
 
 const percent = decimal.refine(v => Number(v) >= 0 && Number(v) <= 100, 'Percent must be between 0 and 100');
@@ -137,3 +137,25 @@ export const statementPayBody = z.object({
 
 export const payrollReportQuery = z.object({ from: isoDate, to: isoDate, memberId: uuid.optional() });
 export const payslipQuery = z.object({ period: isoDate, memberId: uuid.optional() });
+
+/* ---------------- правила распределения прибыли заказов ---------------- */
+
+const profitSplitBase = z.object({
+  id: clientId,
+  productKindId: uuid.nullish(),
+  name: z.string().trim().min(1).max(160),
+  managerPct: percent.default('0'),
+  executorsPct: percent.default('0'),
+  poolSplitMode: z.enum(POOL_SPLIT_MODES).default('equal'),
+  validFrom: isoDate,
+  active: z.boolean().default(true),
+});
+
+export const profitSplitRuleCreate = profitSplitBase.refine(
+  v => Number(v.managerPct) + Number(v.executorsPct) <= 100,
+  { message: 'Sum of manager and executors percent cannot exceed 100', path: ['executorsPct'] },
+);
+
+export const profitSplitRuleUpdate = toPatch(profitSplitBase.omit({ id: true }));
+export type ProfitSplitRuleCreate = z.infer<typeof profitSplitRuleCreate>;
+export type ProfitSplitRuleUpdate = z.infer<typeof profitSplitRuleUpdate>;

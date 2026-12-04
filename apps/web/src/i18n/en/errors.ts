@@ -396,6 +396,7 @@ export const errors = {
   act_milestone_used: 'The milestone is already closed by an act',
   object_parent_cycle: 'An object cannot be moved into itself or its own sub-objects',
   invalid_file: 'Failed to read the uploaded file',
+  invalid_pct_sum: 'The sum of manager and executors percent cannot exceed 100%',
   // субподряд (задача 1274): акт субподрядчика, приёмка и материалы
   sub_act_empty: 'There is nothing to accept: add lines or materials to the subcontractor act',
   sub_act_not_draft: 'The subcontractor act is already processed: an admin can unaccept it first',

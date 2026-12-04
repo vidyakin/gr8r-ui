@@ -1226,6 +1226,13 @@
       "when": 1799118000000,
       "tag": "0185_development_defects",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1799204400000,
+      "tag": "0186_profit_split_rules",
+      "breakpoints": true
     }
   ]
 }

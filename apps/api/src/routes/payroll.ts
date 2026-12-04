@@ -8,14 +8,17 @@ import {
   archiveReflection,
   createPayrollKind,
   createPayroll,
+  createProfitSplitRule,
   createReflection,
   createStatement,
   deleteEmployeeAccrual,
+  deleteProfitSplitRule,
   fillPayroll,
   fillStatement,
   listEmployees,
   listPayrolls,
   listPayrollKinds,
+  listProfitSplitRules,
   listReflections,
   listStatements,
   payrollDetail,
@@ -32,6 +35,7 @@ import {
   updatePayroll,
   updatePayrollKind,
   updatePayrollSettings,
+  updateProfitSplitRule,
   updateReflection,
   updateStatement,
 } from '@erp/db';
@@ -52,6 +56,8 @@ import {
   payrollSettingsUpdate,
   payrollUpdate,
   payslipQuery,
+  profitSplitRuleCreate,
+  profitSplitRuleUpdate,
   statementCreate,
   statementPayBody,
   statementQuery,
@@ -228,4 +234,23 @@ export const payrollRoutes = new Hono<AppEnv>()
   .get('/reports/summary', zValidator('query', payrollReportQuery, validationHook), async c => {
     const ctx = ctxOf(c);
     return c.json(await payrollSummary(ctx.db, ctx.workspaceId, c.req.valid('query')));
+  })
+  /* правила распределения прибыли заказов */
+  .get('/profit-rules', async c => {
+    const ctx = ctxOf(c);
+    return c.json({ items: await listProfitSplitRules(ctx.db, ctx.workspaceId) });
+  })
+  .post('/profit-rules', zValidator('json', profitSplitRuleCreate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await createProfitSplitRule(ctx.db, ctx.workspaceId, c.req.valid('json')), 201);
+  })
+  .patch('/profit-rules/:id', zValidator('param', idParam, validationHook), zValidator('json', profitSplitRuleUpdate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await updateProfitSplitRule(ctx.db, c.req.valid('param').id, c.req.valid('json')));
+  })
+  .delete('/profit-rules/:id', zValidator('param', idParam, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id } = c.req.valid('param');
+    await deleteProfitSplitRule(ctx.db, id);
+    return c.json({ id, deleted: true as const });
   });
