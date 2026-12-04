@@ -131,6 +131,14 @@
       "aiSummary": "Construction & Installation submodule: construction objects, estimates (including AI estimate extraction), brigades, weekly work plans integrated into MRP stock needs, shift reports with material and equipment write-offs, completion & subcontracting acts, progress reports, and object financial forecasts.",
       "uiRoute": "/objects",
       "status": "live"
+    },
+    {
+      "id": "operation-job-cards",
+      "title": "Материалы и выпуск по операциям (Job Card)",
+      "summary": "Пооперационный учёт заказа: списание материалов этапа на операцию, выпуск полуфабриката прямо на операции, НЗП по этапам и передача отдельной операции переработчику одним нажатием.",
+      "aiSummary": "Job Card execution: per-operation material issue and semi-finished output on production orders, stage/operation work-in-progress view, and one-click subcontracting of a single operation into a processing supplier order.",
+      "uiRoute": "/documents/:id",
+      "status": "live"
     }
   ],
   "architecture": {
@@ -199,7 +207,9 @@
     "apps/web/src/app/docs/MarkingWriteoffTab.tsx",
     "packages/db/src/marking-shipment.ts",
     "packages/shared/src/upd-xml.ts",
-    "apps/web/src/app/docs/marking-shipment.tsx"
+    "apps/web/src/app/docs/marking-shipment.tsx",
+    "packages/db/src/production-operation-jobs.ts",
+    "apps/web/src/app/production/OperationJobsTab.tsx"
   ],
-  "verified": "3b4c6b453a"
+  "verified": "bbdd07dd89"
 }

@@ -17,6 +17,7 @@ import { useSnapshot } from './data';
 import { WasteHeaderFields, WasteTab } from './WasteTab';
 import { STATE_LABEL, STATE_TONE, useProductionOrder, useProductionOrderApi, type ProductionOrderDetail } from './orders-data';
 import { useOrderOperations, usePieceworkApi, type AssignmentRow } from './piecework-data';
+import { OperationJobsTab } from './OperationJobsTab';
 import { useDocumentResources, usePlanningApi, useResources } from './planning-data';
 import { MaterialStockBlock, ReserveDialog, StockToggle, SupplyButtons } from './material-stock';
 import type { MaterialCoverageRow } from './orders-data';
@@ -416,6 +417,15 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
             content: (
               <section className="doc-links panel" aria-label={tt('production.order.operationsAria')}>
                 <OrderOperations order={order} />
+              </section>
+            ),
+          },
+          {
+            id: 'job',
+            label: tt('production.job.tab'),
+            content: (
+              <section className="doc-links panel" aria-label={tt('production.job.tab')}>
+                <OperationJobsTab orderId={order.id} />
               </section>
             ),
           },

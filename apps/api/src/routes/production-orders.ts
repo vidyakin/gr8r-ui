@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   canSeeCost,
   changeDocumentState,
+  createOperationSubcontract,
   createProductionFromCustomerOrder,
   createProductionFromOrder,
   createProductionOrder,
@@ -18,10 +19,14 @@ import {
   deleteDocument,
   documentDetail,
   fillOrderFromBom,
+  issueOperationMaterials,
   listProductionOrders,
+  maskOperationJobs,
   maskProductionDetail,
   manufacturedItems,
   materialRows,
+  operationJobs,
+  produceOperationOutput,
   productManufacturing,
   productionDetail,
   scheduleProductionOrder,
@@ -33,6 +38,9 @@ import {
   documentStateChange,
   idParam,
   materialReservationUpdate,
+  operationMaterialIssue,
+  operationOutputIssue,
+  operationSubcontractCreate,
   productionAccountingUpdate,
   productionCreate,
   productionFromCustomerOrder,
@@ -54,6 +62,8 @@ const write = requireRole('member');
 const docCtx = (ctx: Ctx) => ({ workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role });
 /** Параметры строки материала заказа: заказ и строка состава */
 const materialParam = z.object({ id: idParam.shape.id, componentId: idParam.shape.id });
+/** Параметры операции заказа: заказ и назначение операции */
+const operationParam = z.object({ id: idParam.shape.id, opId: idParam.shape.id });
 
 /** Карточка заказа или выпуска: документ + производственные данные */
 async function detail(ctx: Ctx, id: string) {
@@ -195,9 +205,37 @@ export const productionOrderRoutes = new Hono<AppEnv>()
     await setMaterialReservation(ctx.db, ctx.workspaceId, id, componentId, { qty: body.qty, warehouseId: body.warehouseId });
     return c.json({ items: await materialRows(ctx.db, id) });
   })
-  // дочерние заказы на полуфабрикаты по дефициту
-  .post('/:id/semi-orders', write, zValidator('param', idParam, validationHook), zValidator('json', semiOrdersCreate, validationHook), async c => {
+  // пооперационный учёт заказа (Job Card, задача 1388): операции, списанные материалы, выпуск и НЗП по этапам
+  .get('/:id/operation-jobs', zValidator('param', idParam, validationHook), async c => {
     const ctx = ctxOf(c);
+    return c.json(maskOperationJobs(await operationJobs(ctx.db, c.req.valid('param').id), canSeeCost(ctx.role)));
+  })
+  // списание материалов на операцию: строки состава её этапа
+  .post('/:id/operations/:opId/materials', write, zValidator('param', operationParam, validationHook), zValidator('json', operationMaterialIssue, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id, opId } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const jobs = await issueOperationMaterials(ctx.db, docCtx(ctx), id, opId, { date: body.date, lines: body.lines });
+    return c.json(maskOperationJobs(jobs, canSeeCost(ctx.role)));
+  })
+  // выпуск полуфабриката (или продукции) прямо на операции
+  .post('/:id/operations/:opId/output', write, zValidator('param', operationParam, validationHook), zValidator('json', operationOutputIssue, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id, opId } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const jobs = await produceOperationOutput(ctx.db, docCtx(ctx), id, opId, { itemId: body.itemId, qty: body.qty, date: body.date });
+    return c.json(maskOperationJobs(jobs, canSeeCost(ctx.role)));
+  })
+  // передача операции на сторону: заказ переработчику на её материалы и работу
+  .post('/:id/operations/:opId/subcontract', write, zValidator('param', operationParam, validationHook), zValidator('json', operationSubcontractCreate, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const { id, opId } = c.req.valid('param');
+    const body = c.req.valid('json');
+    const created = await createOperationSubcontract(ctx.db, docCtx(ctx), id, opId, { date: body.date, supplierId: body.supplierId ?? null, comment: body.comment });
+    return c.json({ ...created, jobs: maskOperationJobs(await operationJobs(ctx.db, id), canSeeCost(ctx.role)) }, 201);
+  })
+  // дочерние заказы на полуфабрикаты по дефициту
+  .post('/:id/semi-orders', write, zValidator('param', idParam, validationHook), zValidator('json', semiOrdersCreate, validationHook), async c => {    const ctx = ctxOf(c);
     const res = await createSemiOrders(ctx.db, docCtx(ctx), c.req.valid('param').id, { date: c.req.valid('json').date });
     return c.json(res, 201);
   })

@@ -1233,6 +1233,13 @@
       "when": 1799204400000,
       "tag": "0186_profit_split_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1799463600000,
+      "tag": "0189_production_operation_job_card",
+      "breakpoints": true
     }
   ]
 }

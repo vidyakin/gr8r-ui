@@ -46,6 +46,7 @@ export * from './replenishment';
 export * from './mrp-signals';
 export * from './production-stages';
 export * from './production-wip';
+export * from './production-operation-jobs';
 export * from './shift-allocation';
 export * from './inventory';
 export * from './internal-ops';

@@ -56,3 +56,24 @@ API — `GET /production/wip`, клиент — `apps/web/src/app/production/Wip
 - **Закрытие месяца** — см. [«Закрытие месяца»](month-closing.md): промежуточные этапы получают косвенные своего участка в `production_items.closing_cost`.
 
 Версии спецификаций (действует с даты) — следующий шаг.
+
+## Материалы и выпуск по операциям (Job Card, задача 1388)
+
+Код: `packages/db/src/production-operation-jobs.ts`, схема — `schema/production.ts` (`production_operation_materials`,
+`production_operation_outputs`, `production_operations.subcontract_order_id`), API — `/production-orders/:id/operation-jobs`
+и `/production-orders/:id/operations/:opId/{materials,output,subcontract}`, клиент — `apps/web/src/app/production/OperationJobsTab.tsx`,
+миграция `0189_production_operation_job_card.sql`.
+
+- **Операция** — назначение из `production_operations` (строка работ заказа + исполнитель). Материалы операции берутся из состава
+  заказа (`production_components`) той же позиции и **того же этапа**: `component.stageId = operation.stageId`.
+- **Списание материалов** (`POST …/materials`) пишет `production_operation_materials`: количество и стоимость по средней склада
+  (`loadAvgCosts`). Норма — количество строки состава: списать больше нельзя (`operation_material_excess`). Склад двигает
+  проведение выпуска, как и раньше; здесь фиксируется факт расхода на операции.
+- **Выпуск полуфабриката** (`POST …/output`) пишет `production_operation_outputs`: продукцию заказа или полуфабрикат
+  (`manufactured_items.kind = 'semi'`). Выпуск не больше назначенного на операцию количества (`operation_output_excess`),
+  себестоимость — материалы операции в расчёте на единицу назначенного количества.
+- **НЗП** — по операции и по этапу: списанные материалы минус себестоимость выпуска (`GET /production-orders/:id/operation-jobs`).
+  Суммы отдаются ролям с доступом к себестоимости (`maskOperationJobs`), остальным — `null`.
+- **Передача на сторону** (`POST …/subcontract`) создаёт черновик заказа поставщику с видом операции «Переработка»:
+  материалы этапа, которые ещё не списаны, и работу операции с последней расценкой (`operation_rates`); ссылка хранится
+  в `production_operations.subcontract_order_id`. Повторно операция не передаётся (`operation_already_subcontracted`).
