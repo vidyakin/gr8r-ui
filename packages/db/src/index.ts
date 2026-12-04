@@ -49,6 +49,7 @@ export * from './production-wip';
 export * from './shift-allocation';
 export * from './inventory';
 export * from './internal-ops';
+export * from './processing-reserves';
 export * from './work-orders';
 export * from './piecework';
 export * from './services';

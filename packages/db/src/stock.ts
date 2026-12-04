@@ -696,6 +696,13 @@ export async function syncReservations(db: Db, workspaceId: string, orderLineIds
   /** Сколько ещё можно держать в резерве выпущенной под строку продукции: остаток строки к отгрузке */
   const leftForProduction = new Map<string, Dec>();
   for (const l of lines) {
+    // резерв сырья под заказ переработчику (задача 1387) живёт своей жизнью: его снимает передача в переработку
+    // (processing-reserves.ts), а не пересчёт резервов заказа покупателя — поступления и перемещения на основании
+    // заказа поставщику не должны его стирать
+    if (l.type === 'supplier_order') {
+      leftForProduction.set(l.id, 0n);
+      continue;
+    }
     const reserves = DOCUMENT_META[l.type as DocumentType].reserves === true;
     const open = reserves && l.status === 'posted' && l.kind === 'goods' && !l.isKit ? dec(l.qty) - (shipped.get(l.id) ?? 0n) : 0n;
     const want = l.warehouseId ? open : 0n;

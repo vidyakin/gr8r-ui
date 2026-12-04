@@ -6,7 +6,7 @@ import { LabelDialog } from '../catalog/LabelDialog';
 import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Ban, Calculator, ChevronDown, CircleAlert, ClipboardList, Copy, Ellipsis, FileSignature, FileText, PackageCheck, PackageX, Plus, Mail, Printer, RotateCcw, Send, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, Ban, Calculator, ChevronDown, CircleAlert, ClipboardList, Copy, Ellipsis, FileSignature, FileText, PackageCheck, PackageX, Plus, Mail, Printer, RotateCcw, Send, SlidersHorizontal, Trash2, Truck, Undo2 } from 'lucide-react';
 import { COUNTRY_CODES, getCountryPack, basedOnTargets, computeDocument, computeTotals, dec, documentCustomsFields, DEFECT_MODES, DOCUMENT_META, fmt as fmtDec, hasQuoteVariants, isInvestmentFactType, MATERIAL_OWNER_LABELS, PRINT_FORM_LABELS, printFormsFor, TOLLING_ROLE_LABELS, TOLLING_ROLES, TRANSFER_OPERATIONS, CONTRACT_FORM_BY_TYPE, type DefectMode, type DocTemplatePurpose, type DocumentType, type TollingRole } from '@erp/shared';
 import { Badge, Button, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Select, Skeleton, toast } from '@/components/ui';
 import { DocForm } from '@/components/erp/doc-form';
@@ -38,6 +38,7 @@ import { SerialsButton } from './serials-ui';
 import { MarkingCodesButton, UpdXmlButton, shipmentLinesById, useMarkingShipment, type ShipmentMarking } from './marking-shipment';
 import { EdoSendButton } from './edo-send';
 import { BatchButton } from './batch-ui';
+import { ProcessingReserveActions, ProcessingReserveTab } from './processing-reserve';
 import { useIndustry } from '../industry/data';
 import { DeliveryTab } from './DeliveryTab';
 import { ProductionMarkingTab } from './ProductionMarkingTab';
@@ -568,6 +569,17 @@ function DocumentView({ doc }: { doc: DocDetail }) {
       toast(t('docs.document.toastCreatedFrom', { type: typeLabel(type).toLowerCase(), source: doc.number ?? t('docs.document.toastCreatedFromDraft') }));
       // прочие затраты — свой экран
       navigate(type === 'other_costs' ? `/other-costs/${r.id}` : `/documents/${r.id}`);
+    }
+  };
+  /** Передача в переработку на основании заказа: строки, партии и номера берутся из резерва (задача 1387) */
+  const createTransfer = async () => {
+    if (!(await flush())) return;
+    setBusy(true);
+    const r = await api<DocDetail>('POST', `/supplier-orders/${doc.id}/processing-transfer`, {});
+    setBusy(false);
+    if (r) {
+      toast(t('docs.processingReserve.transferCreated'));
+      navigate(`/documents/${r.id}`);
     }
   };
   const remove = async () => {
@@ -1162,6 +1174,12 @@ function DocumentView({ doc }: { doc: DocDetail }) {
       label: t('marking.writeoff.tab'),
       content: <MarkingWriteoffTab doc={doc} canWrite={canWrite} />,
     },
+    // резерв сырья под заказ переработчику (задача 1387): строки, партии и серийные номера резерва
+    doc.type === 'supplier_order' && doc.operation === 'processing' && {
+      id: 'reserve',
+      label: t('docs.processingReserve.tab'),
+      content: <ProcessingReserveTab orderId={doc.id} canWrite={canWrite && doc.status !== 'cancelled'} />,
+    },
     approvalTabVisible(approval.data) && { id: 'approval', label: t('approvals.panel.tab'), content: <ApprovalPanel targetKind="document" objectId={doc.id} /> },
     // вложения документа (docs/architecture/attachments.md)
     { id: 'files', label: t('attachments.tab'), content: <AttachmentsPanel entityType="document" entityId={doc.id} /> },
@@ -1268,6 +1286,13 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             </Menu>
           )}
           <PayControls docId={doc.id} type={doc.type} status={doc.status} />
+          {doc.type === 'supplier_order' && doc.operation === 'processing' && doc.status !== 'cancelled' && <ProcessingReserveActions orderId={doc.id} canWrite={canWrite} />}
+          {canWrite && doc.type === 'supplier_order' && doc.operation === 'processing' && doc.status === 'posted' && (
+            <Button disabled={busy} onClick={() => void createTransfer()}>
+              <Truck size={14} />
+              {t('docs.processingReserve.transferBtn')}
+            </Button>
+          )}
           {doc.type === 'tolling_report' && doc.status === 'posted' && (
             <Button
               onClick={() => {

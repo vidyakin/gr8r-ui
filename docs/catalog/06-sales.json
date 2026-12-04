@@ -39,6 +39,15 @@
       "aiSummary": "Legally binding EDO integration (Kontur.Diadoc REST API, SBIS JSON-RPC, CRPT EDO Lite): outgoing UPD 5.03 XML (including Chestny ZNAK codes) and PDF, browser-based QES signing via CryptoPro with MCHD (003), background status polling, incoming UPD 5.03 parsing with automatic Receipt creation and Buyer Title 2 signing.",
       "uiRoute": "/edo",
       "status": "live"
+    },
+    {
+      "id": "processing-material-reserve",
+      "title": "Резерв сырья под заказ переработчику",
+      "summary": "Заказ поставщику с видом операции «Переработка» резервирует своё сырьё на складе заказа по свободному остатку — с партиями по FEFO и серийными номерами. Передача в переработку подставляет зарезервированное количество, партии и номера, а проведение снимает резерв (отмена проведения возвращает его).",
+      "aiSummary": "Raw-material reservation for a processing supplier order: reserves the free stock of the order warehouse together with FEFO batches and serial numbers; the transfer to the processor takes exactly the reserved quantity, batches and serials, posting the transfer releases the reserve and unposting restores it.",
+      "uiRoute": "/documents",
+      "status": "live",
+      "task": "1387"
     }
   ],
   "architecture": {
@@ -60,7 +69,9 @@
       "edo_documents",
       "edo_events",
       "edo_counterparty_boxes",
-      "edo_sync_runs"
+      "edo_sync_runs",
+      "stock_reservation_batches",
+      "stock_reservation_serials"
     ],
     "workers": [
       "loyalty-expiration",
@@ -68,12 +79,13 @@
     ]
   },
   "codePaths": [
-    "packages/db/src/stock.ts",
-    "packages/db/src/payments.ts",
     "apps/api/src/routes/sales-profit.ts",
-    "packages/db/src/edo/outgoing.ts",
     "packages/db/src/edo/incoming.ts",
-    "packages/db/src/edo/sync.ts"
+    "packages/db/src/edo/outgoing.ts",
+    "packages/db/src/edo/sync.ts",
+    "packages/db/src/payments.ts",
+    "packages/db/src/processing-reserves.ts",
+    "packages/db/src/stock.ts"
   ],
-  "verified": "7d217129dd"
+  "verified": "bbdd07dd89"
 }

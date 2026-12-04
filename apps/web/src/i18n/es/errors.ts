@@ -422,6 +422,7 @@ export const errors: Widen<typeof E> = {
   in_use_holder_required: 'Selecciona quién recibe los bienes: un miembro o un centro de trabajo',
   insufficient_customer_stock: 'No hay suficientes materiales del cliente',
   insufficient_free: 'No hay suficiente stock libre en el almacén',
+  nothing_to_reserve: 'No hay stock libre en el almacén del pedido para reservar',
   transfer_exceeds_norm: 'El traslado supera la norma de la orden de producción con el exceso permitido',
   transfer_component_mismatch: 'La línea no coincide con el material de la orden de producción',
   transfer_component_operation: 'Solo un traslado entre almacenes puede vincularse a una orden de producción',
