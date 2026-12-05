@@ -37,6 +37,17 @@ export type PercentBasis = (typeof PERCENT_BASES)[number];
 export const POOL_SPLIT_MODES = ['equal', 'proportional'] as const;
 export type PoolSplitMode = (typeof POOL_SPLIT_MODES)[number];
 
+/** Виды документов, на которых можно вручную переопределить распределение прибыли (приоритет 1) */
+export const PROFIT_SPLIT_OVERRIDE_TYPES = ['realization', 'customer_order', 'work_order'] as const;
+
+/** Ручное переопределение распределения прибыли на документе: проценты менеджеру и пулу мастеров и способ деления пула.
+    В БД лежит в `documents.profit_split_override` (jsonb) и важнее правил по видам номенклатуры. */
+export interface ProfitSplitOverride {
+  managerPct: number;
+  executorsPct: number;
+  poolSplitMode: PoolSplitMode;
+}
+
 export const DEFAULT_NDFL_RATE = '13';
 export const DEFAULT_INSURANCE_RATE = '30';
 
@@ -71,6 +82,37 @@ export function tripAccrualAmount(qty: string | number, rate: string): string {
   const r = dec(rate);
   if (q <= 0n || r <= 0n) return '0.00';
   return fmt(mul(q, r), 2);
+}
+
+/** Источник процентов распределения прибыли: переопределение документа (приоритет 1) или правило */
+export type ProfitSplitSource = 'override' | 'rule' | 'none';
+
+/** Применённые проценты распределения прибыли по документу или строке */
+export interface AppliedProfitSplit {
+  managerPct: string;
+  executorsPct: string;
+  poolSplitMode: PoolSplitMode;
+  source: ProfitSplitSource;
+}
+
+/** Проценты распределения прибыли: ручное переопределение документа (приоритет 1) важнее правила
+    вида номенклатуры или правила по умолчанию. Нет ответственного менеджера или исполнителей —
+    соответствующая доля не начисляется (ноль), а остаток остаётся компании. */
+export function resolveProfitSplitPcts(
+  override: ProfitSplitOverride | null | undefined,
+  rule: { managerPct: string; executorsPct: string; poolSplitMode: PoolSplitMode } | null | undefined,
+  recipients: { manager: boolean; executors: boolean },
+): AppliedProfitSplit {
+  const base: AppliedProfitSplit = override
+    ? { managerPct: fmt(dec(override.managerPct), 2), executorsPct: fmt(dec(override.executorsPct), 2), poolSplitMode: override.poolSplitMode, source: 'override' }
+    : rule
+      ? { managerPct: fmt(dec(rule.managerPct), 2), executorsPct: fmt(dec(rule.executorsPct), 2), poolSplitMode: rule.poolSplitMode, source: 'rule' }
+      : { managerPct: '0.00', executorsPct: '0.00', poolSplitMode: 'equal', source: 'none' };
+  return {
+    ...base,
+    managerPct: recipients.manager ? base.managerPct : '0.00',
+    executorsPct: recipients.executors ? base.executorsPct : '0.00',
+  };
 }
 
 /** Процент от базы (выручки или маржи): округление до копеек; неположительная база начисления не даёт */

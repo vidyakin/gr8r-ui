@@ -1428,4 +1428,23 @@ export const docs = {
     },
     status: { full: 'Full', partial: 'Partial', none: 'No reserve' },
   },
+
+  /* ----------- ручное переопределение распределения прибыли на документе ----------- */
+  profitOverride: {
+    title: 'Manual profit distribution',
+    manual: 'Set manually for this document',
+    edit: 'Change manually',
+    reset: 'Reset to rules',
+    active: 'Manual distribution is on',
+    inherit: 'Distribution follows the rules',
+    fromOrder: 'Percentages are taken from the customer order',
+    managerPct: 'Manager, %',
+    executorsPct: 'Executors pool, %',
+    companyPct: 'Company, %',
+    poolMode: 'Pool split',
+    modes: { equal: 'Equal', proportional: 'By hours' },
+    saved: 'Manual distribution saved',
+    resetDone: 'Distribution is back to the rules',
+    invalidSum: 'Manager and executors percentages together must not exceed 100',
+  },
 };

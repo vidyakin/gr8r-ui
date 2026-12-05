@@ -6,6 +6,7 @@ import { checkCountryRequisites, countryRequisiteFields, countryTaxSystem, count
 import { COST_DISTRIBUTIONS } from '../cost-closing';
 import { COST_ITEM_KINDS, DOCUMENT_GROUPS, DOCUMENT_OPERATIONS, DOCUMENT_STATUSES, DOCUMENT_TYPES, PRINT_FORMS, TOLLING_ROLES, TRANSFER_OPERATIONS, WAREHOUSE_KINDS } from '../documents';
 import { COMPANY_KINDS } from '../ru';
+import { POOL_SPLIT_MODES } from '../payroll';
 import { clientId, decimal, isoDate, listQuery, queryBool, shortText, toPatch, uuid } from './common';
 import { originCountryDetails } from '../origin-country';
 import { WMS_BIN_TYPES } from '../wms-abc-xyz';
@@ -236,6 +237,21 @@ export const documentLineInput = z
   .refine(l => l.unitFactor === undefined || Number(l.unitFactor) > 0, { message: 'Must be greater than zero', path: ['unitFactor'] });
 export type DocumentLineInput = z.infer<typeof documentLineInput>;
 
+/** Ручное переопределение распределения прибыли на документе (приоритет 1 над правилами по видам номенклатуры).
+    null — распределение по правилам. Сумма процентов менеджеру и пулу мастеров — не больше 100. */
+export const profitSplitOverride = z
+  .object({
+    managerPct: z.number().min(0).max(100),
+    executorsPct: z.number().min(0).max(100),
+    poolSplitMode: z.enum(POOL_SPLIT_MODES),
+  })
+  .refine(v => v.managerPct + v.executorsPct <= 100, { message: 'Sum of manager and executors percent cannot exceed 100', path: ['executorsPct'] })
+  .nullable();
+export type ProfitSplitOverrideInput = z.infer<typeof profitSplitOverride>;
+
+/** Тело PATCH /documents/:id/profit-split-override: проценты или null — сбросить к правилам */
+export const profitSplitOverrideSet = z.object({ profitSplitOverride });
+
 export const documentCreate = z.object({
   id: clientId,
   type: z.enum(DOCUMENT_TYPES),
@@ -279,6 +295,8 @@ export const documentCreate = z.object({
   priceIncludesVat: z.boolean().default(true),
   comment: z.string().max(5000).default(''),
   responsibleId: uuid.nullish(),
+  /** Ручное переопределение распределения прибыли на документе (реализация, заказ покупателя, заказ-наряд) */
+  profitSplitOverride: profitSplitOverride.optional(),
   /** Название основного варианта КП (КП и заказ покупателя, когда вариантов несколько) */
   variantName: z.string().trim().min(1).max(200).nullish(),
   /** Источник привлечения (КП, заказ покупателя, реализация): рекламный источник, кампания, метки utm_* */
