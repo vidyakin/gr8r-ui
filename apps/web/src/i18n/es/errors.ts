@@ -395,6 +395,7 @@ export const errors: Widen<typeof E> = {
   object_parent_cycle: 'No se puede mover una obra dentro de sí misma ni de sus propias subobras',
   invalid_file: 'No se pudo leer el archivo cargado',
   invalid_pct_sum: 'La suma de los porcentajes del gestor y del equipo no puede superar el 100%',
+  document_cancelled: 'El documento está cancelado — esta acción no está disponible',
   sub_act_empty: 'No hay nada que aceptar: añade líneas o materiales al acta del subcontratista',
   sub_act_not_draft: 'El acta del subcontratista ya está procesada: un administrador puede anular primero la aceptación',
   sub_act_exceeds_order: 'La cantidad aceptada supera la cantidad pedida en la orden de subcontratación',
