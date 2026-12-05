@@ -2,7 +2,8 @@
    POST /chat/completions со structured output (json_schema) и температурой 0. Внешняя сеть — только из воркера;
    конфигурация из окружения, runtime-объект подменяется в тестах (как requestHookRuntime). Ошибки сети, 429 и 5xx —
    TransientError: задача повторится по расписанию воркера, остальные ошибки не повторяются вслепую. */
-import { TransientError } from '@erp/shared';
+import { readAiAgentSettings, readSecret, type Db } from '@erp/db';
+import { AI_AGENT_API_KEY, aiAgentSettings, TransientError } from '@erp/shared';
 
 export interface LlmConfig {
   baseUrl: string;
@@ -10,6 +11,8 @@ export interface LlmConfig {
   model: string;
   timeoutMs: number;
 }
+
+const defaultTimeoutMs = () => Math.min(600_000, Math.max(5_000, Number(process.env.AI_TIMEOUT_MS) || 300_000));
 
 /** Конфигурация ИИ из окружения: AI_API_BASE (по умолчанию OpenAI), AI_API_KEY, AI_MODEL, AI_TIMEOUT_MS.
     Нет ключа — null: задача сразу отвечает без разметки, фронт уходит на сопоставление колонок.
@@ -23,10 +26,27 @@ export const llmRuntime: { fetch: (input: string, init?: RequestInit) => Promise
       baseUrl: process.env.AI_API_BASE?.trim() || 'https://api.openai.com/v1',
       apiKey,
       model: process.env.AI_MODEL?.trim() || 'gpt-4o-mini',
-      timeoutMs: Math.min(600_000, Math.max(5_000, Number(process.env.AI_TIMEOUT_MS) || 300_000)),
+      timeoutMs: defaultTimeoutMs(),
     };
   },
 };
+
+/** Конфигурация ИИ для компании с приоритетом: настройки компании (Настройки → ИИ-агент) → общий серверный AI_API_KEY. */
+export async function resolveWorkspaceLlmConfig(db: Db, workspaceId: string): Promise<LlmConfig | null> {
+  const parsed = aiAgentSettings.safeParse(await readAiAgentSettings(db, workspaceId));
+  if (parsed.success) {
+    const apiKey = (await readSecret(db, workspaceId, AI_AGENT_API_KEY))?.trim();
+    if (apiKey) {
+      return {
+        baseUrl: parsed.data.baseUrl,
+        apiKey,
+        model: parsed.data.model,
+        timeoutMs: defaultTimeoutMs(),
+      };
+    }
+  }
+  return llmRuntime.config();
+}
 
 /** JSON-схема строгого вывода (OpenAI strict mode: всё required, доп. свойства запрещены) */
 export interface JsonSchema {
@@ -51,8 +71,8 @@ export interface LlmMessage {
     прокси-провайдеров на non-streaming ответы (~20 с без байтов — соединение сбрасывается), а чуки
     приходят с первых токенов и держат соединение живым. Провайдер без стриминга (вернул обычный JSON)
     тоже поддерживается — смотрим на content-type ответа. */
-export async function chatJson(schema: JsonSchema, messages: LlmMessage[]): Promise<unknown> {
-  const cfg = llmRuntime.config();
+export async function chatJson(schema: JsonSchema, messages: LlmMessage[], configOverride?: LlmConfig): Promise<unknown> {
+  const cfg = configOverride ?? llmRuntime.config();
   if (!cfg) throw new Error('LLM is not configured: AI_API_KEY is not set');
   let res: Response;
   try {

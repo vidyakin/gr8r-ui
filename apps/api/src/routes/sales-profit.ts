@@ -3,10 +3,11 @@
    Себестоимость, валовая прибыль и маржа видны только admin и owner (`canSeeCost`); ABC по прибыли — 403 для остальных. */
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
-import { canSeeCost, computeDocumentProfitSplit, maskSalesAbcReport, maskSalesProfitReport, salesAbcReport, salesProfitReport } from '@erp/db';
-import { idParam, salesAbcQuery, salesProfitQuery } from '@erp/shared';
+import { canSeeCost, computeDocumentProfitSplit, maskSalesAbcReport, maskSalesProfitReport, salesAbcReport, salesProfitReport, setDocumentProfitSplitOverride } from '@erp/db';
+import { idParam, profitSplitOverrideSet, salesAbcQuery, salesProfitQuery } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
 import { hiddenFieldsOf, requireVisibleFields } from '../field-access';
+import { requireRole } from '../middleware';
 import { AppError } from '../errors';
 import type { AppEnv } from '../types';
 import { buildXlsx, type Cell } from '../xlsx';
@@ -94,4 +95,12 @@ export const salesProfitRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     if (!canSeeCost(ctx.role)) throw COST_FORBIDDEN();
     return c.json(await computeDocumentProfitSplit(ctx.db, ctx.workspaceId, c.req.valid('param').id));
+  })
+  // ручное переопределение долей прибыли: только owner и admin, и у проведённого документа тоже —
+  // правка касается распределения прибыли, а не сумм и остатков документа
+  .patch('/:id/profit-split-override', requireRole('admin'), zValidator('param', idParam, validationHook), zValidator('json', profitSplitOverrideSet, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const id = c.req.valid('param').id;
+    await setDocumentProfitSplitOverride(ctx.db, { workspaceId: ctx.workspaceId, memberId: ctx.memberId, role: ctx.role }, id, c.req.valid('json').profitSplitOverride);
+    return c.json(await computeDocumentProfitSplit(ctx.db, ctx.workspaceId, id));
   });

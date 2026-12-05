@@ -71,10 +71,10 @@ export const MODULES: readonly ModuleDef[] = [
   def({
     id: 'production',
     requires: ['trade'],
-    paths: ['/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/order-calculations', '/other-costs', '/material-allocations', '/defect-reasons'],
+    paths: ['/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/order-calculations', '/other-costs', '/material-allocations', '/defect-reasons', '/inward-subcontract'],
     sections: [
       'production', 'suppliers', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
-      'productionResources', 'productionMachinery', 'productionClosing', 'productionWip', 'productionReports', 'otherCosts', 'materialAllocation', 'workCenters', 'defectReasons',
+      'productionResources', 'productionMachinery', 'productionClosing', 'productionWip', 'productionReports', 'otherCosts', 'materialAllocation', 'workCenters', 'defectReasons', 'inwardSubcontract',
     ],
     settings: ['production'],
     jobs: ['production.close_period'],

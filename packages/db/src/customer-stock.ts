@@ -53,6 +53,51 @@ async function lockCustomerBalances(db: Db, workspaceId: string, keys: CustomerS
   return out;
 }
 
+/** Изменение остатков давальческого сырья на произвольные дельты (задача 1386: заказ давальца ведёт свой журнал,
+    а количество на забалансе меняется по тому же ключу). Отрицательные дельты применяются первыми и проверяются
+    по полному ключу, поэтому остаток не уходит в минус и у двух параллельных операций нет общего перерасхода. */
+export async function applyCustomerStockDeltas(db: Db, workspaceId: string, reqs: (CustomerStockKey & { qty: Dec })[]): Promise<void> {
+  if (!reqs.length) return;
+  const state = await lockCustomerBalances(db, workspaceId, reqs);
+  const need = new Map<string, Dec>();
+  const apply = (r: CustomerStockKey & { qty: Dec }) => {
+    const k = keyOf(r);
+    state.set(k, (state.get(k) ?? 0n) + r.qty);
+    if (r.qty < 0n) need.set(k, (need.get(k) ?? 0n) - r.qty);
+  };
+  for (const r of reqs) if (r.qty < 0n) apply(r);
+  const short = [...need.entries()].filter(([k, q]) => q > 0n && (state.get(k) ?? 0n) < 0n);
+  if (short.length) {
+    const parts = short.map(([k, q]) => ({ key: k, needed: q, warehouseId: k.split(':')[0]!, productId: k.split(':')[1]!, ownerCompanyId: k.split(':')[2]! }));
+    const names = await productNames(db, parts.map(p => p.productId));
+    const owners = await companyNames(db, parts.map(p => p.ownerCompanyId));
+    const items = parts.map(p => ({
+      productId: p.productId,
+      warehouseId: p.warehouseId,
+      ownerCompanyId: p.ownerCompanyId,
+      name: names.get(p.productId) ?? p.productId,
+      ownerName: owners.get(p.ownerCompanyId) ?? p.ownerCompanyId,
+      available: fmt((state.get(p.key) ?? 0n) + p.needed, 3),
+      needed: fmt(p.needed, 3),
+    }));
+    throw new DomainError(422, 'insufficient_customer_stock', `Not enough customer materials: ${items.map(i => `${i.name} (${i.ownerName}: available ${i.available}, needed ${i.needed})`).join('; ')}`, { items });
+  }
+  for (const r of reqs) if (r.qty > 0n) apply(r);
+  for (const r of uniqueKeys(reqs)) {
+    await db
+      .update(customerStockBalances)
+      .set({ qty: fmt(state.get(keyOf(r)) ?? 0n, 3), updatedAt: new Date() })
+      .where(
+        and(
+          eq(customerStockBalances.warehouseId, r.warehouseId),
+          eq(customerStockBalances.productId, r.productId),
+          eq(customerStockBalances.ownerCompanyId, r.ownerCompanyId),
+          r.processingOrderId ? eq(customerStockBalances.processingOrderId, r.processingOrderId) : sql`${customerStockBalances.processingOrderId} is null`,
+        ),
+      );
+  }
+}
+
 /** Количество по ключам (без блокировок) — проверки остатка в отчётах и расчётах */
 export async function customerStockQty(db: Db, workspaceId: string, keys: CustomerStockKey[]): Promise<Map<string, Dec>> {
   const uniq = uniqueKeys(keys);

@@ -3,6 +3,7 @@ export * from './constants';
 export * from './schemas';
 export * from './fields';
 export * from './decimal';
+export * from './valuation';
 export * from './bom';
 export * from './expr';
 export * from './parameters';

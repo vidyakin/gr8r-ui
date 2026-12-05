@@ -2,7 +2,7 @@
    Связи — составные внешние ключи (workspace_id, id): запись одного арендатора не сошлётся на запись другого. */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, WMS_BIN_TYPES, type CountryRequisites, type FileRef } from '@erp/shared';
+import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, VALUATION_METHODS, WMS_BIN_TYPES, type CountryRequisites, type FileRef, type ProfitSplitOverride } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products, units } from './catalog';
 import { attachments } from './attachments';
@@ -40,6 +40,8 @@ export const organizations = pgTable(
     stampFile: jsonb('stamp_file').$type<FileRef>(),
     directorSignatureFile: jsonb('director_signature_file').$type<FileRef>(),
     accountantSignatureFile: jsonb('accountant_signature_file').$type<FileRef>(),
+    /** Метод оценки запасов организации (задача 1389): null — из настроек воркспейса, иначе moving_average | fifo | monthly_average */
+    valuationMethod: text('valuation_method', { enum: VALUATION_METHODS }),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -51,6 +53,7 @@ export const organizations = pgTable(
     check('organizations_kind_chk', sql`${t.kind} in ('legal','sole_proprietor','individual')`),
     check('organizations_tax_chk', sql`${t.taxSystem} IN ('osn', 'usn', 'our', 'simplified', 'standard', 'exempt')`),
     check('organizations_vat_chk', sql`${t.defaultVatRate} = 'none' OR ${t.defaultVatRate} ~ '^[0-9]+(\\.[0-9]+)?$'`),
+    check('organizations_valuation_method_chk', sql`${t.valuationMethod} is null or ${t.valuationMethod} in ('moving_average', 'fifo', 'monthly_average')`),
     // одна организация по умолчанию на воркспейс
     uniqueIndex('organizations_default_uq').on(t.workspaceId).where(sql`${t.isDefault} and ${t.archivedAt} is null`),
   ],
@@ -344,6 +347,8 @@ export const documents = pgTable(
     supplierComment: text('supplier_comment').notNull().default(''),
     supplierConfirmedAt: ts('supplier_confirmed_at'),
     responsibleId: uuid('responsible_id'),
+    /** Ручное переопределение распределения прибыли на документе (миграция 0190, приоритет 1 над profit_split_rules) */
+    profitSplitOverride: jsonb('profit_split_override').$type<ProfitSplitOverride | null>(),
     comment: text('comment').notNull().default(''),
     custom: jsonb('custom').$type<Record<string, unknown>>().notNull().default({}),
     postedAt: ts('posted_at'),
@@ -375,6 +380,12 @@ export const documents = pgTable(
     check('documents_marking_retire_reason_chk', sql`${t.markingRetireReason} is null or ${t.markingRetireReason} in ('defect','spoilage','samples','own_needs','loss')`),
     check('documents_state_chk', sql`${t.state} is null or ${t.state} ~ '^[a-z][a-z0-9_]*$'`),
     check('documents_operation_chk', sql`${t.operation} is null or ${t.operation} in ('transfer','in_transit','to_operation','from_operation','assembly','disassembly','processing','from_customer','supplier_refund','from_accountable','other_income','to_supplier','customer_refund','to_accountable','other_expense','money_transfer','salary_payment')`),
+    // ручное переопределение долей прибыли: проценты 0..100, сумма не больше 100
+    check('documents_profit_split_override_chk', sql`${t.profitSplitOverride} is null or (
+      (${t.profitSplitOverride}->>'managerPct')::numeric between 0 and 100
+      and (${t.profitSplitOverride}->>'executorsPct')::numeric between 0 and 100
+      and (${t.profitSplitOverride}->>'managerPct')::numeric + (${t.profitSplitOverride}->>'executorsPct')::numeric <= 100
+      and ${t.profitSplitOverride}->>'poolSplitMode' in ('equal','proportional'))`),
     // перемещение с получателем: склад-получатель задан и отличается от склада-источника
     // (у передачи в эксплуатацию и возврата из неё склада-получателя нет)
     check('documents_transfer_chk', sql`${t.operation} not in ('transfer','in_transit') or (${t.targetWarehouseId} is not null and (${t.operation} = 'transfer' or ${t.targetWarehouseId} <> ${t.warehouseId}))`),

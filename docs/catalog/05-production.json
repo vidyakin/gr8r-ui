@@ -134,6 +134,15 @@
       "task": "#1185"
     },
     {
+      "id": "inward-subcontracting",
+      "title": "Давальческое сырьё: заказы давальца, партии, серийные номера и резерв",
+      "summary": "Полный цикл переработки давальческого сырья: заказ давальца со строками сырья и выпуска, приёмка с партиями и серийными номерами, резерв под заказ вручную и по FEFO, списание в производство, возврат неиспользованного сырья и брака, сверка остатков и журнал движений по заказу, партии и номеру.",
+      "aiSummary": "Full inward subcontracting cycle: a customer order with material and output lines, receipts with batches and serial numbers, reservation (manual or FEFO), consumption into production, returns of unused material and defects, and reconciliation of balances and movements by customer, order, batch and serial number.",
+      "uiRoute": "/production/inward-subcontract",
+      "status": "live",
+      "task": "#1386"
+    },
+    {
       "id": "construction-objects",
       "title": "Подмодуль «Строительство и монтаж» (Объекты)",
       "summary": "Объекты, сметы (включая ИИ-извлечение), бригады, недельные планы работ, смены со списанием материалов и техники, акты КС-2/выполненных работ, субподряд и финпрогноз по объекту.",
@@ -220,5 +229,5 @@
     "packages/db/src/production-operation-jobs.ts",
     "apps/web/src/app/production/OperationJobsTab.tsx"
   ],
-  "verified": "bbdd07dd89"
+  "verified": "3c90c68976"
 }

@@ -26,12 +26,14 @@ import {
   stockPlan,
   FULFIL_TYPES,
   PRODUCTION_OPERATIONS,
+  PROFIT_SPLIT_OVERRIDE_TYPES,
   TRANSFER_OPERATIONS,
   type DocumentLineInput,
   type DocumentType,
   type PrintBank,
   type PrintData,
   type PrintParty,
+  type ProfitSplitOverride,
   type Role,
   type TollingRole,
   type VatRate,
@@ -614,6 +616,8 @@ export interface DocumentCreateInput {
   priceIncludesVat?: boolean;
   comment?: string;
   responsibleId?: string | null;
+  /** Ручное переопределение распределения прибыли (реализация, заказ покупателя, заказ-наряд) */
+  profitSplitOverride?: ProfitSplitOverride | null;
   /** Документ-основание: выпуск производства, из которого сделан документ (списание брака) */
   basedOnId?: string | null;
   /** Сделка CRM: документ создан из неё, контрагент по умолчанию — контрагент сделки */
@@ -770,6 +774,7 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
       priceIncludesVat: input.priceIncludesVat ?? true,
       comment: input.comment ?? '',
       responsibleId: input.responsibleId ?? ctx.memberId,
+      profitSplitOverride: input.profitSplitOverride && (PROFIT_SPLIT_OVERRIDE_TYPES as readonly string[]).includes(input.type) ? input.profitSplitOverride : null,
       custom: input.custom ?? {},
       createdBy: ctx.memberId,
     })
@@ -814,6 +819,8 @@ export interface DocumentPatch {
   priceIncludesVat?: boolean;
   comment?: string;
   responsibleId?: string | null;
+  /** Ручное переопределение распределения прибыли (реализация, заказ покупателя, заказ-наряд) */
+  profitSplitOverride?: ProfitSplitOverride | null;
   /** Название основного варианта КП (КП и заказ покупателя) */
   variantName?: string | null;
   /** Источник привлечения (документы продаж): рекламный источник, кампания, метки utm_* */
@@ -934,6 +941,7 @@ export async function updateDocument(db: Db, ctx: DocCtx, id: string, patch: Doc
   if (patch.priceIncludesVat !== undefined) set.priceIncludesVat = patch.priceIncludesVat;
   if (patch.comment !== undefined) set.comment = patch.comment;
   if (patch.responsibleId !== undefined) set.responsibleId = patch.responsibleId;
+  if (patch.profitSplitOverride !== undefined && (PROFIT_SPLIT_OVERRIDE_TYPES as readonly string[]).includes(type)) set.profitSplitOverride = patch.profitSplitOverride;
   if (patch.variantName !== undefined && hasQuoteVariants(type)) set.variantName = patch.variantName;
   if (ATTRIBUTION_TYPES.includes(type)) {
     if (patch.sourceId !== undefined || patch.campaignId !== undefined) {
@@ -1453,6 +1461,8 @@ export async function createBasedOn(db: Db, ctx: DocCtx, sourceId: string, targe
     // инвестпроект переходит в документ-исполнитель и возврат, если проект ещё принимает документы
     investmentProjectId: src.investmentProjectId && isInvestmentFactType(target) && (await investmentOpen(db, src.investmentProjectId)) ? src.investmentProjectId : null,
     basedOnId: sourceId,
+    // ручное переопределение долей прибыли идёт по цепочке: заказ покупателя → реализация / заказ-наряд
+    profitSplitOverride: (PROFIT_SPLIT_OVERRIDE_TYPES as readonly string[]).includes(target) ? (src.profitSplitOverride ?? undefined) : undefined,
     // источник привлечения идёт по цепочке; чего в основании нет — подставится из сделки и контрагента
     sourceId: src.sourceId ?? undefined,
     campaignId: src.campaignId ?? undefined,

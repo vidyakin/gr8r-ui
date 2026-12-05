@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.2",
-    "nodemailer": "^10.6.0"
+    "nodemailer": "^10.6.0",
+    "pizzip": "^3.3.0"
   }
 }

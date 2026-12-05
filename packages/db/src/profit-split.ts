@@ -1,8 +1,12 @@
-/* Распределение прибыли заказов между менеджерами, пулом мастеров и компанией (с привязкой к видам номенклатуры). */
+/* Распределение прибыли заказов между менеджерами, пулом мастеров и компанией (с привязкой к видам номенклатуры).
+   Приоритет правил: ручное переопределение на документе (`documents.profit_split_override`) → правило вида
+   номенклатуры → правило по умолчанию воркспейса. */
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
-import { dec, fmt, percentAmount, splitExecutorPool, type PoolSplitMode } from '@erp/shared';
+import { dec, fmt, percentAmount, resolveProfitSplitPcts, splitExecutorPool, PROFIT_SPLIT_OVERRIDE_TYPES, type PoolSplitMode, type ProfitSplitOverride, type Role } from '@erp/shared';
+import { canSeeCost } from './cost';
 import type { Db } from './client';
 import { DomainError } from './errors';
+import { recordEvent } from './events';
 import {
   documentLines,
   documents,
@@ -35,6 +39,10 @@ export interface DocumentProfitSplit {
   executors: { memberId: string; memberName: string; amount: string }[];
   executorsTotal: string;
   companyShare: string;
+  /** Ручное переопределение долей, действующее на документ (своё или из заказа-основания); null — распределение по правилам */
+  override: ProfitSplitOverride | null;
+  /** Проценты взяты из документа-основания (заказа покупателя): на самом документе переопределения нет */
+  overrideFromBasedOn: boolean;
   lines: {
     lineId: string;
     productName: string;
@@ -145,6 +153,49 @@ export async function deleteProfitSplitRule(db: Db, id: string): Promise<void> {
   await db.delete(profitSplitRules).where(eq(profitSplitRules.id, id));
 }
 
+/* ---------------- ручное переопределение на документе ---------------- */
+
+/** Задать или снять ручное переопределение долей прибыли на документе. Меняет owner и admin —
+    и у проведённого документа тоже: переопределение не меняет суммы документа, только доли прибыли. */
+export async function setDocumentProfitSplitOverride(
+  db: Db,
+  ctx: { workspaceId: string; memberId: string | null; role?: Role },
+  documentId: string,
+  override: ProfitSplitOverride | null,
+): Promise<void> {
+  if (!canSeeCost(ctx.role)) throw new DomainError(403, 'forbidden', 'Only the owner or an admin can change the profit split override');
+  const [doc] = await db
+    .select({ id: documents.id, type: documents.type, status: documents.status })
+    .from(documents)
+    .where(and(eq(documents.workspaceId, ctx.workspaceId), eq(documents.id, documentId)))
+    .limit(1);
+  if (!doc) throw new DomainError(404, 'not_found', 'Document not found');
+  if (!(PROFIT_SPLIT_OVERRIDE_TYPES as readonly string[]).includes(doc.type)) {
+    throw new DomainError(422, 'invalid_document_type', 'Profit distribution can be overridden on a shipment, a customer order or a work order only');
+  }
+  if (doc.status === 'cancelled') throw new DomainError(409, 'document_cancelled', 'A cancelled document cannot be changed: restore it first');
+  if (override && override.managerPct + override.executorsPct > 100) {
+    throw new DomainError(422, 'invalid_pct_sum', 'Sum of manager and executors percent cannot exceed 100');
+  }
+  await db
+    .update(documents)
+    .set({
+      profitSplitOverride: override
+        ? { managerPct: override.managerPct, executorsPct: override.executorsPct, poolSplitMode: override.poolSplitMode }
+        : null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(documents.workspaceId, ctx.workspaceId), eq(documents.id, documentId)));
+  await recordEvent(db, {
+    workspaceId: ctx.workspaceId,
+    type: 'document.updated',
+    entity: 'document',
+    recordId: documentId,
+    actorId: ctx.memberId,
+    payload: { changes: ['profitSplitOverride'], profitSplitOverride: override },
+  });
+}
+
 /* ---------------- расчёт распределения прибыли по документу и за период ---------------- */
 
 function resolveRule(rules: ProfitSplitRuleRow[], productKindId: string | null, docDate: string): ProfitSplitRuleRow | null {
@@ -198,6 +249,14 @@ export async function computeDocumentProfitSplit(db: Db, workspaceId: string, do
   const [doc] = await db.select().from(documents).where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, documentId))).limit(1);
   if (!doc) throw new DomainError(404, 'not_found', 'Document not found');
 
+  // Переопределение документа — приоритет 1; у реализации без своего переопределения берётся из заказа покупателя
+  const ownOverride = doc.profitSplitOverride ?? null;
+  const inherited = !ownOverride && doc.basedOnId && (doc.type === 'realization' || doc.type === 'work_order')
+    ? (await db.select({ override: documents.profitSplitOverride }).from(documents).where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, doc.basedOnId))).limit(1))[0]?.override ?? null
+    : null;
+  const override = ownOverride ?? inherited ?? null;
+  const overrideFromBasedOn = !ownOverride && override !== null;
+
   const [lines, moves, rules, executorsRaw] = await Promise.all([
     db
       .select({
@@ -238,14 +297,15 @@ export async function computeDocumentProfitSplit(db: Db, workspaceId: string, do
     if (l.productId) costByProduct.delete(l.productId); // не дублировать себестоимость при одинаковом товаре
     const profit = rev - c;
     const rule = resolveRule(rules, l.productKindId ?? null, doc.date);
+    const pcts = resolveProfitSplitPcts(override, rule, { manager: !!doc.responsibleId, executors: executorsRaw.length > 0 });
 
-    const mgrPct = rule && doc.responsibleId ? rule.managerPct : '0';
-    const exePct = rule && executorsRaw.length ? rule.executorsPct : '0';
+    const mgrPct = pcts.managerPct;
+    const exePct = pcts.executorsPct;
     const mgrAmt = profit > 0n ? dec(percentAmount(fmt(profit, 2), mgrPct)) : 0n;
     const exePool = profit > 0n ? dec(percentAmount(fmt(profit, 2), exePct)) : 0n;
 
-    if (exePool > 0n && rule) {
-      for (const s of splitExecutorPool(fmt(exePool, 2), executorsRaw, rule.poolSplitMode)) {
+    if (exePool > 0n) {
+      for (const s of splitExecutorPool(fmt(exePool, 2), executorsRaw, pcts.poolSplitMode)) {
         executorTotals.set(s.memberId, (executorTotals.get(s.memberId) ?? 0n) + dec(s.amount));
       }
     }
@@ -260,7 +320,7 @@ export async function computeDocumentProfitSplit(db: Db, workspaceId: string, do
       lineId: l.id,
       productName: l.productName ?? '—',
       productKindName: l.productKindName ?? null,
-      ruleName: rule?.name ?? null,
+      ruleName: pcts.source === 'rule' ? (rule?.name ?? null) : null,
       revenue: fmt(rev, 2),
       cost: fmt(c, 2),
       profit: fmt(profit, 2),
@@ -283,6 +343,8 @@ export async function computeDocumentProfitSplit(db: Db, workspaceId: string, do
     documentId: doc.id,
     documentNumber: doc.number,
     documentType: doc.type,
+    override,
+    overrideFromBasedOn,
     revenue: fmt(totalRev, 2),
     cost: fmt(totalCost, 2),
     grossProfit: fmt(grossProfit, 2),
@@ -312,8 +374,20 @@ export async function computePeriodProfitShares(
   to: string,
   excludePayrollDocumentId?: string,
 ): Promise<PeriodProfitAllocation[]> {
-  const rules = await db.select().from(profitSplitRules).where(and(eq(profitSplitRules.workspaceId, workspaceId), eq(profitSplitRules.active, true)));
-  if (!rules.length) return [];
+  // Распределять есть чем, если есть правила или ручные переопределения на документах
+  const [hasRules] = await db
+    .select({ id: profitSplitRules.id })
+    .from(profitSplitRules)
+    .where(and(eq(profitSplitRules.workspaceId, workspaceId), eq(profitSplitRules.active, true)))
+    .limit(1);
+  if (!hasRules) {
+    const [hasOverride] = await db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(and(eq(documents.workspaceId, workspaceId), sql`${documents.profitSplitOverride} is not null`))
+      .limit(1);
+    if (!hasOverride) return [];
+  }
 
   const docs = await db
     .select({ id: documents.id, number: documents.number })

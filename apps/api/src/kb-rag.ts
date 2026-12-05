@@ -1,7 +1,7 @@
 /* Гибридный AI RAG для раздела «Документы» (/api/kb/ask): опциональный эмбеддинг запроса,
    поиск чанков под RLS (retrieveKbChunksForRag) и генерация ответа OpenAI-совместимым LLM со сносками [1], [2]. */
-import { retrieveKbChunksForRag, type Db } from '@erp/db';
-import type { KbItemKind } from '@erp/shared';
+import { readAiAgentSettings, readSecret, retrieveKbChunksForRag, type Db } from '@erp/db';
+import { AI_AGENT_API_KEY, aiAgentSettings, type KbItemKind } from '@erp/shared';
 import { AppError } from './errors';
 
 export interface KbRagConfig {
@@ -80,6 +80,24 @@ const SYSTEM_PROMPT = [
   'If the provided sources do not contain enough information to answer the question, explicitly state that.',
 ].join(' ');
 
+async function resolveKbRagConfig(db: Db, wsId: string): Promise<KbRagConfig | null> {
+  const parsed = aiAgentSettings.safeParse(await readAiAgentSettings(db, wsId));
+  if (parsed.success) {
+    const apiKey = (await readSecret(db, wsId, AI_AGENT_API_KEY))?.trim();
+    if (apiKey) {
+      const timeoutMs = Math.min(120_000, Math.max(5_000, Number(process.env.AI_TIMEOUT_MS) || 30_000));
+      return {
+        baseUrl: parsed.data.baseUrl,
+        apiKey,
+        model: parsed.data.model,
+        embeddingModel: process.env.AI_EMBEDDING_MODEL?.trim() || null,
+        timeoutMs,
+      };
+    }
+  }
+  return kbRagRuntime.config();
+}
+
 export async function askKbRag(
   db: Db,
   wsId: string,
@@ -90,7 +108,7 @@ export async function askKbRag(
     history?: KbRagHistoryMessage[] | undefined;
   },
 ): Promise<KbRagResult> {
-  const cfg = kbRagRuntime.config();
+  const cfg = await resolveKbRagConfig(db, wsId);
   if (!cfg) {
     throw new AppError(503, 'ai_not_configured', 'AI assistant is not configured (AI_API_KEY is not set)');
   }

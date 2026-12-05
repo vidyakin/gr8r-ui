@@ -1254,6 +1254,27 @@
       "when": 1799636400000,
       "tag": "0189_production_operation_job_card",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1799722800000,
+      "tag": "0190_profit_split_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1799809200000,
+      "tag": "0191_inward_subcontracting",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1799895600000,
+      "tag": "0192_org_valuation_method",
+      "breakpoints": true
     }
   ]
 }
