@@ -137,8 +137,8 @@ async function loadEntries(db: Db, workspaceId: string, f: SalesProfitFilter): P
            sum(l.net)::numeric(18,2)::text as revenue,
            coalesce(round(sum((l.qty / nullif(l.unit_factor, 0)) * l.price * (l.discount_pct / 100.0)), 2), 0)::numeric(18,2)::text as discount,
            coalesce(sum(lc.cogs), 0)::numeric(18,2)::text as cogs,
-           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce(pr.manager_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as manager_share,
-           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce(pr.executors_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as executors_share
+           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce((d.profit_split_override->>'managerPct')::numeric, pr.manager_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as manager_share,
+           coalesce(sum(case when (l.net - coalesce(lc.cogs, 0)) > 0 then round((l.net - coalesce(lc.cogs, 0)) * coalesce((d.profit_split_override->>'executorsPct')::numeric, pr.executors_pct, 0) / 100.0, 2) else 0 end), 0)::numeric(18,2)::text as executors_share
     from documents d
     join document_lines l on l.workspace_id = d.workspace_id and l.document_id = d.id
     join products p on p.workspace_id = l.workspace_id and p.id = l.product_id
@@ -181,7 +181,11 @@ export async function salesProfitReport(db: Db, workspaceId: string, f: SalesPro
   const groupBy = f.groupBy ?? 'product';
   const [entries, rulesCheck] = await Promise.all([
     loadEntries(db, workspaceId, f),
-    db.execute(sql`select 1 as ok from profit_split_rules where workspace_id = ${workspaceId}::uuid and active = true and (manager_pct > 0 or executors_pct > 0) limit 1`),
+    // доли прибыли: ручное переопределение на документе важнее правил по видам номенклатуры (приоритет 1)
+    db.execute(sql`select 1 as ok from profit_split_rules where workspace_id = ${workspaceId}::uuid and active = true and (manager_pct > 0 or executors_pct > 0)
+                   union all
+                   select 1 as ok from documents where workspace_id = ${workspaceId}::uuid and type in ('realization', 'customer_return', 'customer_order', 'work_order') and profit_split_override is not null
+                   limit 1`),
   ]);
   const hasProfitSplit = (rulesCheck as unknown as { ok: number }[]).length > 0;
   const items = calculateSalesProfit(entries).sort((a, b) => {

@@ -1429,4 +1429,23 @@ export const docs: Widen<typeof D> = {
     },
     status: { full: 'Completa', partial: 'Parcial', none: 'Sin reserva' },
   },
+
+  /* ----------- reparto manual de beneficios en el documento ----------- */
+  profitOverride: {
+    title: 'Reparto manual de beneficios',
+    manual: 'Definir manualmente para este documento',
+    edit: 'Cambiar manualmente',
+    reset: 'Volver a las reglas',
+    active: 'Reparto manual activo',
+    inherit: 'El reparto sigue las reglas',
+    fromOrder: 'Los porcentajes se toman del pedido del cliente',
+    managerPct: 'Gestor, %',
+    executorsPct: 'Equipo, %',
+    companyPct: 'Empresa, %',
+    poolMode: 'Reparto del fondo',
+    modes: { equal: 'A partes iguales', proportional: 'Por horas' },
+    saved: 'Reparto manual guardado',
+    resetDone: 'El reparto vuelve a las reglas',
+    invalidSum: 'La suma de los porcentajes del gestor y del equipo no puede superar 100',
+  },
 };
