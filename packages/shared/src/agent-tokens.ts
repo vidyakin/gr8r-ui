@@ -61,6 +61,8 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/pricing', ['trade']],
   ['/loyalty', ['trade']],
   ['/processing', ['trade']],
+  // Заказы давальца (задача 1386): приёмка, партии, резерв, списание и возврат
+  ['/inward-subcontract', ['production']],
   ['/processor-reports', ['trade']],
   ['/supplier-orders', ['trade']],
   ['/supplier-portal', ['trade']],

@@ -1261,6 +1261,13 @@
       "when": 1799722800000,
       "tag": "0190_profit_split_override",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1799809200000,
+      "tag": "0191_inward_subcontracting",
+      "breakpoints": true
     }
   ]
 }

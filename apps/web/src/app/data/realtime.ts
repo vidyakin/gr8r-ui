@@ -72,6 +72,8 @@ export function useRealtime(ws: string, engine: Engine, enabled = true) {
       // Адресное хранение WMS (задача 1218) и ордерная схема (задача 1219): зоны, стеллажи, ячейки, ордера, задания, волны и остатки
       if (['wms_zone', 'wms_rack', 'wms_putaway_rule', 'wms_product_class', 'wms_order', 'wms_task', 'wms_wave', 'warehouse_bin', 'warehouse', 'document', 'product'].includes(e.entity)) batch.add(['ws', ws, 'wms']);
       if (e.entity === 'document') batch.add(['ws', ws, 'production']);
+      // Заказы давальца (задача 1386): остатки давальца на экране переработки и карточка заказа
+      if (e.entity === 'inward_subcontract_order') batch.add(['ws', ws, 'docs']);
       // Материалы и выпуск по операциям (задача 1388): НЗП операции и карточка заказа — ['ws', id, 'production-orders', …]
       if (e.entity === 'production_operation') batch.add(['ws', ws, 'production-orders']);
       // План производства: карточка, потребности, журнал и «Заказы по плану» — ['ws', id, 'production-plans', …]

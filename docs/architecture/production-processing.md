@@ -74,3 +74,19 @@ API — `apps/api/src/routes/tolling.ts`, клиент — `apps/web/src/app/doc
   себестоимость услуги. Пункт сайдбара в группе складских документов.
 - **Права:** документы переработки и передача в переработку — member и выше (как у остальных документов); себестоимость услуги переработки —
   admin и owner (`maskCost`).
+- **Заказ давальца (задача 1386).** Полный цикл — отдельный экран «Производство → Давальческое сырьё»
+  (`/production/inward-subcontract`), сервис `packages/db/src/inward-subcontracting.ts`, API `/inward-subcontract`,
+  таблицы миграции `0191_inward_subcontracting.sql`: `inward_subcontract_orders` (давалец, договор, склад, статусы
+  `draft | confirmed | in_progress | completed | cancelled`), `inward_subcontract_lines` (сырьё и выпуск),
+  `inward_stock_batches`, `inward_stock_serials` и журнал `inward_stock_moves`.
+  Заказ давальца — не документ, поэтому количества по-прежнему меняются в `customer_stock_balances` по ключу
+  (склад, товар, давалец, без заказа) через `applyCustomerStockDeltas`; заказ, строка, партия и номер живут
+  в детальном журнале. Вид движения `receipt` (+) и `consume`/`return_unused`/`return_defect` (−) — физические,
+  `reserve` (+)/`release_reserve` (−) — только резерв: свободно = остаток − резерв. Приёмка требует номер партии
+  для партионного товара и по номеру на каждую единицу для серийного; резерв раскладывается по партиям FEFO
+  (вручную — по выбранной партии/номеру), списание и возврат сначала снимают резерв заказа, затем берут свободный
+  остаток. Остаток блокируется строкой `customer_stock_balances` (`FOR UPDATE`), поэтому параллельные операции
+  не уводят его в минус; возврат больше остатка запрещён (422 `inward_insufficient_stock`).
+  Сверка `GET /inward-subcontract/report` и журнал `GET /inward-subcontract/movements` показывают приход, списание,
+  возвраты, резерв и остаток по давальцу, заказу и строке; вкладки экрана — заказы и сверка, карточка заказа —
+  строки, партии/номера, действия по статусу и движения.

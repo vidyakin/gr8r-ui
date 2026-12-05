@@ -46,6 +46,7 @@ export const sections: Widen<typeof S> = {
   plm: 'PLM',
   suppliers: 'Proveedores',
   productionOrders: 'Órdenes de producción',
+  inwardSubcontract: 'Materia prima del cliente',
   productionWorkbench: 'Registro de producción',
   productionNeeds: 'Necesidades',
   productionPlans: 'Planes de producción',

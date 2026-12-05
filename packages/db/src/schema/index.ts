@@ -18,6 +18,7 @@ export * from './calendars';
 export * from './planning';
 export * from './services';
 export * from './stockops';
+export * from './inward-subcontracting';
 export * from './automations';
 export * from './serials';
 export * from './sales-plan';
