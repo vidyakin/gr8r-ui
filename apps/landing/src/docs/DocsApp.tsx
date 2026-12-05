@@ -40,7 +40,7 @@ export function DocsApp() {
       <header className="l-head">
         <div className="l-wrap l-head-in">
           <a className="l-brand" href="/">
-            <img className="brand" src="/favicon.svg" width={24} height={24} alt="" />
+            <img className="brand" src="/favicon.svg?v=2" width={24} height={24} alt="" />
             <span>
               Future<b>ERP</b>
             </span>
