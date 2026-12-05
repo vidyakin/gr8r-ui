@@ -2,8 +2,9 @@
    Остаток по (склад, товар) блокируется строкой stock_balances (FOR UPDATE, в порядке ключей — без взаимных блокировок),
    поэтому параллельные проведения не могут уйти в минус одновременно и порядок движений (seq) совпадает с порядком блокировок. */
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import { dec, div, fmt, mul, pctOf, stockIn, stockOut, weightedAvgCost, DOCUMENT_META, DOCUMENT_TYPES, type Dec, type DocumentType, type InventorySettings, type StockState } from '@erp/shared';
+import { dec, div, fmt, mul, pctOf, stockIn, stockOut, weightedAvgCost, monthOf, DEFAULT_VALUATION_METHOD, fifoBalance, fifoIssue, fifoReceipt, monthlyAveragePrice, parseValuationMethod, DOCUMENT_META, DOCUMENT_TYPES, type Dec, type DocumentType, type FifoLayer, type InventorySettings, type StockState, type ValuationMethod } from '@erp/shared';
 import type { Db } from './client';
+import { loadValuationMethods, resolveValuationMethod, hasValuationOverride } from './organizations';
 import { assertMarkingQuantities } from './marking';
 import { DomainError } from './errors';
 import { applySerialMoves, revertSerialEvents } from './serials';
@@ -22,7 +23,7 @@ const uniqueKeys = (keys: StockKey[]): StockKey[] => [...new Map(keys.map(k => [
 
 export async function loadInventorySettings(db: Db, workspaceId: string): Promise<InventorySettings> {
   const [ws] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
-  return { allowNegativeStock: ws?.settings?.allowNegativeStock === true };
+  return { allowNegativeStock: ws?.settings?.allowNegativeStock === true, valuationMethod: parseValuationMethod(ws?.settings?.valuationMethod) };
 }
 
 /** Создаёт недостающие строки остатков и блокирует все нужные; возвращает состояния */
@@ -45,6 +46,28 @@ async function productNames(db: Db, ids: string[]): Promise<Map<string, string>>
   if (!ids.length) return new Map();
   const rows = await db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, ids));
   return new Map(rows.map(r => [r.id, r.name]));
+}
+
+/** FIFO-слои пар (склад, товар) по уже записанным движениям: приходы образуют партии, расходы их снимают.
+    Отдельной таблицы партий нет — слои детерминированно следуют из хронологии stock_moves (цены с корректировками
+    закрытия), поэтому проведение, отмена проведения и закрытие месяца видят одно и то же. */
+async function loadFifoLayers(db: Db, workspaceId: string, keys: StockKey[]): Promise<Map<string, FifoLayer[]>> {
+  const uniq = uniqueKeys(keys);
+  const out = new Map<string, FifoLayer[]>();
+  if (!uniq.length) return out;
+  const rows = await db
+    .select({ warehouseId: stockMoves.warehouseId, productId: stockMoves.productId, qty: stockMoves.qty, cost: effectiveCost })
+    .from(stockMoves)
+    .leftJoin(stockCostAdjustments, and(eq(stockCostAdjustments.workspaceId, stockMoves.workspaceId), eq(stockCostAdjustments.moveId, stockMoves.id)))
+    .where(and(eq(stockMoves.workspaceId, workspaceId), or(...uniq.map(k => and(eq(stockMoves.warehouseId, k.warehouseId), eq(stockMoves.productId, k.productId))))!))
+    .orderBy(asc(stockMoves.seq));
+  for (const r of rows) {
+    const k = keyOf(r);
+    const qty = dec(r.qty);
+    const layers = out.get(k) ?? [];
+    out.set(k, qty >= 0n ? fifoReceipt(layers, qty, dec(r.cost)) : fifoIssue(layers, -qty).layers);
+  }
+  return out;
 }
 
 export interface MoveRequest extends StockKey {
@@ -111,9 +134,11 @@ function replayBatchMoves(moves: { qty: string; cost: string; lineId: string | n
     разбивает расходы товаров с track_batches по партиям FEFO и привязывает приходы к партиям строк */
 export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: string; date: string }, reqs: MoveRequest[], settings: InventorySettings, opts?: { inCost?: (lineId: string | null, outCost: Map<string, Dec>) => Dec | undefined; lineBatches?: Map<string, BatchLineInput> }): Promise<Map<string, Dec>> {
   if (!reqs.length) return new Map();
+  const [head] = await db.select({ organizationId: documents.organizationId }).from(documents)
+    .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, doc.id))).limit(1);
+  // метод оценки запасов задаёт организация документа (иначе — настройка воркспейса, задача 1389)
+  const method = await resolveValuationMethod(db, workspaceId, head?.organizationId ?? null);
   if (reqs.some(r => r.qty % 1_000_000n !== 0n)) {
-    const [head] = await db.select({ organizationId: documents.organizationId }).from(documents)
-      .where(and(eq(documents.workspaceId, workspaceId), eq(documents.id, doc.id)));
     await assertMarkingQuantities(db, workspaceId, head?.organizationId ?? null, reqs);
   }
   // карантин (задача 1186): с карантинного склада нельзя списывать товар; перемещение из карантина разрешено и снимает карантин
@@ -132,6 +157,14 @@ export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: st
   // FEFO читает остатки только под общей блокировкой склада/товара: соседнее проведение
   // должно завершить запись движений до выбора доступных партий.
   reqs = await assignBatches(db, workspaceId, doc, reqs, opts?.lineBatches ?? new Map(), addressable);
+  // FIFO: слои приходов читаются под блокировкой остатков, поэтому параллельное проведение не увидит половину истории
+  const fifoLayers = method === 'fifo' ? await loadFifoLayers(db, workspaceId, reqs) : undefined;
+  /** Списание по FIFO: цена — средневзвешенная по списанным партиям, остаток — из оставшихся слоёв */
+  const fifoOut = (k: string, s: StockState, qty: Dec): { state: StockState; cost: Dec } => {
+    const r = fifoIssue(fifoLayers?.get(k) ?? [], qty);
+    fifoLayers?.set(k, r.layers);
+    return { state: { qty: s.qty - qty, avg: fifoBalance(r.layers).unitCost }, cost: r.cost };
+  };
   const rows: (typeof stockMoves.$inferInsert)[] = [];
   const need = new Map<string, Dec>();
   /** Фактическая цена расхода по строке документа — ею оценивается приход перемещения.
@@ -151,11 +184,16 @@ export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: st
     if (r.direction === 'in') {
       const cost = opts?.inCost?.(r.lineId, outCost) ?? r.cost ?? (r.costFromLine && r.lineId ? (outCostByProduct.get(`${r.lineId}:${r.productId}`) ?? outCost.get(r.lineId)) : undefined) ?? s.avg;
       const next = advance(s, r.qty, cost, r.lineId ? `${k}:${r.lineId}:${r.phase ?? 1}` : undefined);
-      state.set(k, next.state);
+      if (fifoLayers) {
+        // приход образует FIFO-партию; средняя остатка — стоимость оставшихся партий
+        const layers = fifoReceipt(fifoLayers.get(k) ?? [], r.qty, cost);
+        fifoLayers.set(k, layers);
+        state.set(k, { qty: next.state.qty, avg: fifoBalance(layers).unitCost });
+      } else state.set(k, next.state);
       rows.push({ workspaceId, warehouseId: r.warehouseId, productId: r.productId, documentId: doc.id, documentLineId: r.lineId, batchId: r.batchId ?? null, ...trace, qty: fmt(r.qty, 3), cost: fmt(cost, 4), movedAt: doc.date, phase: r.phase ?? 1 });
     } else {
       need.set(k, (need.get(k) ?? 0n) + r.qty);
-      const o = advance(s, -r.qty, 0n);
+      const o = fifoLayers ? fifoOut(k, s, r.qty) : advance(s, -r.qty, 0n);
       state.set(k, o.state);
       // расход порциями FEFO: цена строки — средневзвешенная по порциям (приход перемещения оценивается ею целиком)
       if (r.lineId) {
@@ -200,6 +238,8 @@ export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: st
     const [warehouseId, productId] = k.split(':') as [string, string];
     await db.update(stockBalances).set({ qty: fmt(s.qty, 3), avgCost: fmt(s.avg, 4), updatedAt: new Date() }).where(and(eq(stockBalances.warehouseId, warehouseId), eq(stockBalances.productId, productId)));
   }
+  // FIFO и средняя за месяц: цены уже проведённых движений тех же пар зависят от нового — пересчитываем корректировки
+  if (method !== DEFAULT_VALUATION_METHOD) await recomputeStockCosts(db, workspaceId);
   return outCost;
 }
 
@@ -291,7 +331,7 @@ export async function revertStockMoves(db: Db, workspaceId: string, documentId: 
     throw new DomainError(422, 'stock_conflict', `Cannot unpost: later stock movements need these items (${bad.map(b => names.get(b.productId) ?? b.productId).join(', ')}). Unpost the dependent documents first.`, { productIds: bad.map(b => b.productId) });
   }
   // после закрытия периода средняя держит корректировки: базовый пересчёт выше их не видит, цепочку пересчитываем целиком
-  if (adjusted) await recomputeStockCosts(db, workspaceId);
+  if (adjusted || (await hasValuationOverride(db, workspaceId))) await recomputeStockCosts(db, workspaceId);
 }
 
 /** Пересчёт корректировок себестоимости по всей цепочке движений воркспейса (закрытие периода, этап 6).
@@ -311,9 +351,73 @@ export async function revertStockMoves(db: Db, workspaceId: string, documentId: 
     Так косвенные доходят по цепочке «выпуск → перемещение → выпуск → реализация» до копейки, а отмена закрытия (обнуление
     ownDelta) и повторный пересчёт возвращают всё назад. Воркспейс без корректировок не пересчитывается вовсе.
     НЗП (задача 1137): прибавка промежуточных этапов (материалы смены `alloc_cost` и косвенные закрытия `closing_cost`) доходит
-    до прихода финального этапа тем же проходом (loadAllocationChain). */
+    до прихода финального этапа тем же проходом (loadAllocationChain).
+
+    Метод оценки запасов (задача 1389). Если у организации (или в настройках воркспейса) выбран FIFO или средняя за месяц,
+    расход этого документа оценивается не скользящей средней пары, а методом:
+    - fifo — слои приходов по хронологии: расход снимает самые ранние партии, цена — средневзвешенная по ним;
+    - monthly_average — единая цена месяца (остаток на начало + приходы) / (кол-во на начало + приход);
+    Дальше коррекции и цепочка считаются как обычно (цена минус базовая = корректировка), поэтому читатели себестоимости
+    не меняются, а остаток (stock_balances.avg_cost) держит стоимость оставшихся партий / среднюю месяца. */
 export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<number> {
-  if (!(await hasCostAdjustments(db, workspaceId))) return 0;
+  const { byOrganization, fallback } = await loadValuationMethods(db, workspaceId);
+  const methods = [fallback, ...byOrganization.values()];
+  const overridden = methods.some(m => m !== DEFAULT_VALUATION_METHOD);
+  if (!overridden) return recomputeStockCostsPass(db, workspaceId, { methodOf: () => DEFAULT_VALUATION_METHOD, monthly: null, force: false });
+  // FIFO-слои зависят только от порядка движений — одного прохода достаточно; средняя за месяц ещё и от цен приходов
+  // всего месяца, а те — от корректировок. Поэтому проход повторяется до сходимости: обычно хватает двух
+  const monthlyNeeded = methods.includes('monthly_average');
+  let changed = 0;
+  for (let i = 0; i < 3; i++) {
+    const monthly = monthlyNeeded ? await loadMonthlyAverages(db, workspaceId) : null;
+    const n = await recomputeStockCostsPass(db, workspaceId, { methodOf: m => (m.organizationId ? byOrganization.get(m.organizationId) ?? fallback : fallback), monthly, force: true });
+    changed += n;
+    if (n === 0) break;
+  }
+  return changed;
+}
+
+/** Средневзвешенная цена месяца по каждой паре (склад, товар) и месяцу: `${склад}:${товар}|ГГГГ-ММ`.
+    Считается по записанным движениям с их корректировками. Цены приходов текущего прохода попадут в следующий,
+    поэтому при включённой средней за месяц пересчёт идёт до сходимости (см. recomputeStockCosts). */
+async function loadMonthlyAverages(db: Db, workspaceId: string): Promise<Map<string, Dec>> {
+  const rows = await db
+    .select({ warehouseId: stockMoves.warehouseId, productId: stockMoves.productId, qty: stockMoves.qty, cost: effectiveCost, movedAt: stockMoves.movedAt })
+    .from(stockMoves)
+    .leftJoin(stockCostAdjustments, and(eq(stockCostAdjustments.workspaceId, stockMoves.workspaceId), eq(stockCostAdjustments.moveId, stockMoves.id)))
+    .where(eq(stockMoves.workspaceId, workspaceId))
+    .orderBy(asc(stockMoves.seq));
+  const state = new Map<string, { qty: Dec; avg: Dec; month?: string; openQty: Dec; openValue: Dec; inQty: Dec; inValue: Dec; last: Dec }>();
+  const out = new Map<string, Dec>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    const month = monthOf(r.movedAt);
+    const s = state.get(k) ?? { qty: 0n, avg: 0n, month: undefined, openQty: 0n, openValue: 0n, inQty: 0n, inValue: 0n, last: 0n };
+    if (s.month !== month) {
+      // месяц закрывается: его цена остаётся средней остатка
+      if (s.month !== undefined) s.avg = monthlyAveragePrice(s.openQty, s.openValue, s.inQty, s.inValue, s.last || s.avg);
+      s.month = month;
+      s.openQty = s.qty;
+      s.openValue = mul(s.qty, s.avg);
+      s.inQty = 0n;
+      s.inValue = 0n;
+    }
+    const qty = dec(r.qty);
+    if (qty >= 0n) {
+      s.inQty += qty;
+      s.inValue += mul(qty, dec(r.cost));
+      if (dec(r.cost) > 0n) s.last = dec(r.cost);
+    }
+    s.qty += qty;
+    out.set(`${k}|${month}`, monthlyAveragePrice(s.openQty, s.openValue, s.inQty, s.inValue, s.last || s.avg));
+    state.set(k, s);
+  }
+  return out;
+}
+
+async function recomputeStockCostsPass(db: Db, workspaceId: string, valuation: { methodOf: (m: { organizationId: string | null }) => ValuationMethod; monthly: Map<string, Dec> | null; force: boolean }): Promise<number> {
+  // без корректировок и без выбранного метода пересчитывать нечего
+  if (!valuation.force && !(await hasCostAdjustments(db, workspaceId))) return 0;
   // все остатки воркспейса блокируются до чтения движений: параллельное проведение не проскочит между чтением и записью
   await lockWorkspaceBalances(db, workspaceId);
   const moves = await db
@@ -324,6 +428,8 @@ export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<
       lineId: stockMoves.documentLineId,
       phase: stockMoves.phase,
       type: documents.type,
+      organizationId: documents.organizationId,
+      movedAt: stockMoves.movedAt,
       qty: stockMoves.qty,
       cost: stockMoves.cost,
       own: sql<string>`coalesce(${stockCostAdjustments.ownDelta}, 0)::text`,
@@ -415,18 +521,37 @@ export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<
   const outDeltaByProduct = new Map<string, Dec>();
   let changed = 0;
   const advance = stockMovementAccumulator();
+  /** FIFO-слои по каждой паре: приходы образуют партии, расход снимает самые ранние (задача 1389) */
+  const layersByKey = new Map<string, FifoLayer[]>();
   for (const m of moves) {
     const k = keyOf(m);
     const s = state.get(k) ?? { qty: 0n, avg: 0n };
     const qty = dec(m.qty);
     const base = dec(m.cost);
+    const method = valuation.methodOf(m);
     // своя часть = доли закрытия месяца (ownDelta) + доли доп. расходов и распределения затрат по строке основания
     const own = dec(m.own) + (m.lineId ? (landedByLine.get(m.lineId) ?? 0n) : 0n);
     let delta: Dec;
     if (qty < 0n) {
+      // advance ведёт скользящую среднюю и сбрасывает группировку приходов; при FIFO и средней за месяц цена берётся
+      // из их собственных расчётов — остальное (цепочка удорожаний) работает как раньше
       const o = advance(s, qty, 0n);
-      state.set(k, o.state);
-      delta = r4(o.cost) - base;
+      let cost = o.cost;
+      let next = o.state;
+      if (method === 'fifo') {
+        const r = fifoIssue(layersByKey.get(k) ?? [], -qty);
+        layersByKey.set(k, r.layers);
+        cost = r.cost;
+        next = { qty: o.state.qty, avg: fifoBalance(r.layers).unitCost };
+      } else if (method === 'monthly_average') {
+        const price = valuation.monthly?.get(`${k}|${monthOf(m.movedAt)}`);
+        if (price !== undefined) {
+          cost = price;
+          next = { qty: o.state.qty, avg: price };
+        }
+      }
+      state.set(k, next);
+      delta = r4(cost) - base;
       if (m.lineId) {
         outDelta.set(m.lineId, delta);
         outDeltaByProduct.set(`${m.lineId}:${m.productId}`, delta);
@@ -451,7 +576,12 @@ export async function recomputeStockCosts(db: Db, workspaceId: string): Promise<
       }
       if (m.type === 'production' && m.lineId) chain += allocByLine.get(m.lineId) ?? 0n;
       delta = r4(own + chain);
-      state.set(k, advance(s, qty, base + delta, m.lineId ? `${k}:${m.lineId}:${m.phase}` : undefined).state);
+      // приход образует FIFO-партию по цене с учётом корректировок (нужна даже при средней: метод могли переключить)
+      const price = base + delta;
+      const next = advance(s, qty, price, m.lineId ? `${k}:${m.lineId}:${m.phase}` : undefined);
+      const layers = fifoReceipt(layersByKey.get(k) ?? [], qty, price);
+      layersByKey.set(k, layers);
+      state.set(k, method === 'fifo' ? { qty: next.state.qty, avg: fifoBalance(layers).unitCost } : next.state);
     }
     if (delta === dec(m.delta)) continue;
     changed++;
@@ -590,7 +720,7 @@ export async function revalueMove(db: Db, workspaceId: string, moveId: string, c
     if (dec(m.qty) < 0n && c !== m.cost) await db.update(stockMoves).set({ cost: c }).where(eq(stockMoves.id, m.id));
   }
   await db.update(stockBalances).set({ qty: fmt(r.state.qty, 3), avgCost: fmt(r.state.avg, 4), updatedAt: new Date() }).where(and(eq(stockBalances.warehouseId, key.warehouseId), eq(stockBalances.productId, key.productId)));
-  if (adjusted) await recomputeStockCosts(db, workspaceId);
+  if (adjusted || (await hasValuationOverride(db, workspaceId))) await recomputeStockCosts(db, workspaceId);
 }
 
 /** Себестоимость единицы по каждой строке документа: расходная сторона (у перемещения — цена ушедшего товара) */

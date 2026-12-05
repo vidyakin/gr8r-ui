@@ -2,7 +2,7 @@
    Связи — составные внешние ключи (workspace_id, id): запись одного арендатора не сошлётся на запись другого. */
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, WMS_BIN_TYPES, type CountryRequisites, type FileRef, type ProfitSplitOverride } from '@erp/shared';
+import { COUNTRY_CODES, MARKING_RETIRE_REASON_IDS, VALUATION_METHODS, WMS_BIN_TYPES, type CountryRequisites, type FileRef, type ProfitSplitOverride } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products, units } from './catalog';
 import { attachments } from './attachments';
@@ -40,6 +40,8 @@ export const organizations = pgTable(
     stampFile: jsonb('stamp_file').$type<FileRef>(),
     directorSignatureFile: jsonb('director_signature_file').$type<FileRef>(),
     accountantSignatureFile: jsonb('accountant_signature_file').$type<FileRef>(),
+    /** Метод оценки запасов организации (задача 1389): null — из настроек воркспейса, иначе moving_average | fifo | monthly_average */
+    valuationMethod: text('valuation_method', { enum: VALUATION_METHODS }),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -51,6 +53,7 @@ export const organizations = pgTable(
     check('organizations_kind_chk', sql`${t.kind} in ('legal','sole_proprietor','individual')`),
     check('organizations_tax_chk', sql`${t.taxSystem} IN ('osn', 'usn', 'our', 'simplified', 'standard', 'exempt')`),
     check('organizations_vat_chk', sql`${t.defaultVatRate} = 'none' OR ${t.defaultVatRate} ~ '^[0-9]+(\\.[0-9]+)?$'`),
+    check('organizations_valuation_method_chk', sql`${t.valuationMethod} is null or ${t.valuationMethod} in ('moving_average', 'fifo', 'monthly_average')`),
     // одна организация по умолчанию на воркспейс
     uniqueIndex('organizations_default_uq').on(t.workspaceId).where(sql`${t.isDefault} and ${t.archivedAt} is null`),
   ],

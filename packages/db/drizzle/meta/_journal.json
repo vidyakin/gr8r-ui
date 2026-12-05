@@ -1268,6 +1268,13 @@
       "when": 1799809200000,
       "tag": "0191_inward_subcontracting",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1799895600000,
+      "tag": "0192_org_valuation_method",
+      "breakpoints": true
     }
   ]
 }

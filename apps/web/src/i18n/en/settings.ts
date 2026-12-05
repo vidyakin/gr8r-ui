@@ -555,6 +555,9 @@ export const settings = {
       accountant: 'Chief accountant',
       taxation: 'Taxation',
       defaultVat: 'Default VAT rate',
+      valuation: 'Inventory valuation method',
+      valuationHint: 'How the write-off cost is calculated for this organization\'s documents. “Default” comes from the company settings; changing the method does not revalue closed months until the next cost recompute.',
+      valuationDefault: 'Default (from company settings)',
       defaultOrg: 'Default organization',
       defaultOrgHint: 'New documents are issued by it unless you pick another.',
       bankAccounts: 'Bank accounts',
@@ -651,6 +654,10 @@ export const settings = {
     saved: 'Saved “{name}”',
     added: 'Added “{name}”',
     stockRules: 'Stock rules',
+    valuation: {
+      t: 'Default inventory valuation method',
+      d: 'Used by organizations that have no method of their own. Moving average writes off at the current average; FIFO writes off the earliest receipts first; monthly average revalues every write-off of the month at a single price when the month is closed.',
+    },
     allowNegative: {
       t: 'Allow negative stock',
       d: 'Off by default: posting a shipment or a return to a supplier is refused when there is not enough stock. Turn on to let balances go below zero (average cost then restarts at the next receipt price).',
@@ -903,6 +910,7 @@ export const settings = {
     },
     taxSystem: { osn: 'General (OSN)', usn: 'Simplified (USN)', our: 'General (OUR)', simplified: 'Simplified (910)', standard: 'Standard', exempt: 'Exempt' },
     materialPriceSource: { purchase: 'Purchase price', price: 'Sale price', avg_cost: 'Average warehouse cost' },
+    valuationMethod: { moving_average: 'Moving average', fifo: 'FIFO', monthly_average: 'Monthly average' },
     workOrderStateCategory: {
       new: 'New',
       scheduled: 'Scheduled',

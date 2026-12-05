@@ -3,7 +3,7 @@
    Суммы строк и итоги документа в форме считает та же чистая функция, что и сервер при проведении (computeDocument из @erp/shared). */
 import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DOCUMENT_META, type CompanyKind, type CountryCode, type CountryRequisites, type CountryTaxSystem, type CostDistribution, type CostItemKind, type DefectMode, type DocTemplatePurpose, type DocumentGroup, type DocumentStatus, type DocumentType, type FileRef, type MaterialOwner, type SupplierOrderStatus, type TollingRole, type VatRate, type WarehouseKind, type WasteValuation, type WorkOrderBillingMode, type WorkOrderStateCategory } from '@erp/shared';
+import { DOCUMENT_META, type CompanyKind, type CountryCode, type CountryRequisites, type CountryTaxSystem, type CostDistribution, type CostItemKind, type DefectMode, type DocTemplatePurpose, type DocumentGroup, type DocumentStatus, type DocumentType, type FileRef, type MaterialOwner, type SupplierOrderStatus, type TollingRole, type ValuationMethod, type VatRate, type WarehouseKind, type WasteValuation, type WorkOrderBillingMode, type WorkOrderStateCategory } from '@erp/shared';
 import { hasKey, t, type TKey } from '@/i18n';
 import { toast } from '@/components/ui';
 import type { Tone } from '@/components/ui';
@@ -384,6 +384,8 @@ export interface Organization {
   stampFile: FileRef;
   directorSignatureFile: FileRef;
   accountantSignatureFile: FileRef;
+  /** Метод оценки запасов (задача 1389): null — из настроек воркспейса */
+  valuationMethod: ValuationMethod | null;
   isDefault: boolean;
   createdAt: string;
   archivedAt: string | null;
@@ -584,7 +586,7 @@ export function useCompanyRequisites(id: string | undefined) {
 
 export function useInventorySettings() {
   const ws = useWsId();
-  return useQuery({ queryKey: docsKey(ws, 'inventory-settings'), queryFn: () => call<{ allowNegativeStock: boolean }>(ws, 'GET', '/stock/settings'), staleTime: Infinity });
+  return useQuery({ queryKey: docsKey(ws, 'inventory-settings'), queryFn: () => call<{ allowNegativeStock: boolean; valuationMethod: ValuationMethod }>(ws, 'GET', '/stock/settings'), staleTime: Infinity });
 }
 
 /* ---------------- остатки ---------------- */

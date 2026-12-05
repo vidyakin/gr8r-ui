@@ -11,6 +11,7 @@ import { clientId, decimal, isoDate, listQuery, queryBool, shortText, toPatch, u
 import { originCountryDetails } from '../origin-country';
 import { WMS_BIN_TYPES } from '../wms-abc-xyz';
 import { customData } from './meta';
+import { valuationMethodSchema, type ValuationMethod } from '../valuation';
 
 const nonNeg = (max = 1e13) => decimal.refine(v => Number(v) >= 0 && Number(v) < max, 'Must not be negative');
 const pct = decimal.refine(v => Number(v) >= 0 && Number(v) <= 100, 'Percent must be between 0 and 100');
@@ -53,6 +54,8 @@ const organizationFields = z.object({
   directorTitle: z.string().trim().max(200).default('Генеральный директор'),
   accountantName: z.string().trim().max(200).default(''),
   taxSystem: countryTaxSystem.optional(),
+  /** Метод оценки запасов организации: null — из настроек воркспейса (задача 1389) */
+  valuationMethod: valuationMethodSchema.nullable().optional(),
   /** Ставка НДС по умолчанию для новых строк документов организации */
   defaultVatRate: countryVatRate.optional(),
   stampFile: fileRef.default(null),
@@ -454,9 +457,14 @@ export const salesAbcQuery = z
   .refine(v => v.thresholdA + v.thresholdB <= 100, { message: 'thresholdA + thresholdB must be at most 100' });
 
 /** Настройки склада воркспейса (хранятся в workspaces.settings) */
-export const inventorySettingsUpdate = z.object({ allowNegativeStock: z.boolean() });
+export const inventorySettingsUpdate = z.object({
+  allowNegativeStock: z.boolean().optional(),
+  /** Метод оценки запасов по умолчанию: его берут организации без своего метода (задача 1389); null — сбросить */
+  valuationMethod: valuationMethodSchema.nullable().optional(),
+});
 export interface InventorySettings {
   allowNegativeStock: boolean;
+  valuationMethod: ValuationMethod;
 }
 
 /* ---------------- коды и номенклатура контрагентов (docs/architecture/counterparties.md) ---------------- */

@@ -557,6 +557,9 @@ export const settings: Widen<typeof S> = {
       accountant: 'Contador jefe',
       taxation: 'Régimen fiscal',
       defaultVat: 'Tipo de IVA predeterminado',
+      valuation: 'Método de valoración de existencias',
+      valuationHint: 'Cómo se calcula el coste de las bajas de los documentos de esta organización. «Predeterminado» viene de la configuración de la empresa; cambiar el método no revaloriza los meses cerrados hasta el siguiente recálculo del coste.',
+      valuationDefault: 'Predeterminado (de la configuración de la empresa)',
       defaultOrg: 'Organización predeterminada',
       defaultOrgHint: 'Los nuevos documentos se emiten a su nombre salvo que elija otra.',
       bankAccounts: 'Cuentas bancarias',
@@ -653,6 +656,10 @@ export const settings: Widen<typeof S> = {
     saved: 'Guardado «{name}»',
     added: 'Añadido «{name}»',
     stockRules: 'Reglas de stock',
+    valuation: {
+      t: 'Método de valoración de existencias predeterminado',
+      d: 'Lo usan las organizaciones que no tienen método propio. La media móvil da salida al coste medio actual; FIFO da salida primero a las entradas más antiguas; la media mensual revaloriza todas las salidas del mes a un precio único al cerrar el mes.',
+    },
     allowNegative: {
       t: 'Permitir stock negativo',
       d: 'Desactivado por defecto: al contabilizar un envío o una devolución al proveedor se rechaza si no hay suficiente stock. Actívelo para permitir saldos por debajo de cero (el coste promedio se reinicia entonces al precio de la siguiente recepción).',
@@ -905,6 +912,7 @@ export const settings: Widen<typeof S> = {
     },
     taxSystem: { osn: 'General (OSN)', usn: 'Simplificado (USN)', our: 'General (OUR)', simplified: 'Simplificado (910)', standard: 'Estándar', exempt: 'Exento' },
     materialPriceSource: { purchase: 'Precio de compra', price: 'Precio de venta', avg_cost: 'Coste promedio de almacén' },
+    valuationMethod: { moving_average: 'Media móvil', fifo: 'FIFO', monthly_average: 'Media mensual' },
     workOrderStateCategory: {
       new: 'Nuevo',
       scheduled: 'Programado',
