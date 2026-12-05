@@ -82,6 +82,7 @@ export async function chatJson(schema: JsonSchema, messages: LlmMessage[], confi
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0,
+        max_tokens: Math.min(65_536, Math.max(1024, Number(process.env.AI_MAX_TOKENS) || 8192)),
         stream: true,
         messages,
         response_format: { type: 'json_schema', json_schema: { name: 'result', strict: true, schema } },
@@ -95,29 +96,45 @@ export async function chatJson(schema: JsonSchema, messages: LlmMessage[], confi
   if (!res.ok) throw new Error(`LLM responded ${res.status}: ${(await res.text()).slice(0, 300)}`);
   // чтение потока — отдельно от разбора JSON: обрыв сети/таймаут посреди генерации повторяемы
   // (медленный провайдер — обычное дело), а вот кривой JSON модели повторять бессмысленно
-  let raw: string | unknown;
+  let out: LlmRawOutput;
   try {
-    raw = (res.headers.get('content-type') ?? '').includes('text/event-stream') ? await readSseContent(res) : await readJsonContent(res);
+    out = (res.headers.get('content-type') ?? '').includes('text/event-stream') ? await readSseContent(res) : await readJsonContent(res);
   } catch (e) {
     throw new TransientError(`LLM stream failed: ${e instanceof Error ? e.message : String(e)}`);
   }
-  let content: unknown = raw;
-  if (typeof raw === 'string') {
+  let content: unknown = out.content;
+  if (typeof out.content === 'string') {
+    if (!out.content.trim()) {
+      throw new Error(`LLM returned empty response (model=${cfg.model}, finish=${out.finishReason ?? 'none'})`);
+    }
     try {
-      content = parseLlmJson(raw);
+      content = parseLlmJson(out.content);
     } catch (e) {
-      throw new Error(`LLM returned malformed JSON: ${e instanceof Error ? e.message : String(e)}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      const clean = out.content.replace(/\s+/g, ' ').trim();
+      const head = clean.slice(0, 80);
+      const tail = clean.length > 80 ? clean.slice(-80) : '';
+      const suffix = `model=${cfg.model}, finish=${out.finishReason ?? 'none'}, len=${out.content.length}, head=${JSON.stringify(head)}${tail ? `, tail=${JSON.stringify(tail)}` : ''}`;
+      if (out.finishReason === 'length') {
+        throw new Error(`LLM response truncated by token limit (${suffix})`);
+      }
+      throw new Error(`LLM returned malformed JSON: ${msg} (${suffix})`);
     }
   }
-  if (content === null || typeof content !== 'object') throw new Error('LLM returned no JSON object');
+  if (content === null || typeof content !== 'object') throw new Error(`LLM returned no JSON object (model=${cfg.model}, finish=${out.finishReason ?? 'none'})`);
   return content;
+}
+
+interface LlmRawOutput {
+  content: string | unknown;
+  finishReason: string | null;
 }
 
 /** Разбор JSON из ответа модели: снимает markdown-обёртку ```json ... ``` и лишний текст вокруг объекта */
 export function parseLlmJson(raw: string): unknown {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = (fenced ? fenced[1]! : trimmed).trim();
+  const candidate = (fenced ? fenced[1]! : trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '')).trim();
   try {
     return JSON.parse(candidate);
   } catch (firstErr) {
@@ -135,17 +152,36 @@ export function parseLlmJson(raw: string): unknown {
 }
 
 /** Обычный (нестриминговый) ответ: сырое content из choices[0].message (строка или уже объект) */
-async function readJsonContent(res: Response): Promise<string | unknown> {
-  const body = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
-  return body.choices?.[0]?.message?.content ?? null;
+async function readJsonContent(res: Response): Promise<LlmRawOutput> {
+  const body = (await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: string | null }[] };
+  return {
+    content: body.choices?.[0]?.message?.content ?? null,
+    finishReason: body.choices?.[0]?.finish_reason ?? null,
+  };
 }
 
 /** SSE-поток OpenAI-совместимого API: накопление choices[0].delta.content до [DONE] */
-async function readSseContent(res: Response): Promise<string> {
+async function readSseContent(res: Response): Promise<LlmRawOutput> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
   let content = '';
+  let finishReason: string | null = null;
+  const consumeLine = (rawLine: string): boolean => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return false; // keep-alive и комментарии пропускаем
+    const data = line.slice(5).trim();
+    if (data === '[DONE]') return true;
+    try {
+      const parsed = JSON.parse(data) as { choices?: { delta?: { content?: string }; finish_reason?: string | null }[] };
+      const choice = parsed.choices?.[0];
+      if (choice?.delta?.content) content += choice.delta.content;
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+    } catch {
+      // обрыв посреди JSON-чанка не должен ронять весь ответ
+    }
+    return false;
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -153,16 +189,10 @@ async function readSseContent(res: Response): Promise<string> {
     const lines = buf.split('\n');
     buf = lines.pop() ?? '';
     for (const line of lines) {
-      if (!line.startsWith('data: ')) continue; // keep-alive и комментарии пропускаем
-      const data = line.slice(6);
-      if (data === '[DONE]') return content;
-      try {
-        const delta = (JSON.parse(data) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content;
-        if (delta) content += delta;
-      } catch {
-        // обрыв посреди JSON-чанка не должен ронять весь ответ: следующий кусок допарсится
-      }
+      if (consumeLine(line)) return { content, finishReason };
     }
   }
-  return content;
+  buf += dec.decode();
+  if (buf.trim()) consumeLine(buf);
+  return { content, finishReason };
 }
