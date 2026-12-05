@@ -104,13 +104,34 @@ export async function chatJson(schema: JsonSchema, messages: LlmMessage[], confi
   let content: unknown = raw;
   if (typeof raw === 'string') {
     try {
-      content = JSON.parse(raw);
+      content = parseLlmJson(raw);
     } catch (e) {
       throw new Error(`LLM returned malformed JSON: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   if (content === null || typeof content !== 'object') throw new Error('LLM returned no JSON object');
   return content;
+}
+
+/** Разбор JSON из ответа модели: снимает markdown-обёртку ```json ... ``` и лишний текст вокруг объекта */
+export function parseLlmJson(raw: string): unknown {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = (fenced ? fenced[1]! : trimmed).trim();
+  try {
+    return JSON.parse(candidate);
+  } catch (firstErr) {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        // пробрасываем исходную ошибку парсинга
+      }
+    }
+    throw firstErr;
+  }
 }
 
 /** Обычный (нестриминговый) ответ: сырое content из choices[0].message (строка или уже объект) */
