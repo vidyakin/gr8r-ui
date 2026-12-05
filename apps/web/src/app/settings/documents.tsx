@@ -2,7 +2,7 @@
    ссылкой), склады — места хранения; здесь же настройка «разрешить отрицательный остаток». Меняет admin и выше. */
 import * as React from 'react';
 import { Archive, Building2, Plus, Star, Tags, Warehouse as WarehouseIcon } from 'lucide-react';
-import { COST_DISTRIBUTIONS, COST_DISTRIBUTION_LABELS, getCountryPack, type CostDistribution, type CostItemKind, type FileRef, type CountryCode, type CountryRequisites, type WarehouseKind } from '@erp/shared';
+import { COST_DISTRIBUTIONS, COST_DISTRIBUTION_LABELS, VALUATION_METHODS, VALUATION_METHOD_LABELS, getCountryPack, type CostDistribution, type CostItemKind, type FileRef, type CountryCode, type CountryRequisites, type ValuationMethod, type WarehouseKind } from '@erp/shared';
 import { Alert, Badge, Button, ConfirmDialog, Dialog, DialogClose, DialogContent, EmptyState, Field, IconButton, Input, Select, Skeleton, Switch, Tab, Tabs, TabsContent, TabsList, toast } from '@/components/ui';
 import { useCompanies, useIsAdmin } from '../catalog/data';
 import { BankAccountsEditor, CountryField, CountryRequisiteFields, RequisitesFields, checkCountryRequisiteFields, checkRequisites, type RequisitesValue } from '../docs/requisites';
@@ -14,7 +14,7 @@ import { SettingsHead, SRow, Toggle } from './parts';
 import { t as tFn, hasKey, useT, type TKey } from '@/i18n';
 
 /** Подпись значения из settings.enums.* с локальным fallback (для случая, когда справочник шире словаря) */
-function enumLabel(group: 'costItem' | 'warehouseKind' | 'costDistribution' | 'taxSystem' | 'materialPriceSource' | 'workOrderStateCategory', value: string, fallback: string): string {
+function enumLabel(group: 'costItem' | 'warehouseKind' | 'costDistribution' | 'taxSystem' | 'materialPriceSource' | 'workOrderStateCategory' | 'valuationMethod', value: string, fallback: string): string {
   const key = `settings.enums.${group}.${value}`;
   return hasKey(key) ? tFn(key as TKey) : fallback;
 }
@@ -139,6 +139,8 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
     accountantName: org?.accountantName ?? '',
     taxSystem: org?.taxSystem ?? pack.taxSystems[0]!,
     defaultVatRate: org?.defaultVatRate ?? pack.defaultVatRate,
+    /** Пустая строка — «как в настройках компании» (в запрос уходит null) */
+    valuationMethod: (org?.valuationMethod ?? '') as ValuationMethod | '',
     isDefault: org?.isDefault ?? false,
   });
   const [req, setReq] = React.useState<RequisitesValue>({ kind: org?.kind ?? 'legal', inn: org?.inn ?? '', kpp: org?.kpp ?? '', ogrn: org?.ogrn ?? '', legalAddress: org?.legalAddress ?? '', actualAddress: org?.actualAddress ?? '' });
@@ -169,7 +171,7 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
     // ошибки только в полях «Основного» — показать вкладку с ними
     if (Object.keys(errs).length) return setTab('main');
     setBusy(true);
-    const body = { ...f, country, requisites, name: f.name.trim(), fullName: f.fullName.trim() || f.name.trim(), ...req, stampFile: fileBody(stamp), directorSignatureFile: fileBody(dirSig), accountantSignatureFile: fileBody(accSig) };
+    const body = { ...f, country, requisites, name: f.name.trim(), fullName: f.fullName.trim() || f.name.trim(), valuationMethod: f.valuationMethod || null, ...req, stampFile: fileBody(stamp), directorSignatureFile: fileBody(dirSig), accountantSignatureFile: fileBody(accSig) };
     const r = org ? await api('PATCH', `/organizations/${org.id}`, body) : await api('POST', '/organizations', body);
     setBusy(false);
     if (!r) return;
@@ -248,6 +250,19 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
                   {p => <Select id={p.id} value={f.defaultVatRate} onValueChange={v => setF({ ...f, defaultVatRate: v })} options={pack.vatRates.map(v => ({ value: v, label: vatLabel(pack, v) }))} />}
                 </Field>
               </div>
+              <Field label={t('settings.organizations.fields.valuation')} hint={t('settings.organizations.fields.valuationHint')}>
+                {p => (
+                  <Select
+                    id={p.id}
+                    value={f.valuationMethod}
+                    onValueChange={v => setF({ ...f, valuationMethod: v as ValuationMethod | '' })}
+                    options={[
+                      { value: '', label: t('settings.organizations.fields.valuationDefault') },
+                      ...VALUATION_METHODS.map(m => ({ value: m, label: enumLabel('valuationMethod', m, VALUATION_METHOD_LABELS[m]) })),
+                    ]}
+                  />
+                )}
+              </Field>
               <SRow t={t('settings.organizations.fields.defaultOrg')} d={t('settings.organizations.fields.defaultOrgHint')}>
                 <Toggle checked={f.isDefault} label={t('settings.organizations.fields.defaultOrg')} onChange={v => setF({ ...f, isDefault: v })} />
               </SRow>
@@ -505,6 +520,18 @@ export function WarehousesSection({ title }: { title: string }) {
             label={t('settings.warehouses.allowNegative.t')}
             onChange={v => void api('PATCH', '/stock/settings', { allowNegativeStock: v }).then(() => settings.refetch())}
             notify={t('settings.warehouses.stockRuleSaved')}
+          />
+        </SRow>
+        <SRow t={t('settings.warehouses.valuation.t')} d={t('settings.warehouses.valuation.d')}>
+          <Select
+            aria-label={t('settings.warehouses.valuation.t')}
+            value={settings.data?.valuationMethod ?? 'moving_average'}
+            onValueChange={v => void api('PATCH', '/stock/settings', { valuationMethod: v }).then(r => {
+              if (!r) return;
+              settings.refetch();
+              toast(t('settings.warehouses.stockRuleSaved'));
+            })}
+            options={VALUATION_METHODS.map(m => ({ value: m, label: enumLabel('valuationMethod', m, VALUATION_METHOD_LABELS[m]) }))}
           />
         </SRow>
         {!isAdmin && (
