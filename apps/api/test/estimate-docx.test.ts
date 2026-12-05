@@ -207,6 +207,46 @@ describe('docx: маршруты импорта сметы', () => {
     }
   });
 
+  test('настройки ИИ компании имеют приоритет над общим AI_API_KEY', async () => {
+    const realConfig = llmRuntime.config;
+    const realFetch = llmRuntime.fetch;
+    llmRuntime.config = () => ({ baseUrl: 'https://global.llm.test/v1', apiKey: 'global-key', model: 'global-model', timeoutMs: 5000 });
+    let capturedUrl = '';
+    let capturedAuth = '';
+    let capturedModel = '';
+    llmRuntime.fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedAuth = String((init?.headers as Record<string, string> | undefined)?.authorization ?? '');
+      capturedModel = JSON.parse(String(init?.body ?? '{}')).model;
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ mapping: { name: 1, qty: 2, unit: 3, price: 4, sum: 5, section: null, code: null, workType: null }, rows: [{ rowNo: 3, kind: 'item', name: 'Труба', qty: 10, unit: 'м', price: 100, sum: 1000 }] }) } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    try {
+      const save = await owner.put('/ai-agent/settings', {
+        baseUrl: 'https://company.llm.test/v1',
+        model: 'company-model',
+        apiKey: 'company-secret-key',
+      });
+      expect(save.status).toBe(200);
+      const res = await owner.post('/estimates/import/document', { fileName: 'смета.docx', data: b64(docx(SMETA)), estimateId });
+      await drainJobs();
+      const status = await owner.get(`/estimates/import/${res.body.id}`);
+      expect(status.body.status).toBe('done');
+      expect(status.body.aiError).toBeNull();
+      expect(capturedUrl).toBe('https://company.llm.test/v1/chat/completions');
+      expect(capturedAuth).toBe('Bearer company-secret-key');
+      expect(capturedModel).toBe('company-model');
+    } finally {
+      await owner.put('/ai-agent/settings', { baseUrl: 'https://company.llm.test/v1', model: 'company-model', apiKey: null });
+      llmRuntime.config = realConfig;
+      llmRuntime.fetch = realFetch;
+    }
+  });
+
   test('не-docx имя и битое содержимое — 422 import_file_invalid', async () => {
     expect((await owner.post('/estimates/import/document', { fileName: 'смета.xlsx', data: b64(docx(SMETA)) })).status).toBe(422);
     const broken = await owner.post('/estimates/import/document', { fileName: 'x.docx', data: Buffer.from('garbage').toString('base64') });

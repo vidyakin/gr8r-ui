@@ -7,7 +7,7 @@ import { DELIVERY_CARRIER_TRACK_JOB, DELIVERY_NOTIFY_JOB, FIELD_TYPES, renderPri
 import { IC_SYNC_JOB, registerIcChange, loadRequestForHook, markRequestHookSent, MARKING_POLL_DOCUMENT_JOB, MARKING_POLL_ORDER_JOB } from '@erp/db';
 import { runCarrierTrackJob } from './delivery-carriers';
 import { extractEstimateRegions, extractEstimateRows } from './ai/estimate-extract';
-import { llmRuntime } from './ai/llm';
+import { resolveWorkspaceLlmConfig } from './ai/llm';
 import { sync1cChannel } from './integrations-1c-sync';
 import { runClosePeriod } from './production-closing';
 import { MARKING_POLL_MAX_TRIES, runMarkingPollOrder, scheduleMarkingPoll } from './marking-orders';
@@ -307,15 +307,16 @@ export const jobHandlers: Record<string, (job: JobRow, h: JobContext) => Promise
         await saveEstimateImportAi(db, job.workspaceId!, importId, result, error);
         if (p.regions) await db.update(jobs).set({ payload: { importId } }).where(eq(jobs.id, job.id));
       });
-    if (!llmRuntime.config()) {
+    const cfg = await h.read(db => resolveWorkspaceLlmConfig(db, job.workspaceId!));
+    if (!cfg) {
       await save(null, 'AI is not configured: set AI_API_KEY');
       return;
     }
     let result;
     try {
       result = p.regions
-        ? await extractEstimateRegions(p.regions, row.hint)
-        : await extractEstimateRows(row.table as EstimateTableFile, row.hint);
+        ? await extractEstimateRegions(p.regions, row.hint, cfg)
+        : await extractEstimateRows(row.table as EstimateTableFile, row.hint, cfg);
     } catch (e) {
       if (e instanceof TransientError && job.attempts < job.maxAttempts) throw e;
       await save(null, (e instanceof Error ? e.message : String(e)).slice(0, 500));
