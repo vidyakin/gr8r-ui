@@ -1,9 +1,18 @@
-# Gr8r UI
+# FutureERP
 
-Приложение [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio) (бесплатный шаблон Setproduct), перенесённая на React.
-Внешний вид, токены и CSS взяты из оригинала. Поведение, которое в оригинале было написано вручную (меню, выпадающие списки,
+Многоарендная платформа для производственных и сервисных компаний: задачи и проекты, CRM, каталог, документы продаж и закупок,
+склад, производство, услуги, деньги, транспорт, автоматизации, конструктор сущностей.
+
+- Цель, ниши и границы продукта — [docs/vision.md](docs/vision.md)
+- Устройство и принятые решения — [docs/architecture.md](docs/architecture.md) (оглавление разделов `docs/architecture/`)
+- Что сделано по этапам и что отложено — [docs/architecture/stages.md](docs/architecture/stages.md)
+- Журнал доработок — [docs/changelog.md](docs/changelog.md), паспорта модулей — [docs/features-matrix.md](docs/features-matrix.md)
+
+Интерфейс собран на UI-ките [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio) (бесплатный шаблон Setproduct), перенесённом на React:
+внешний вид, токены и CSS взяты из оригинала. Поведение, которое в оригинале было написано вручную (меню, выпадающие списки,
 диалоги, тултипы, табы, фокус и клавиатура), теперь берут на себя примитивы [Radix](https://www.radix-ui.com).
 Проект совместим с [shadcn/ui](https://ui.shadcn.com): компоненты, добавленные через `npx shadcn add …` (из `apps/web`), сразу выглядят как Gr8r.
+Разделы «Компоненты», «Тема», «Как добавлять готовые компоненты shadcn» и «Как написать свой компонент» ниже описывают этот кит.
 
 ![Home](docs/preview-home.png)
 
@@ -27,16 +36,20 @@ bun test           # тесты бэкенда (нужен PostgreSQL, см. «�
 
 ## Бэкенд
 
-Этапы 1–6 (фундамент, фронтенд на API, конструктор сущностей, каталог и производство, документы и склад, автоматизации): Bun + Hono + PostgreSQL 16 + Drizzle + Zod. Решения и их обоснование — в [docs/architecture.md](docs/architecture.md).
+Бэкенд: Bun + Hono + PostgreSQL 16 + Drizzle + Zod. Первые шесть этапов (фундамент, фронтенд на API, конструктор сущностей, каталог и производство,
+документы и склад, автоматизации) закрыты, дальше платформа расширялась модулями — полный список в [docs/architecture/stages.md](docs/architecture/stages.md).
+Решения и их обоснование — в [docs/architecture.md](docs/architecture.md).
 
 ```
 apps/
   web/        фронтенд (React + Vite)
   api/        HTTP API (Hono) + WebSocket /ws
   worker/     фоновый цикл: очередь jobs и outbox events на FOR UPDATE SKIP LOCKED, движок автоматизаций (src/flows)
+  landing/    статический сайт (Astro) — отдельное приложение со своим доменом, в стек не входит
 packages/
   shared/     доменные типы, zod-схемы API, схема значений из полей конструктора (fields.ts), константы, демо-данные (их использует и фронтенд, и сид БД)
   db/         drizzle-схема, SQL-миграции (drizzle/), RLS, uuid v7, сид, утилиты администрирования
+  docs/       разбор, каталог, поиск и рендер статей пользовательской документации (общий код apps/web и apps/landing)
 test/         preload для bun test (пересоздаёт тестовую БД)
 scripts/      dev.ts (api + worker + web), smoke.ts (сквозной сценарий против запущенного API)
 docker/       nginx.conf для контейнера web
