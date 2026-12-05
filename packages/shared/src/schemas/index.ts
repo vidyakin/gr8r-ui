@@ -5,6 +5,7 @@ export * from './crm';
 export * from './meta';
 export * from './catalog';
 export * from './production';
+export * from './inward-subcontracting';
 export * from './documents';
 export * from './landed-costs';
 export * from './cost-allocations';

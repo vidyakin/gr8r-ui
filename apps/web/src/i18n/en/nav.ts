@@ -44,6 +44,7 @@ export const sections = {
   plm: 'PLM',
   suppliers: 'Suppliers',
   productionOrders: 'Production orders',
+  inwardSubcontract: 'Inward subcontracting',
   productionWorkbench: 'Production release',
   productionNeeds: 'Needs',
   productionPlans: 'Production plans',

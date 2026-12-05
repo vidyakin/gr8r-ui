@@ -28,6 +28,7 @@ export * from './wms-orders-gen';
 export * from './wms-tasks';
 export * from './wms-waves';
 export * from './customer-stock';
+export * from './inward-subcontracting';
 export * from './cost';
 export * from './modules';
 export * from './automations';
