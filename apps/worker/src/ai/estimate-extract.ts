@@ -43,8 +43,8 @@ const RESULT_SCHEMA: JsonSchema = {
           kind: { type: 'string', enum: [...ESTIMATE_ITEM_KINDS] },
           name: { type: 'string' },
           unit: nullable('string'),
-          qty: { type: 'number' },
-          price: { type: 'number' },
+          qty: nullable('number'),
+          price: nullable('number'),
           costPrice: nullable('number'),
           laborHours: nullable('number'),
           skip: { type: 'boolean' },
@@ -59,24 +59,43 @@ const RESULT_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
-/** Приёмка ответа модели: числа приходят числами, null — пропущенные поля */
+/** Мягкий разбор числа от любой LLM: принимает number, строку ("1 234,5"), null/undefined/пустую строку */
+const optNum = z.preprocess(v => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string') {
+    const cleaned = v.replace(/\s+/g, '').replace(',', '.');
+    if (!cleaned) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}, z.number().finite().nullable());
+
+const optInt = z.preprocess(v => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(String(v).trim());
+  return Number.isInteger(n) ? n : null;
+}, z.number().int().nullable());
+
+/** Приёмка ответа модели: числа приходят числами или строками, null/отсутствующие поля допустимы */
 const llmResult = z.object({
-  mapping: z.record(z.string(), z.number().int().nullable()),
+  mapping: z.record(z.string(), optInt).optional().default({}),
   rows: z
     .object({
-      rowNo: z.number().int().min(1),
+      rowNo: optInt,
       // у документов Word страниц нет: модель вернёт null, но принимаем и отсутствие поля
-      page: z.number().int().nullish(),
-      section: z.string().nullable(),
-      kind: z.string().nullable(),
-      name: z.string(),
-      unit: z.string().nullable(),
-      qty: z.number().finite(),
-      price: z.number().finite(),
-      costPrice: z.number().finite().nullable(),
-      laborHours: z.number().finite().nullable(),
-      skip: z.boolean(),
-      skipReason: z.string().nullable(),
+      page: optInt,
+      section: z.string().nullish(),
+      kind: z.string().nullish(),
+      name: z.string().nullish(),
+      unit: z.string().nullish(),
+      qty: optNum,
+      price: optNum,
+      costPrice: optNum,
+      laborHours: optNum,
+      skip: z.boolean().nullish(),
+      skipReason: z.string().nullish(),
     })
     .array(),
 });
@@ -165,14 +184,14 @@ export async function extractEstimateRegions(regions: EstimatePdfRegion[], hint:
 function readResult(value: unknown): EstimateAiResult {
   const raw = llmResult.parse(value);
   const rows = raw.rows
-    .filter(r => r.name.trim() !== '')
+    .filter(r => (r.name ?? '').trim() !== '')
     .slice(0, 2000)
-    .map(r => ({
-      rowNo: r.rowNo,
+    .map((r, idx) => ({
+      rowNo: r.rowNo && r.rowNo >= 1 ? r.rowNo : idx + 1,
       page: r.page && r.page > 0 ? r.page : undefined,
       section: r.section?.trim().slice(0, 200) || undefined,
       kind: (ESTIMATE_ITEM_KINDS as readonly string[]).includes(r.kind ?? '') ? (r.kind as EstimateAiResult['rows'][number]['kind']) : undefined,
-      name: r.name.trim().slice(0, 500),
+      name: (r.name ?? '').trim().slice(0, 500),
       unit: r.unit?.trim().slice(0, 20) || undefined,
       qty: num(r.qty) ?? '0',
       price: num(r.price) ?? '0',
