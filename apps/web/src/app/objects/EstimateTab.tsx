@@ -967,6 +967,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
   const [map, setMap] = React.useState<Record<ImportField, number | ''>>({ section: '', kind: '', name: '', unit: '', qty: '', price: '', costPrice: '', laborHours: '' });
   // разметка ИИ документа: строки ревью или null — сопоставление колонок (XLSX/CSV и fallback docx/pdf)
   const [aiRows, setAiRows] = React.useState<AiRowView[] | null>(null);
+  const [keepSections, setKeepSections] = React.useState(true);
   const [aiNote, setAiNote] = React.useState('');
   const [docWaiting, setDocWaiting] = React.useState(false);
   type DocStatus = Awaited<ReturnType<typeof api.importDocStatus>>;
@@ -1148,7 +1149,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
       (aiRows ?? [])
         .filter(r => r.include && r.name.trim())
         .map(r => ({
-          section: r.section.trim() || undefined,
+          section: keepSections ? (r.section.trim() || undefined) : undefined,
           kind: r.kind || undefined,
           name: r.name.trim(),
           unit: r.unit.trim() || undefined,
@@ -1157,7 +1158,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
           costPrice: num(r.costPrice) || undefined,
           laborHours: num(r.laborHours) || undefined,
         })),
-    [aiRows],
+    [aiRows, keepSections],
   );
   const rows = aiRows ? aiSelected : mappedRows;
   const ready = aiRows ? rows.length > 0 : map.name !== '' && map.qty !== '' && map.price !== '';
@@ -1351,6 +1352,12 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
                 {aiRows ? (
                   <>
                     <p className="faint">{tt('estimates.importAiHint')}</p>
+                    {aiRows.some(r => r.section.trim()) && (
+                      <label className="row" style={{ gap: 6, fontSize: 13 }}>
+                        <Checkbox checked={keepSections} onChange={e => setKeepSections(e.target.checked)} />
+                        <span>{tt('estimates.importKeepSections')}</span>
+                      </label>
+                    )}
                     {ocrWarn && <p className="faint">{tt('estimates.importPdfOcrWarn')}</p>}
                     <div className="table-wrap" style={{ maxHeight: 320, overflow: 'auto' }}>
                       <table className="dtbl" aria-label={tt('estimates.importPreview')}>
@@ -1372,6 +1379,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
                               {aiRows.some(x => x.page) && <td className="faint num">{r.page || ''}</td>}
                               <td>
                                 <Input value={r.name} onChange={e => setAi(i, { name: e.target.value })} aria-label={tt('estimates.columns.name')} />
+                                {keepSections && r.section.trim() && <div className="faint" style={{ fontSize: 11 }}>{r.section}</div>}
                                 {!r.include && r.skipReason && <div className="faint">{r.skipReason}</div>}
                               </td>
                               <td>
