@@ -17,6 +17,8 @@ interface Props {
   publishedTime?: string;
   /** Скрыть служебную/устаревшую страницу от индексации */
   noindex?: boolean;
+  /** Ключевые фразы для meta keywords и SEO */
+  keywords?: string[];
   /** Структурированные данные schema.org (JSON-LD) */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
@@ -34,6 +36,7 @@ const {
   ogType = 'website',
   publishedTime,
   noindex = false,
+  keywords,
   jsonLd,
 } = Astro.props;
 
@@ -57,6 +60,7 @@ const buildUmamiLandingId = import.meta.env.PUBLIC_UMAMI_LANDING_WEBSITE_ID ?? '
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
+    {keywords?.length && <meta name="keywords" content={keywords.join(', ')} />}
     {noindex && <meta name="robots" content="noindex, nofollow" />}
     {!noindex && <link rel="canonical" href={canonical} />}
     {!noindex && altPath && LOCALES.map(l => <link rel="alternate" hreflang={l} href={new URL(localePath(l, altPath), site).href} />)}

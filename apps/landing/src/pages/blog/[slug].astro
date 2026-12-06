@@ -40,6 +40,7 @@ const jsonLd = [
     datePublished: fm.date,
     dateModified: fm.date,
     inLanguage: 'ru',
+    ...(fm.keywords?.length ? { keywords: fm.keywords.join(', ') } : {}),
     mainEntityOfPage: articleUrl,
     author: { '@type': 'Organization', name: 'FutureERP' },
     publisher: { '@type': 'Organization', name: 'FutureERP' },
@@ -56,7 +57,7 @@ const jsonLd = [
 ];
 ---
 
-<Base title={pageTitle} description={fm.description} theme="light" locale="ru" ogType="article" publishedTime={fm.date} jsonLd={jsonLd}>
+<Base title={pageTitle} description={fm.description} keywords={fm.keywords} theme="light" locale="ru" ogType="article" publishedTime={fm.date} jsonLd={jsonLd}>
   <div class="h-page">
     <SiteHeader base="/" locale="ru" />
 
