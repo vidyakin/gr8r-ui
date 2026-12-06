@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
+import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, RefreshCw, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
 import { computeEstimateTotals, dec, ESTIMATE_ITEM_KINDS, fmt, OBJECT_COST_CATEGORIES, priceFromMarkup, type EstimateItemKind, type EstimatePdfRegion, type ObjectCostCategory } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger, Select, Skeleton, Tab, Tabs, TabsContent, TabsList, Textarea, Tooltip, toast } from '@/components/ui';
 import { NumberField } from '@/components/erp/number-field';
@@ -84,6 +84,33 @@ function useRun(onError?: (message: string | null) => void) {
 const statusTone = (s: EstimateSummary) => (s.kind === 'change' ? (s.changeStatus === 'approved' ? 'green' : s.changeStatus === 'rejected' ? 'red' : 'gray') : s.status === 'approved' ? 'green' : 'gray');
 
 /** Вкладка «Смета» карточки объекта: выбор сметы, создание основной, копирование, допработы */
+function AutoTextarea({ value, style, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+  const fit = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${Math.max(28, el.scrollHeight)}px`;
+  }, []);
+  React.useLayoutEffect(() => { fit(); }, [value, fit]);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      style={{ overflow: 'hidden', resize: 'none', ...style }}
+      {...props}
+    />
+  );
+}
+
 export function EstimateTab({ objectId, objectName, canWrite }: { objectId: string; objectName: string; canWrite: boolean }) {
   const tt = useT();
   const api = useEstimateApi();
@@ -356,6 +383,15 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
   const [cardFor, setCardFor] = React.useState<{ kind: 'product' | 'item'; id: string } | null>(null);
   const [orderingFor, setOrderingFor] = React.useState<string | null>(null);
   const [dialog, setDialog] = React.useState<'import' | 'supplier' | 'production' | 'remove' | null>(null);
+  const [refillAll, setRefillAll] = React.useState(false);
+  const [refilling, setRefilling] = React.useState(false);
+  const [showCostCols, setShowCostColsState] = React.useState(() => {
+    try { return localStorage.getItem('estimate_show_cost_cols') === '1'; } catch { return false; }
+  });
+  const setShowCostCols = (v: boolean) => {
+    setShowCostColsState(v);
+    try { localStorage.setItem('estimate_show_cost_cols', v ? '1' : '0'); } catch { /* ignore */ }
+  };
   const signature = `${detail.id}:${detail.updatedAt}`;
   const loaded = React.useRef(signature);
 
@@ -434,6 +470,98 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
     patchRow(r.key, { supplierId });
     if (supplierId && !r.locked) void fillFromSupplier(r.key, supplierId, productFor(r));
   };
+  const refillPrices = async () => {
+    setRefilling(true);
+    try {
+      // Подгружаем актуальный каталог (товары и прайсы могли обновить уже после открытия сметы)
+      const catalog: { id: string; name: string; price: string; purchasePrice: string }[] = [];
+      for (let offset = 0; ; ) {
+        const page = await call<{ items: { id: string; name: string; price: string; purchasePrice: string }[]; total: number }>(
+          ws, 'GET', `/products?active=true&limit=500&offset=${offset}`,
+        );
+        catalog.push(...page.items);
+        offset += page.items.length;
+        if (!page.items.length || offset >= page.total) break;
+      }
+      const byId = new Map(catalog.map(p => [p.id, p]));
+      const byName = uniqueCatalogNames(catalog);
+
+      // Собираем уникальные пары (поставщик -> товары) для пакетного запроса прайсов поставщиков
+      const bySupplier = new Map<string, Set<string>>();
+      const resolvedIds = new Map<string, string>();
+      for (const r of draft.rows) {
+        if (r.locked || !usesCatalog(r.kind)) continue;
+        const pid = r.productId ?? byName.get(catalogNameKey(r.name)) ?? null;
+        if (!pid) continue;
+        resolvedIds.set(r.key, pid);
+        if (detail.canSeeCost && r.supplierId) {
+          let set = bySupplier.get(r.supplierId);
+          if (!set) { set = new Set(); bySupplier.set(r.supplierId, set); }
+          set.add(pid);
+        }
+      }
+
+      const supplierPriceMap = new Map<string, string>();
+      if (detail.canSeeCost && bySupplier.size > 0) {
+        await Promise.all([...bySupplier.entries()].map(async ([supplierId, pids]) => {
+          const { items } = await api.supplierPrices(supplierId, [...pids]);
+          for (const it of items) supplierPriceMap.set(`${supplierId}:${it.productId}`, it.price);
+        }));
+      }
+
+      let updated = 0;
+      const isPositive = (v: string | null | undefined) => {
+        const n = num(v ?? '');
+        return !!n && dec(n) > 0n;
+      };
+
+      const nextRows = draft.rows.map(r => {
+        if (r.locked || !usesCatalog(r.kind)) return r;
+        const pid = resolvedIds.get(r.key);
+        if (!pid) return r;
+        const prod = byId.get(pid);
+        let next: RowDraft = !r.productId && prod ? { ...r, productId: pid, catalogName: prod.name } : r;
+        const zeroCost = !isPositive(next.costPrice);
+        const zeroPrice = !isPositive(next.price);
+        let rowChanged = next !== r;
+
+        if (detail.canSeeCost && (refillAll || zeroCost)) {
+          const supPrice = next.supplierId ? supplierPriceMap.get(`${next.supplierId}:${pid}`) : undefined;
+          const costCandidate = isPositive(supPrice) ? supPrice! : (isPositive(prod?.purchasePrice) ? prod!.purchasePrice : null);
+          if (costCandidate != null) {
+            const trimmedCost = trim(costCandidate);
+            if (trimmedCost !== next.costPrice || (markup.trim() && (refillAll || zeroPrice))) {
+              next = withCost(next, trimmedCost, markup);
+              rowChanged = true;
+            }
+          }
+        }
+
+        const stillZeroPrice = !isPositive(next.price);
+        if ((stillZeroPrice || (refillAll && !markup.trim())) && isPositive(prod?.price)) {
+          const trimmedPrice = trim(prod!.price);
+          if (trimmedPrice !== next.price) {
+            next = { ...next, price: trimmedPrice };
+            rowChanged = true;
+          }
+        }
+
+        if (rowChanged) updated++;
+        return next;
+      });
+
+      if (updated > 0) {
+        change(d => ({ ...d, rows: nextRows }));
+        toast(tt('estimates.refillPricesDone', { count: updated }));
+      } else {
+        toast(tt('estimates.refillPricesNone'));
+      }
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setRefilling(false);
+    }
+  };
   const removeRow = (key: string) => change(d => ({ ...d, rows: d.rows.filter(r => r.key !== key) }));
   const addSection = () => change(d => ({ ...d, sections: [...d.sections, { key: uid(), name: tt('estimates.section') }] }));
   const removeSection = (key: string) => change(d => ({ ...d, sections: d.sections.filter(s => s.key !== key), rows: d.rows.map(r => (r.sectionKey === key ? { ...r, sectionKey: null } : r)) }));
@@ -479,7 +607,8 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
     });
   };
 
-  const colCount = 7 + (detail.canSeeCost ? 3 : 0) + (editable ? 1 : 0);
+  const costColsVisible = detail.canSeeCost && showCostCols;
+  const colCount = 7 + (detail.canSeeCost ? 1 : 0) + (costColsVisible ? 2 : 0) + (editable ? 1 : 0);
 
   const renderRow = (r: RowDraft, n: number) => {
     const line = computeEstimateTotals([{ kind: r.kind, qty: num(r.qty) || '0', price: num(r.price) || '0', costPrice: detail.canSeeCost ? num(r.costPrice) || '0' : '0', laborHours: num(r.laborHours) || '0' }]);
@@ -530,21 +659,24 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
             <KindIcon size={16} aria-hidden />
           </EstimateCellMenu>
         </td>
-        <td>
-          <div className="flex items-center gap-1">
+        <td style={{ whiteSpace: 'normal', minWidth: 280 }}>
+          <div className="flex items-start gap-1">
             {/* связанная (или найденная) в каталоге строка — текст: в смете её не правят, а подбирают; клик открывает карточку позиции */}
             {(linked || matched) ? (
               <button
                 type="button"
                 className="min-w-0 flex-1 text-left hover:underline"
+                style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35 }}
                 title={tt('docs.pickers.openCard', { name: r.name })}
                 onClick={() => setCardFor(usesCatalog(r.kind) ? { kind: 'product', id: (linked || matched)! } : { kind: 'item', id: (linked || matched)! })}
               >{r.name}</button>
-            ) : !editable ? <span className="min-w-0 flex-1">{r.name}</span> : (
-              <Input
-                className="cell-input min-w-0 flex-1"
+            ) : !editable ? (
+              <span className="min-w-0 flex-1" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35 }}>{r.name}</span>
+            ) : (
+              <AutoTextarea
+                className={`input cell-input min-w-0 flex-1${missing && !searching && !!r.name.trim() ? ' invalid' : ''}`}
                 aria-label={tt('estimates.columns.name')}
-                invalid={missing && !searching && !!r.name.trim()}
+                style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.35, minHeight: 28, paddingTop: 4, paddingBottom: 4 }}
                 value={r.name}
                 onChange={e => patchRow(r.key, { name: e.target.value })}
               />
@@ -613,10 +745,10 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
         <td>{editable ? <NumberField decimal min={0} aria-label={tt('estimates.columns.qty')} value={r.qty} onChange={v => patchRow(r.key, { qty: String(v) })} className="cell-num" style={{ width: 100 }} /> : fmtNumber(num(r.qty))}</td>
         <td>{editable ? <input className="input cell-input r" inputMode="decimal" aria-label={tt('estimates.columns.price')} value={r.price} onChange={e => patchRow(r.key, { price: e.target.value })} /> : fmtAmount(r.price)}</td>
         <td className="r num">{fmtAmount(line.revenue)}</td>
-        {detail.canSeeCost && (
+        {costColsVisible && (
           <td>{editable ? <input className="input cell-input r" inputMode="decimal" aria-label={tt('estimates.columns.costPrice')} value={r.costPrice} onChange={e => patchCost(r.key, e.target.value)} /> : fmtAmount(r.costPrice)}</td>
         )}
-        {detail.canSeeCost && <td className="r num">{fmtAmount(line.cost)}</td>}
+        {costColsVisible && <td className="r num">{fmtAmount(line.cost)}</td>}
         {editable && (
           <td>
             <IconButton size="sm" label={tt('estimates.removeItem')} onClick={() => removeRow(r.key)}><Trash2 size={13} /></IconButton>
@@ -655,6 +787,17 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
         {editable && (
           <Button disabled={busy} onClick={() => setDialog('import')}><FileSpreadsheet size={14} />{tt('estimates.actions.import')}</Button>
         )}
+        {editable && (
+          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <Button disabled={busy || refilling || !draft.rows.length} loading={refilling} onClick={() => void refillPrices()}>
+              <RefreshCw size={14} />{tt('estimates.actions.refillPrices')}
+            </Button>
+            <label className="row" style={{ gap: 5, fontSize: 12, alignItems: 'center', cursor: 'pointer' }} title={tt('estimates.refillAllPricesHint')}>
+              <Checkbox checked={refillAll} onChange={e => setRefillAll(e.target.checked)} />
+              <span>{tt('estimates.refillAllPrices')}</span>
+            </label>
+          </div>
+        )}
         {canWrite && (
           <Button disabled={busy} onClick={() => setDialog('supplier')}><Truck size={14} />{tt('estimates.actions.supplierOrder')}</Button>
         )}
@@ -663,6 +806,12 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
         )}
         {editable && (
           <Button variant="danger-ghost" disabled={busy} onClick={() => setDialog('remove')}><Trash2 size={14} />{tt('estimates.actions.deleteDraft')}</Button>
+        )}
+        {detail.canSeeCost && (
+          <label className="row" style={{ gap: 5, fontSize: 12, alignItems: 'center', cursor: 'pointer', marginLeft: 'auto' }}>
+            <Checkbox checked={showCostCols} onChange={e => setShowCostCols(e.target.checked)} />
+            <span>{tt('estimates.showCostCols')}</span>
+          </label>
         )}
         {(dirty || newLinks) && <span className="faint" style={{ alignSelf: 'center' }}>{tt('estimates.unsaved')}</span>}
       </div>
@@ -682,8 +831,8 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
               <th style={{ width: 120 }} className="r">{tt('estimates.columns.qty')}</th>
               <th style={{ width: 110 }} className="r">{tt('estimates.columns.price')}</th>
               <th style={{ width: 120 }} className="r">{tt('estimates.columns.amount')}</th>
-              {detail.canSeeCost && <th style={{ width: 110 }} className="r">{tt('estimates.columns.costPrice')}</th>}
-              {detail.canSeeCost && <th style={{ width: 120 }} className="r">{tt('estimates.columns.cost')}</th>}
+              {costColsVisible && <th style={{ width: 110 }} className="r">{tt('estimates.columns.costPrice')}</th>}
+              {costColsVisible && <th style={{ width: 120 }} className="r">{tt('estimates.columns.cost')}</th>}
               {editable && <th style={{ width: 40 }} />}
             </tr>
           </thead>
@@ -748,13 +897,21 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
           <tfoot>
             <tr>
               <td colSpan={3} className="r"><b>{tt('estimates.total')}</b></td>
-              {detail.canSeeCost && <td />}
+              {detail.canSeeCost && (
+                <td className="r">
+                  {!costColsVisible && (
+                    <span className="faint" style={{ fontSize: 12 }}>
+                      {tt('estimates.totals.cost')}: <b className="num">{fmtAmount(totals.cost)}</b>
+                    </span>
+                  )}
+                </td>
+              )}
               <td />
               <td />
               <td />
               <td className="r num"><b>{fmtAmount(totals.revenue)}</b></td>
-              {detail.canSeeCost && <td />}
-              {detail.canSeeCost && <td className="r num"><b>{fmtAmount(totals.cost)}</b></td>}
+              {costColsVisible && <td />}
+              {costColsVisible && <td className="r num"><b>{fmtAmount(totals.cost)}</b></td>}
               {editable && <td />}
             </tr>
           </tfoot>
@@ -967,7 +1124,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
   const [map, setMap] = React.useState<Record<ImportField, number | ''>>({ section: '', kind: '', name: '', unit: '', qty: '', price: '', costPrice: '', laborHours: '' });
   // разметка ИИ документа: строки ревью или null — сопоставление колонок (XLSX/CSV и fallback docx/pdf)
   const [aiRows, setAiRows] = React.useState<AiRowView[] | null>(null);
-  const [keepSections, setKeepSections] = React.useState(true);
+  const [keepSections, setKeepSections] = React.useState(false);
   const [aiNote, setAiNote] = React.useState('');
   const [docWaiting, setDocWaiting] = React.useState(false);
   type DocStatus = Awaited<ReturnType<typeof api.importDocStatus>>;
