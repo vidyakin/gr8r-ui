@@ -204,8 +204,10 @@ export default function EstimatePdfPreview({ file, disabled, onRecognize }: {
           if (!pdf) return;
           onRecognize(async () => {
             const images = [];
+            // сортируем области строго по странице и сверху вниз, чтобы порядок позиций совпадал с документом
+            const ordered = [...regions].sort((a, b) => a.page - b.page || bounds(a).y - bounds(b).y || bounds(a).x - bounds(b).x);
             try {
-              for (const region of regions) images.push(await renderRegion(pdf, region));
+              for (const region of ordered) images.push(await renderRegion(pdf, region));
             } catch {
               throw new Error(tt('estimates.importPdfCropError'));
             }
