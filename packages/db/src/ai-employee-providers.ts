@@ -13,11 +13,35 @@ type Adapter = typeof aiAdapters.$inferSelect;
 type Profile = typeof aiModelProfiles.$inferSelect;
 type AdapterEndpoint = Pick<Adapter, 'baseUrl' | 'provider'>;
 
+function isPublicHttpsOrigin(url: URL): boolean {
+  if (url.protocol !== 'https:') return false;
+  const host = url.hostname.toLowerCase();
+  if (!host || !host.includes('.') || host.startsWith('[') || host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.lan')) {
+    return false;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function aiProviderUrl(adapter: AdapterEndpoint, endpoint: 'chat/completions' | 'models'): URL {
   const url = new URL(adapter.baseUrl);
   const managed = AI_PROVIDER_DEFAULT_URL[adapter.provider];
-  const trusted = (process.env.AI_EMPLOYEE_PROVIDER_ORIGINS ?? '').split(',').map(origin => origin.trim());
-  const allowed = managed ? url.origin === new URL(managed).origin : trusted.includes(url.origin);
+  const trusted = new Set(
+    (process.env.AI_EMPLOYEE_PROVIDER_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean),
+  );
+  const globalBase = process.env.AI_API_BASE?.trim();
+  if (globalBase) {
+    try { trusted.add(new URL(globalBase).origin); } catch { /* ignore invalid env */ }
+  }
+  const allowed = managed
+    ? url.origin === new URL(managed).origin
+    : trusted.has(url.origin) || (adapter.provider === 'custom' && isPublicHttpsOrigin(url));
   if (!allowed || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new DomainError(422, 'ai_provider_origin', 'AI provider origin is not approved');
   }
