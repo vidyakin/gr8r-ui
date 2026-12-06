@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ContentInfo, EncapsulatedContent, id_data, id_signedData, SignedData } from '@peculiar/asn1-cms';
 import { AsnParser, AsnSerializer, OctetString } from '@peculiar/asn1-schema';
-import { isValidGtin, parseMarkingCode, type MarkingDocumentType, type MarkingEnv, type MarkingGroup, type MarkingRetireReason, type MarkingSerialMethod } from '@erp/shared';
+import { isValidGtin, MARKING_GROUPS, parseMarkingCode, type MarkingDocumentType, type MarkingEnv, type MarkingGroup, type MarkingRetireReason, type MarkingSerialMethod } from '@erp/shared';
 
 export interface CrptConnection {
   env: MarkingEnv;
@@ -176,7 +176,7 @@ export class HttpCrptClient implements CrptClient {
   }
 
   async cisesInfo(connection: CrptConnection, group: MarkingGroup, codes: string[], token?: string): Promise<unknown[]> {
-    const query = new URLSearchParams({ pg: group === 'cosmetics' ? 'chemistry' : group });
+    const query = new URLSearchParams({ pg: MARKING_GROUPS[group].crptPg });
     const res = await this.request(`${URLS[connection.env].true}/api/v3/true-api/cises/info?${query}`, {
       method: 'POST',
       headers: {
@@ -572,7 +572,7 @@ export function fakeCisInfo(cis: string, group: MarkingGroup, ownInn: string): R
     cis,
     gtin: parseMarkingCode(cis)?.gtin ?? '',
     productGroup: group,
-    productGroupId: group === 'milk' ? 11 : 12,
+    productGroupId: MARKING_GROUPS[group].crptGroupId,
     productName: 'Fake marked product',
     brand: 'Fake brand',
     ownerInn: transfer ? FAKE_CRPT_BUYER_INN : ownInn,

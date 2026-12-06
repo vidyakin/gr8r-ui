@@ -1275,6 +1275,13 @@
       "when": 1799895600000,
       "tag": "0192_org_valuation_method",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1799982000000,
+      "tag": "0193_label_templates",
+      "breakpoints": true
     }
   ]
 }

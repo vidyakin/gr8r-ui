@@ -61,3 +61,4 @@ export * from './edo';
 export * from './wms';
 export * from './wms-orders';
 export * from './development';
+export * from './label-templates';

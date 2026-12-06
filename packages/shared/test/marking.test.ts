@@ -31,10 +31,12 @@ describe('GTIN и GS1 DataMatrix', () => {
     ]) expect(parseMarkingCode(bad), JSON.stringify(bad)).toBeNull();
   });
 
-  test('правила первой очереди заданы для двух групп', () => {
-    expect(MARKING_GROUPS).toEqual({
-      milk: { name: 'Молочная продукция', mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true },
-      cosmetics: { name: 'Косметика и бытовая химия', mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false },
-    });
+  test('правила групп заданы корректно', () => {
+    expect(MARKING_GROUPS.milk).toEqual({ name: 'Молочная продукция', crptPg: 'milk', crptGroupId: 11, mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true });
+    expect(MARKING_GROUPS.cosmetics).toEqual({ name: 'Косметика и бытовая химия', crptPg: 'chemistry', crptGroupId: 12, mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false });
+    expect(MARKING_GROUPS.lp).toEqual({ name: 'Одежда и лёгкая промышленность', crptPg: 'lp', crptGroupId: 1, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true });
+    expect(Object.keys(MARKING_GROUPS)).toEqual([
+      'milk', 'cosmetics', 'lp', 'shoes', 'perfumery', 'tires', 'photo', 'bicycle', 'water', 'bio', 'antiseptic', 'softdrinks',
+    ]);
   });
 });

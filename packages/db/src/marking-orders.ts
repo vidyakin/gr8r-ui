@@ -19,7 +19,8 @@ import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent, recordEvents } from './events';
 import { assertMarkableProduct, crptConnectionOf } from './marking';
-import { renderMarkingLabels, type MarkingLabelItem } from './marking/labels';
+import { getLabelTemplate } from './label-templates';
+import { renderMarkingLabels, renderMarkingLabelsWithTemplate, type MarkingLabelItem } from './marking/labels';
 import {
   documents, jobs, manufacturedItems, markingCodes, markingEvents, markingOrders, markingSettings, organizations, productionItems, products, stockBatches,
 } from './schema';
@@ -428,10 +429,15 @@ function labelItems(codes: CodeRow[]): MarkingLabelItem[] {
 /** Печатная форма этикеток (HTML): DataMatrix рисуем сами, внешних ресурсов нет — форма годится и для PDF воркера.
     Печать переводит полученные коды в `printed` — дальше их подбирают в выпуске (п. 9 плана). */
 export async function printMarkingCodes(db: Db, ctx: DocCtx, input: MarkingCodePrint) {
+  const tpl = input.templateId ? await getLabelTemplate(db, ctx.workspaceId, input.templateId) : null;
+  if (tpl && tpl.kind !== 'marking') throw new DomainError(400, 'validation_error', 'Template kind must be marking');
   const { rows, truncated } = await resolveCodes(db, ctx.workspaceId, input, MARKING_PRINT_MAX_CODES, 'batch');
   const printed = await markCodesPrinted(db, ctx, rows, 'print');
+  const items = labelItems(rows);
   return {
-    html: renderMarkingLabels(labelItems(rows), input.format),
+    html: tpl
+      ? renderMarkingLabelsWithTemplate(items, tpl.config, { startCell: input.startCell })
+      : renderMarkingLabels(items, input.format),
     count: rows.length,
     printed,
     /** Заказ не влез в один лист: следующее нажатие печати заберёт оставшиеся коды */

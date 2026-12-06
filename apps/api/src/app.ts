@@ -54,6 +54,7 @@ import { serviceReportRoutes } from './routes/service-reports';
 import { salesPlanRoutes } from './routes/sales-plan';
 import { appointmentRoutes } from './routes/appointments';
 import { markingRoutes } from './routes/marking';
+import { labelTemplateRoutes } from './routes/label-templates';
 import { edoRoutes } from './routes/edo';
 import { repairItemRoutes, serialRoutes } from './routes/serials';
 import { batchQualityRoutes, defectReasonRoutes, reworkRoutes } from './routes/quality';
@@ -274,6 +275,7 @@ function buildTenantApi(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
     .route('/work-orders', workOrderRoutes)
     .route('/serials', serialRoutes)
     .route('/marking', markingRoutes)
+    .route('/label-templates', labelTemplateRoutes)
     .route('/edo', edoRoutes)
     .route('/delivery-methods', deliveryMethodRoutes)
     .route('/deliveries', deliveryRoutes)

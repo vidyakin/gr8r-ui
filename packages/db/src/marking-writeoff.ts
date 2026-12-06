@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
-  dec, MARKING_RETIRE_REASONS, MARKING_WRITEOFF_ATTACHABLE_STATUSES, parseMarkingCode,
+  dec, MARKING_GROUPS, MARKING_RETIRE_REASONS, MARKING_WRITEOFF_ATTACHABLE_STATUSES, parseMarkingCode,
   type MarkingCodeStatus, type MarkingGroup, type MarkingRetireReason, type MarkingWriteoffAttach,
 } from '@erp/shared';
 import type { Db } from './client';
@@ -404,7 +404,7 @@ function retireBody(input: {
   return JSON.stringify({
     documentFormat: 'MANUAL',
     // косметика и бытовая химия в True API — группа chemistry (как в запросе сведений о кодах)
-    productGroup: input.group === 'cosmetics' ? 'chemistry' : input.group,
+    productGroup: MARKING_GROUPS[input.group].crptPg,
     withdrawalReason: MARKING_RETIRE_REASONS[input.reason].crptCode,
     productDocument: input.doc.number ?? '',
     documentDate: input.doc.date,

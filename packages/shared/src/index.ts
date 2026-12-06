@@ -98,3 +98,5 @@ export * from './schemas/edo';
 export * from './csv';
 export * from './whiteboard-layout';
 export * from './wms-abc-xyz';
+export * from './print/label-templates';
+export * from './print/label-render';

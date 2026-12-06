@@ -7,7 +7,7 @@
    Форматы: 58×40 и 43×25 — термоэтикетка, одна этикетка на страницу (принтер режет сам); a4 — лист стикеров 3×8.
    Данные печати — по-русски, как остальные печатные формы проекта, без i18n. */
 import bwipjs from 'bwip-js/node';
-import { parseMarkingCode, type MarkingLabelFormat } from '@erp/shared';
+import { parseMarkingCode, renderCustomLabels, type LabelTemplateConfig, type MarkingLabelFormat } from '@erp/shared';
 
 /** Что попадает на этикетку: код и подписи из реестра (партия и срок — если код к партии привязан) */
 export interface MarkingLabelItem {
@@ -78,4 +78,24 @@ ${f.grid
     ? `main.sheet{display:grid;grid-template-columns:repeat(3,${f.width}mm);grid-auto-rows:${f.height}mm;gap:2mm;padding:5mm}article{outline:0.2mm dashed #bbb;break-inside:avoid}`
     : 'article{page-break-after:always}article:last-child{page-break-after:auto}'}
 </style></head><body>${body}</body></html>`;
+}
+
+export function renderMarkingLabelsWithTemplate(
+  items: readonly MarkingLabelItem[],
+  config: LabelTemplateConfig,
+  options: { title?: string; startCell?: number } = {},
+): string {
+  const scale = Math.min(config.widthMm, config.heightMm) <= 25 ? 2 : 3;
+  return renderCustomLabels(
+    items.map(item => ({
+      name: item.productName,
+      sku: item.sku,
+      shortCode: item.shortCode,
+      batchNumber: item.batchNumber,
+      expiresAt: item.expiresAt,
+      datamatrixSvg: datamatrixSvg(item.fullCode, scale),
+    })),
+    config,
+    { title: options.title ?? 'Этикетки маркировки', startCell: options.startCell },
+  );
 }
