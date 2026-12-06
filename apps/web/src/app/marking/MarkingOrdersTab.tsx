@@ -5,7 +5,7 @@
    в «Напечатан» на сервере. Печатная форма — HTML с inline-SVG от API, открывается в новом окне. */
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, MoreHorizontal, Printer, RefreshCw, Send, XCircle } from 'lucide-react';
+import { Download, MoreHorizontal, Printer, RefreshCw, Send, Sliders, XCircle } from 'lucide-react';
 import { MARKING_LABEL_FORMATS, type MarkingExportFormat, type MarkingLabelFormat, type MarkingOrderStatus } from '@erp/shared';
 import { Alert, Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Skeleton, toast } from '@/components/ui';
 import { DataTable, useDataTable, type Column } from '@/components/erp/data-table';
@@ -14,6 +14,8 @@ import { fmtDateTime, fmtNumber } from '@/i18n/format';
 import { withPrintCsp } from '@/lib/print-csp';
 import { ApiError, apiFor, errorMessage } from '../data/api';
 import { call } from '../meta/data';
+import { useLabelTemplates, type LabelTemplate } from '../labels/data';
+import { LabelEditorDialog } from '../labels/LabelEditorDialog';
 import { markingKey, type MarkingOrder, type MarkingOrderBasis, type MarkingSettings } from './data';
 
 const PAGE_SIZE = 50;
@@ -70,6 +72,9 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
   const [offset, setOffset] = React.useState(0);
   const [creating, setCreating] = React.useState(false);
   const [sending, setSending] = React.useState<MarkingOrder | null>(null);
+  const [editorOpen, setEditorOpen] = React.useState(false);
+  const [printDialogOrder, setPrintDialogOrder] = React.useState<MarkingOrder | null>(null);
+  const templates = useLabelTemplates('marking');
   const printer = usePrintForm();
   const orders = useQuery({
     queryKey: [...markingKey(ws), 'orders', { offset }],
@@ -92,8 +97,15 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
     onSuccess: async () => { await refresh(); toast(t('marking.orderCancelled')); },
   });
   const print = useMutation({
-    mutationFn: async ({ orderId, format }: { orderId: string; format: MarkingLabelFormat }) => {
-      const res = await bodyOf(await api.marking.codes.print.$post({ json: { orderId, format } }));
+    mutationFn: async ({ orderId, format, templateId, startCell }: { orderId: string; format?: MarkingLabelFormat; templateId?: string; startCell?: number }) => {
+      const res = await bodyOf(await api.marking.codes.print.$post({
+        json: {
+          orderId,
+          format: format ?? '58x40',
+          ...(templateId ? { templateId } : {}),
+          ...(startCell ? { startCell } : {}),
+        },
+      }));
       return {
         html: await res.text(),
         count: Number(res.headers.get('X-Marking-Count') ?? 0),
@@ -162,6 +174,14 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
                   {t(`marking.printFormat.${format}` as 'marking.printFormat.a4')}
                 </MenuItem>
               ))}
+              {(templates.data ?? []).map(tpl => (
+                <MenuItem key={tpl.id} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, templateId: tpl.id })}>
+                  {tpl.name} ({tpl.config.widthMm}×{tpl.config.heightMm})
+                </MenuItem>
+              ))}
+              <MenuItem disabled={!printable} icon={<Sliders size={13} />} onSelect={() => setPrintDialogOrder(row)}>
+                {t('labels.printByTemplate')}
+              </MenuItem>
               <MenuSeparator />
               <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'csv' })}>{t('marking.exportCsv')}</MenuItem>
               <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'txt' })}>{t('marking.exportTxt')}</MenuItem>
@@ -178,7 +198,10 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
     <div className="pbody grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="muted">{t('marking.ordersLead')}</p>
-        {isAdmin && <Button variant="primary" onClick={() => setCreating(true)}><Send size={14} />{t('marking.newOrder')}</Button>}
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={() => setEditorOpen(true)}><Sliders size={14} />{t('labels.openEditor')}</Button>
+          {isAdmin && <Button variant="primary" onClick={() => setCreating(true)}><Send size={14} />{t('marking.newOrder')}</Button>}
+        </div>
       </div>
       {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
       {orders.isPending ? <Skeleton w="100%" h={120} /> : (
@@ -197,7 +220,83 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
         setSending(order);
       }} />}
       {sending && <SendDialog order={sending} busy={submit.isPending} onClose={() => setSending(null)} onConfirm={() => submit.mutate(sending.id)} />}
+      {editorOpen && <LabelEditorDialog kind="marking" onClose={() => setEditorOpen(false)} />}
+      {printDialogOrder && (
+        <MarkingPrintTemplateDialog
+          order={printDialogOrder}
+          templates={templates.data ?? []}
+          onClose={() => setPrintDialogOrder(null)}
+          onOpenEditor={() => { setPrintDialogOrder(null); setEditorOpen(true); }}
+          onPrint={opts => { setPrintDialogOrder(null); print.mutate({ orderId: printDialogOrder.id, ...opts }); }}
+        />
+      )}
     </div>
+  );
+}
+
+function MarkingPrintTemplateDialog({ order, templates, onClose, onOpenEditor, onPrint }: {
+  order: MarkingOrder;
+  templates: LabelTemplate[];
+  onClose: () => void;
+  onOpenEditor: () => void;
+  onPrint: (opts: { format?: MarkingLabelFormat; templateId?: string; startCell?: number }) => void;
+}) {
+  const t = useT();
+  const defTpl = templates.find(x => x.isDefault) ?? templates[0];
+  const [choice, setChoice] = React.useState<string>(defTpl ? `tpl:${defTpl.id}` : 'fmt:58x40');
+  const [startCell, setStartCell] = React.useState(1);
+  const activeTpl = choice.startsWith('tpl:') ? templates.find(x => x.id === choice.slice(4)) : null;
+  const isA4 = activeTpl ? activeTpl.config.paper === 'a4' : choice === 'fmt:a4';
+
+  const submit = () => {
+    if (activeTpl) onPrint({ templateId: activeTpl.id, startCell: isA4 ? startCell : 1 });
+    else onPrint({ format: choice.slice(4) as MarkingLabelFormat });
+  };
+
+  return (
+    <Dialog open onOpenChange={o => !o && onClose()}>
+      <DialogContent title={t('labels.printByTemplate')} description={order.productName} footer={<>
+        <Button variant="ghost" onClick={onOpenEditor}><Sliders size={13} /> {t('labels.openEditor')}</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" onClick={submit}><Printer size={13} /> {t('catalog.labels.print')}</Button>
+      </>}>
+        <div className="grid gap-3">
+          <Field label={t('labels.templateLabel')}>
+            {ids => (
+              <select
+                id={ids.id}
+                value={choice}
+                onChange={e => setChoice(e.target.value)}
+                style={{ width: '100%', height: 34, padding: '0 8px', borderRadius: 6, border: '1px solid var(--border, #d0d5dd)', background: 'var(--bg, #fff)' }}
+              >
+                {templates.length > 0 && (
+                  <optgroup label={t('labels.templates')}>
+                    {templates.map(tpl => (
+                      <option key={tpl.id} value={`tpl:${tpl.id}`}>
+                        {tpl.name} ({tpl.config.widthMm}×{tpl.config.heightMm} {tpl.config.paper === 'a4' ? 'A4' : 'мм'})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label={t('labels.builtinFormat')}>
+                  {MARKING_LABEL_FORMATS.map(fmt => (
+                    <option key={fmt} value={`fmt:${fmt}`}>{t(`marking.printFormat.${fmt}` as 'marking.printFormat.a4')}</option>
+                  ))}
+                </optgroup>
+              </select>
+            )}
+          </Field>
+          {isA4 && activeTpl && (
+            <Field label={t('labels.startCell')}>
+              {ids => (
+                <Input id={ids.id} type="number" min={1} max={(activeTpl.config.cols ?? 3) * (activeTpl.config.rows ?? 8)}
+                  value={startCell} onChange={e => setStartCell(Math.max(1, Math.floor(Number(e.target.value) || 1)))} />
+              )}
+            </Field>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

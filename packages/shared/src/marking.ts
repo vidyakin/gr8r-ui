@@ -1,7 +1,17 @@
 /* Справочник групп и разбор кодов GS1 DataMatrix для маркировки. */
 export const MARKING_GROUPS = {
-  milk: { name: 'Молочная продукция', mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true },
-  cosmetics: { name: 'Косметика и бытовая химия', mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false },
+  milk: { name: 'Молочная продукция', crptPg: 'milk', crptGroupId: 11, mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true },
+  cosmetics: { name: 'Косметика и бытовая химия', crptPg: 'chemistry', crptGroupId: 12, mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false },
+  lp: { name: 'Одежда и лёгкая промышленность', crptPg: 'lp', crptGroupId: 1, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  shoes: { name: 'Обувь', crptPg: 'shoes', crptGroupId: 2, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  perfumery: { name: 'Парфюмерия', crptPg: 'perfumery', crptGroupId: 4, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  tires: { name: 'Шины и покрышки', crptPg: 'tires', crptGroupId: 5, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  photo: { name: 'Фотоаппараты и вспышки', crptPg: 'electronics', crptGroupId: 6, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  bicycle: { name: 'Велосипеды', crptPg: 'bicycle', crptGroupId: 9, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  water: { name: 'Упакованная вода', crptPg: 'water', crptGroupId: 13, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  bio: { name: 'БАДы', crptPg: 'bio', crptGroupId: 17, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  antiseptic: { name: 'Антисептики', crptPg: 'antiseptic', crptGroupId: 19, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  softdrinks: { name: 'Безалкогольные напитки', crptPg: 'softdrinks', crptGroupId: 23, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
 } as const;
 
 export type MarkingGroup = keyof typeof MARKING_GROUPS;

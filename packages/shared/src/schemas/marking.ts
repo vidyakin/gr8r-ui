@@ -163,7 +163,9 @@ const exactSelection = (v: { orderId?: string; codeIds?: string[] }) => !!v.orde
 const selectionError = { path: ['orderId'], message: 'Specify either an order or a list of codes' };
 
 export const markingCodePrint = z.object({
-  format: markingLabelFormat,
+  format: markingLabelFormat.default('58x40'),
+  templateId: uuid.optional(),
+  startCell: z.number().int().min(1).max(600).optional(),
   orderId: uuid.optional(),
   codeIds: z.array(uuid).min(1).max(MARKING_PRINT_MAX_CODES).optional(),
 }).strict().refine(exactSelection, selectionError);
