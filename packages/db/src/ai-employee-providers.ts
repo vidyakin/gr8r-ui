@@ -1,5 +1,5 @@
 // Провайдеры и бюджеты ИИ-сотрудников (docs/architecture/licensing.md).
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { AI_ADAPTER_SECRET_PREFIX, AI_PROVIDER_DEFAULT_URL, aiRunCost, aiCompletionResponse, type AiAdapterInput, type AiModelProfileInput } from '@erp/shared';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
@@ -223,4 +223,41 @@ export async function runAiCompletion(
     costUsd: aiRunCost(profile, promptTokens, completionTokens), latencyMs: Math.round(performance.now() - started),
   }).returning();
   return { run: run!, content };
+}
+
+/** Последний активный профиль модели компании из «Настройки → ИИ-провайдеры и модели»
+    (используется воркером распознавания документов, когда в «ИИ-агенте» нет отдельной настройки). */
+export async function resolveWorkspaceAiProviderLlm(
+  db: Db,
+  workspaceId: string,
+): Promise<{ baseUrl: string; apiKey: string; model: string; maxTokens: number } | null> {
+  const rows = await db
+    .select({ adapter: aiAdapters, profile: aiModelProfiles })
+    .from(aiModelProfiles)
+    .innerJoin(
+      aiAdapters,
+      and(eq(aiAdapters.workspaceId, aiModelProfiles.workspaceId), eq(aiAdapters.id, aiModelProfiles.adapterId)),
+    )
+    .where(and(
+      eq(aiModelProfiles.workspaceId, workspaceId),
+      isNull(aiModelProfiles.archivedAt),
+      isNull(aiAdapters.archivedAt),
+      eq(aiAdapters.isActive, true),
+    ))
+    .orderBy(desc(aiModelProfiles.updatedAt), desc(aiModelProfiles.id));
+
+  for (const { adapter, profile } of rows) {
+    const token = adapter.secretName === AI_ADAPTER_SECRET_PREFIX + adapter.id
+      ? (await readSecret(db, workspaceId, adapter.secretName))?.trim() ?? null
+      : null;
+    const keyRequired = adapter.secretName !== null || adapter.provider === 'openai' || adapter.provider === 'openrouter';
+    if (!token && keyRequired) continue;
+    return {
+      baseUrl: adapter.baseUrl.replace(/\/+$/, ''),
+      apiKey: token ?? '',
+      model: profile.modelId,
+      maxTokens: profile.maxTokens,
+    };
+  }
+  return null;
 }

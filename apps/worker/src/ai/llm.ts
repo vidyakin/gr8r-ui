@@ -2,7 +2,7 @@
    POST /chat/completions со structured output (json_schema) и температурой 0. Внешняя сеть — только из воркера;
    конфигурация из окружения, runtime-объект подменяется в тестах (как requestHookRuntime). Ошибки сети, 429 и 5xx —
    TransientError: задача повторится по расписанию воркера, остальные ошибки не повторяются вслепую. */
-import { readAiAgentSettings, readSecret, type Db } from '@erp/db';
+import { readAiAgentSettings, readSecret, resolveWorkspaceAiProviderLlm, type Db } from '@erp/db';
 import { AI_AGENT_API_KEY, aiAgentSettings, TransientError } from '@erp/shared';
 
 export interface LlmConfig {
@@ -10,9 +10,12 @@ export interface LlmConfig {
   apiKey: string;
   model: string;
   timeoutMs: number;
+  maxTokens?: number;
 }
 
+const MAX_OUTPUT_TOKENS = 65_536;
 const defaultTimeoutMs = () => Math.min(600_000, Math.max(5_000, Number(process.env.AI_TIMEOUT_MS) || 300_000));
+const defaultMaxTokens = () => Math.min(MAX_OUTPUT_TOKENS, Math.max(1024, Number(process.env.AI_MAX_TOKENS) || MAX_OUTPUT_TOKENS));
 
 /** Конфигурация ИИ из окружения: AI_API_BASE (по умолчанию OpenAI), AI_API_KEY, AI_MODEL, AI_TIMEOUT_MS.
     Нет ключа — null: задача сразу отвечает без разметки, фронт уходит на сопоставление колонок.
@@ -31,7 +34,10 @@ export const llmRuntime: { fetch: (input: string, init?: RequestInit) => Promise
   },
 };
 
-/** Конфигурация ИИ для компании с приоритетом: настройки компании (Настройки → ИИ-агент) → общий серверный AI_API_KEY. */
+/** Конфигурация ИИ для компании с приоритетом:
+    1) Настройки → Интеграции → ИИ-агент
+    2) Настройки → ИИ-провайдеры и модели (последний активный профиль с ключом)
+    3) Общий серверный AI_API_KEY из окружения. */
 export async function resolveWorkspaceLlmConfig(db: Db, workspaceId: string): Promise<LlmConfig | null> {
   const parsed = aiAgentSettings.safeParse(await readAiAgentSettings(db, workspaceId));
   if (parsed.success) {
@@ -42,8 +48,19 @@ export async function resolveWorkspaceLlmConfig(db: Db, workspaceId: string): Pr
         apiKey,
         model: parsed.data.model,
         timeoutMs: defaultTimeoutMs(),
+        maxTokens: defaultMaxTokens(),
       };
     }
+  }
+  const provider = await resolveWorkspaceAiProviderLlm(db, workspaceId);
+  if (provider) {
+    return {
+      baseUrl: provider.baseUrl,
+      apiKey: provider.apiKey,
+      model: provider.model,
+      timeoutMs: defaultTimeoutMs(),
+      maxTokens: defaultMaxTokens(),
+    };
   }
   return llmRuntime.config();
 }
@@ -74,23 +91,43 @@ export interface LlmMessage {
 export async function chatJson(schema: JsonSchema, messages: LlmMessage[], configOverride?: LlmConfig): Promise<unknown> {
   const cfg = configOverride ?? llmRuntime.config();
   if (!cfg) throw new Error('LLM is not configured: AI_API_KEY is not set');
-  let res: Response;
-  try {
-    res = await llmRuntime.fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+  const send = (maxTokens: number) => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
+    return llmRuntime.fetch(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.apiKey}` },
+      headers,
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0,
-        max_tokens: Math.min(65_536, Math.max(1024, Number(process.env.AI_MAX_TOKENS) || 8192)),
+        max_tokens: maxTokens,
         stream: true,
         messages,
         response_format: { type: 'json_schema', json_schema: { name: 'result', strict: true, schema } },
       }),
       signal: AbortSignal.timeout(cfg.timeoutMs),
     });
+  };
+  let maxTokens = Math.min(MAX_OUTPUT_TOKENS, Math.max(1024, cfg.maxTokens ?? defaultMaxTokens()));
+  let res: Response;
+  try {
+    res = await send(maxTokens);
   } catch (e) {
     throw new TransientError(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (res.status === 400 && maxTokens > 16_384) {
+    const errText = await res.text();
+    const fallbackLimit = extractLowerMaxTokens(errText, maxTokens);
+    if (fallbackLimit) {
+      maxTokens = fallbackLimit;
+      try {
+        res = await send(maxTokens);
+      } catch (e) {
+        throw new TransientError(`LLM request failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    } else {
+      throw new Error(`LLM responded 400: ${errText.slice(0, 300)}`);
+    }
   }
   if (res.status === 429 || res.status >= 500) throw new TransientError(`LLM responded ${res.status}`);
   if (!res.ok) throw new Error(`LLM responded ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -195,4 +232,15 @@ async function readSseContent(res: Response): Promise<LlmRawOutput> {
   buf += dec.decode();
   if (buf.trim()) consumeLine(buf);
   return { content, finishReason };
+}
+
+/** Если провайдер отклонил 65536 с 400 из-за потолка конкретной модели (например 16384 или 32768),
+    вытаскиваем допустимый лимит из текста ошибки или откатываемся к 16384. */
+function extractLowerMaxTokens(errText: string, current: number): number | null {
+  if (!/max_(?:output_|completion_)?tokens/i.test(errText)) return null;
+  const nums = Array.from(errText.matchAll(/\b(\d{4,6})\b/g))
+    .map(m => Number(m[1]))
+    .filter(n => n >= 1024 && n < current);
+  if (nums.length > 0) return Math.max(...nums);
+  return 16_384;
 }
