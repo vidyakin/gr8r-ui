@@ -132,33 +132,34 @@ export function CatalogPickDialog(props: CatalogPickDialogProps) {
                   aria-selected={i === hl}
                   tabIndex={-1}
                   className={cn('mi combo-item w-full', i === hl && 'hl')}
+                  style={{ height: 'auto', alignItems: 'flex-start', paddingTop: 7, paddingBottom: 7 }}
                   onMouseEnter={() => setHl(i)}
                   onClick={() => pick(h)}
                 >
                   {h.product ? (
                     <>
                       {h.product.imageAttachmentId ? (
-                        <img src={attachmentImageUrl(h.product.imageAttachmentId, 128, ws)} alt="" style={{ width: 20, height: 20, objectFit: 'contain', borderRadius: 3, flexShrink: 0 }} loading="lazy" />
+                        <img src={attachmentImageUrl(h.product.imageAttachmentId, 128, ws)} alt="" style={{ width: 20, height: 20, objectFit: 'contain', borderRadius: 3, flexShrink: 0, marginTop: 1 }} loading="lazy" />
                       ) : h.product.kind === 'service' ? (
-                        <Wrench size={13} className="faint" />
+                        <Wrench size={13} className="faint" style={{ flexShrink: 0, marginTop: 3 }} />
                       ) : (
-                        <Package size={13} className="faint" />
+                        <Package size={13} className="faint" style={{ flexShrink: 0, marginTop: 3 }} />
                       )}
-                      <span className="trunc grow" style={{ minWidth: 0 }}>{h.product.name}</span>
-                      {h.product.isKit && <Badge tone="accent">{t('catalog.kitBadge')}</Badge>}
+                      <span className="grow" style={{ minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left', lineHeight: 1.35 }}>{h.product.name}</span>
+                      {h.product.isKit && <Badge tone="accent" style={{ flexShrink: 0 }}>{t('catalog.kitBadge')}</Badge>}
                       {arts?.get(h.product.id)?.article && (
-                        <span className="mono accent" style={{ fontSize: 11 }} title={arts.get(h.product.id)?.name || undefined}>
+                        <span className="mono accent" style={{ fontSize: 11, flexShrink: 0 }} title={arts.get(h.product.id)?.name || undefined}>
                           {t('docs.partner.lineArticle', { article: arts.get(h.product.id)!.article })}
                         </span>
                       )}
-                      {h.product.sku && <span className="mono faint" style={{ fontSize: 11 }}>{h.product.sku}</span>}
-                      <span className="num muted" style={{ fontSize: 12 }}>{money(h.product[price])}</span>
+                      {h.product.sku && <span className="mono faint" style={{ fontSize: 11, flexShrink: 0 }}>{h.product.sku}</span>}
+                      <span className="num muted" style={{ fontSize: 12, flexShrink: 0 }}>{money(h.product[price])}</span>
                     </>
                   ) : h.item ? (
                     <>
-                      <Factory size={13} className="faint" />
-                      <span className="trunc grow" style={{ minWidth: 0 }}>{h.item.name}</span>
-                      {h.item.code && <span className="mono faint" style={{ fontSize: 11 }}>{h.item.code}</span>}
+                      <Factory size={13} className="faint" style={{ flexShrink: 0, marginTop: 3 }} />
+                      <span className="grow" style={{ minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left', lineHeight: 1.35 }}>{h.item.name}</span>
+                      {h.item.code && <span className="mono faint" style={{ fontSize: 11, flexShrink: 0 }}>{h.item.code}</span>}
                     </>
                   ) : null}
                 </button>

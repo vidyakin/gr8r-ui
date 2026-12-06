@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
 import { computeEstimateTotals, dec, ESTIMATE_ITEM_KINDS, fmt, OBJECT_COST_CATEGORIES, priceFromMarkup, type EstimateItemKind, type EstimatePdfRegion, type ObjectCostCategory } from '@erp/shared';
-import { Alert, Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger, Select, Skeleton, Tab, Tabs, TabsContent, TabsList, Tooltip, toast } from '@/components/ui';
+import { Alert, Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger, Select, Skeleton, Tab, Tabs, TabsContent, TabsList, Textarea, Tooltip, toast } from '@/components/ui';
 import { NumberField } from '@/components/erp/number-field';
 import { fmtAmount, fmtDateTime, fmtNumber, useT, type TKey } from '@/i18n';
 import { buildCategoryTree, useCategories, useCompanies, useProducts, useSuppliers, useUnits } from '../catalog/data';
@@ -977,7 +977,13 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
   const [pdfFile, setPdfFile] = React.useState<File | null>(null);
   const [pageFrom, setPageFrom] = React.useState('1');
   const [pageTo, setPageTo] = React.useState('1');
-  const [hint, setHint] = React.useState('');
+  const [hint, setHintState] = React.useState(() => {
+    try { return localStorage.getItem('estimate_ai_hint') ?? ''; } catch { return ''; }
+  });
+  const setHint = (value: string) => {
+    setHintState(value);
+    try { localStorage.setItem('estimate_ai_hint', value); } catch { /* ignore */ }
+  };
   // часть страниц без текстового слоя (смешанные документы): их содержимое в разбор не попало
   const [ocrWarn, setOcrWarn] = React.useState(false);
   // разметка ещё идёт, но окно опроса исчерпано (медленный ИИ): кнопка «Дождаться разметки» продолжает опрос
@@ -1291,30 +1297,28 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
             </TabsList>
             <TabsContent value="pdf" forceMount hidden={activeTab !== 'pdf'} style={{ marginTop: 12 }}>
               <div className="stack" style={{ gap: 12 }}>
+                {pdfPick && !docWaiting && (
+                  <Field label={tt('estimates.importHintLabel')}>
+                    {p => <Textarea id={p.id} rows={2} placeholder={tt('estimates.importHintPlaceholder')} value={hint} maxLength={1000} disabled={busy} onChange={e => setHint(e.target.value)} />}
+                  </Field>
+                )}
                 {pdfFile && docId && (
                   <React.Suspense fallback={<p role="status">{tt('estimates.importPdfLoading')}</p>}>
                     <EstimatePdfPreview key={docId} file={pdfFile} disabled={busy} onRecognize={pdfPick ? runExtract : undefined} />
                   </React.Suspense>
                 )}
-                {pdfPick && !docWaiting && (
+                {pdfPick && !docWaiting && pdfPick.hasText && (
                   <>
-                    <Field label={tt('estimates.importHintLabel')}>
-                      {p => <Input id={p.id} placeholder={tt('estimates.importHintPlaceholder')} value={hint} maxLength={1000} disabled={busy} onChange={e => setHint(e.target.value)} />}
-                    </Field>
-                    {pdfPick.hasText && (
-                      <>
-                        <p className="faint">{tt('estimates.importPdfPagesNote', { count: pdfPick.pageCount })}</p>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 8 }}>
-                          <Field label={tt('estimates.importPdfPagesFrom')}>
-                            {p => <Input id={p.id} type="number" min={1} max={pdfPick.pageCount} value={pageFrom} disabled={busy} onChange={e => setPageFrom(e.target.value)} />}
-                          </Field>
-                          <Field label={tt('estimates.importPdfPagesTo')}>
-                            {p => <Input id={p.id} type="number" min={1} max={pdfPick.pageCount} value={pageTo} disabled={busy} onChange={e => setPageTo(e.target.value)} />}
-                          </Field>
-                          <Button variant="secondary" disabled={busy} onClick={() => runExtract()}>{tt('estimates.importMarkUp')}</Button>
-                        </div>
-                      </>
-                    )}
+                    <p className="faint">{tt('estimates.importPdfPagesNote', { count: pdfPick.pageCount })}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 8 }}>
+                      <Field label={tt('estimates.importPdfPagesFrom')}>
+                        {p => <Input id={p.id} type="number" min={1} max={pdfPick.pageCount} value={pageFrom} disabled={busy} onChange={e => setPageFrom(e.target.value)} />}
+                      </Field>
+                      <Field label={tt('estimates.importPdfPagesTo')}>
+                        {p => <Input id={p.id} type="number" min={1} max={pdfPick.pageCount} value={pageTo} disabled={busy} onChange={e => setPageTo(e.target.value)} />}
+                      </Field>
+                      <Button variant="secondary" disabled={busy} onClick={() => runExtract()}>{tt('estimates.importMarkUp')}</Button>
+                    </div>
                   </>
                 )}
               </div>
