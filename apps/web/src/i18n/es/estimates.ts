@@ -106,6 +106,7 @@ export const estimates = {
   importAiRetry: 'Reintentar reconocimiento',
   importAiWaiting: 'La IA está estructurando el documento…',
   importAiHint: 'La IA extrajo partidas del presupuesto del documento. Desmarque una línea para omitirla; los valores son editables.',
+  importKeepSections: 'Agrupar por secciones del documento (desmarque para mantener el orden exacto de las filas)',
   importAiNoResult: 'La IA no devolvió estructura; asocie manualmente las columnas de la tabla extraída.',
   importAiFailed: 'La IA no respondió; asocie manualmente las columnas de la tabla extraída.',
   importPdfPagesNote: 'Extracción de capa de texto. Elija un rango de las {count} páginas.',

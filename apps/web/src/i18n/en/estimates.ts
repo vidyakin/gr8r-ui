@@ -106,6 +106,7 @@ export const estimates = {
   importAiRetry: 'Retry recognition',
   importAiWaiting: 'AI is marking up the document…',
   importAiHint: 'AI extracted estimate lines from the document. Uncheck a line to skip it; the values are editable.',
+  importKeepSections: 'Group into sections from document (uncheck to keep exact flat row order)',
   importAiNoResult: 'AI returned no markup — match the columns of the extracted table manually.',
   importAiFailed: 'AI did not respond — match the columns of the extracted table manually.',
   importPdfPagesNote: 'Text-layer extraction. Choose a range from the {count} pages.',

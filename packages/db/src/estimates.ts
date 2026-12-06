@@ -577,12 +577,19 @@ export async function importEstimateRows(db: Db, ctx: EstimateCtx, id: string, r
   if (!rows.length) throw new DomainError(422, 'no_items', 'The file has no rows to import');
   const sections = await loadSections(db, id);
   const sectionId = new Map(sections.map(s => [s.name.toLowerCase(), s.id]));
-  const [{ n: current }] = await db.select({ n: count() }).from(objectEstimateItems).where(eq(objectEstimateItems.estimateId, id));
-  const [{ n: sectionCount }] = await db.select({ n: count() }).from(objectEstimateSections).where(eq(objectEstimateSections.estimateId, id));
-  let order = current;
-  let sectionOrder = sectionCount;
+  const [{ nextOrder }] = await db
+    .select({ nextOrder: dsql<number>`coalesce(max(${objectEstimateItems.sortOrder}) + 1, 0)::int` })
+    .from(objectEstimateItems)
+    .where(eq(objectEstimateItems.estimateId, id));
+  const [{ nextSectionOrder }] = await db
+    .select({ nextSectionOrder: dsql<number>`coalesce(max(${objectEstimateSections.sortOrder}) + 1, 0)::int` })
+    .from(objectEstimateSections)
+    .where(eq(objectEstimateSections.estimateId, id));
+  let order = Number(nextOrder) || 0;
+  let sectionOrder = Number(nextSectionOrder) || 0;
+  let lastSection: string | null = null;
   for (const r of rows) {
-    let section: string | null = null;
+    let section: string | null = lastSection;
     const name = r.section?.trim();
     if (name) {
       const key = name.toLowerCase();
@@ -595,6 +602,7 @@ export async function importEstimateRows(db: Db, ctx: EstimateCtx, id: string, r
         section = created!.id;
         sectionId.set(key, section);
       }
+      lastSection = section;
     }
     const unit = await resolveUnit(db, r.unit);
     await db.insert(objectEstimateItems).values({
