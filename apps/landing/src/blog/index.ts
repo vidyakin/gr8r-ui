@@ -11,6 +11,7 @@ export interface BlogFrontmatter {
   readTime: string;
   order: number;
   modules: string[];
+  keywords?: string[];
 }
 
 export type BlogArticle = MarkdownInstance<BlogFrontmatter>;
