@@ -76,6 +76,8 @@ export function CatalogPickDialog(props: CatalogPickDialogProps) {
   return (
     <Dialog open onOpenChange={v => !v && props.onClose()}>
       <DialogContent
+        size="lg"
+        style={{ maxWidth: 860 }}
         onOpenAutoFocus={e => {
           e.preventDefault();
           input.current?.focus();
@@ -111,7 +113,7 @@ export function CatalogPickDialog(props: CatalogPickDialogProps) {
               }
             }}
           />
-          <div ref={list} id="catalog-pick-list" role="listbox" style={{ maxHeight: 360, overflowY: 'auto', minHeight: 120 }}>
+          <div ref={list} id="catalog-pick-list" role="listbox" style={{ maxHeight: 460, overflowY: 'auto', minHeight: 160 }}>
             {res.isPending ? (
               <div className="stack" style={{ gap: 6, padding: 4 }}>
                 <Skeleton h={22} />

@@ -28,6 +28,7 @@ import { useEstimate, useEstimateApi, useObjectEstimates, type EstimateDetail, t
 import { useSectionAccess } from '../positions/access';
 import { GenerateEstimateDialog } from './GenerateEstimateDialog';
 import { EstimateKbFileSelect } from './EstimateKbFileSelect';
+import { EstimateSupplierSelect } from './EstimateSupplierSelect';
 
 const EstimatePdfPreview = React.lazy(() => import('./EstimatePdfPreview'));
 
@@ -284,7 +285,6 @@ const toDraft = (d: EstimateDetail): { sections: SectionDraft[]; rows: RowDraft[
 const ESTIMATE_KIND_ICON = { work: Wrench, material: Package, panel: Factory, subcontract: Handshake, other: Ellipsis };
 
 const usesCatalog = (kind: EstimateItemKind) => kind === 'material' || kind === 'subcontract';
-const NO_SUPPLIER = '__none';
 
 /** Цена строки от себестоимости и единой наценки; null — не пересчитывать (замок, нет наценки или себестоимости) */
 const autoPrice = (row: { costPrice: string; locked: boolean }, markup: string): string | null =>
@@ -595,12 +595,11 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
           <td>
             {usesCatalog(r.kind) ? (
               editable ? (
-                <Select
-                  size="sm"
-                  aria-label={tt('estimates.columns.supplier')}
-                  value={r.supplierId ?? NO_SUPPLIER}
-                  onValueChange={v => setSupplier(r, v === NO_SUPPLIER ? null : v)}
-                  options={[{ value: NO_SUPPLIER, label: tt('estimates.supplierNone') }, ...(r.supplierId && !supplierList.some(c => c.id === r.supplierId) ? [...supplierList, { id: r.supplierId, name: companies.data?.find(c => c.id === r.supplierId)?.name ?? '' }] : supplierList).map(c => ({ value: c.id, label: c.name }))]}
+                <EstimateSupplierSelect
+                  productId={productFor(r)}
+                  supplierId={r.supplierId}
+                  suppliers={r.supplierId && !supplierList.some(c => c.id === r.supplierId) ? [...supplierList, { id: r.supplierId, name: companies.data?.find(c => c.id === r.supplierId)?.name ?? '' }] : supplierList}
+                  onChange={v => setSupplier(r, v)}
                 />
               ) : <span>{companies.data?.find(c => c.id === r.supplierId)?.name ?? ''}</span>
             ) : null}
