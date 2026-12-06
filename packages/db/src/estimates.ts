@@ -588,6 +588,23 @@ export async function importEstimateRows(db: Db, ctx: EstimateCtx, id: string, r
   let order = Number(nextOrder) || 0;
   let sectionOrder = Number(nextSectionOrder) || 0;
   let lastSection: string | null = null;
+  // Если в импорте встречаются разделы, но первые строки идут без раздела — выносим их в стартовый раздел,
+  // иначе таблица сметы (сначала разделы, потом строки без раздела) опустит верхние строки в самый низ.
+  const firstNamedIdx = rows.findIndex(r => Boolean(r.section?.trim()));
+  if (firstNamedIdx > 0) {
+    const leadName = 'Основные позиции';
+    const leadKey = leadName.toLowerCase();
+    let leadId = sectionId.get(leadKey) ?? null;
+    if (!leadId) {
+      const [created] = await db
+        .insert(objectEstimateSections)
+        .values({ workspaceId: ctx.workspaceId, estimateId: id, name: leadName, sortOrder: sectionOrder++ })
+        .returning({ id: objectEstimateSections.id });
+      leadId = created!.id;
+      sectionId.set(leadKey, leadId);
+    }
+    lastSection = leadId;
+  }
   for (const r of rows) {
     let section: string | null = lastSection;
     const name = r.section?.trim();
