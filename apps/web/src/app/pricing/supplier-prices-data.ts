@@ -147,7 +147,7 @@ export function useSupplierPricesApi() {
     deletePrice: (id: string) => call(ws, 'DELETE', `/pricing/supplier-prices/${id}`),
     patchLine: (id: string, lineId: string, body: { productId?: string; skip?: boolean }) => call(ws, 'PATCH', `/pricing/supplier-prices/${id}/lines/${lineId}`, body),
     matchByName: (id: string, lineIds?: string[]) => call<{ matched: number; ambiguous: number; notFound: number }>(ws, 'POST', `/pricing/supplier-prices/${id}/match-by-name`, { lineIds }),
-    createProducts: (id: string, lineIds?: string[]) => call<{ created: number; skipped: number }>(ws, 'POST', `/pricing/supplier-prices/${id}/create-products`, { lineIds }),
+    createProducts: (id: string, lineIds?: string[], quiet?: boolean) => call<{ created: number; skipped: number; price: SupplierPrice }>(ws, 'POST', `/pricing/supplier-prices/${id}/create-products`, { lineIds, quiet }),
     apply: (id: string, date?: string) => call<SupplierApplyResult>(ws, 'POST', `/pricing/supplier-prices/${id}/apply`, { date }),
     /** Скачивание исходного файла прайса (вложение) */
     download: async (attachmentId: string, name: string) => {

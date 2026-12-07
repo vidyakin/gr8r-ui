@@ -174,6 +174,6 @@ export const supplierPriceDetailQuery = z.object({ status: z.enum(['matched', 'u
 export const supplierPriceLinePatch = z
   .object({ productId: uuid.optional(), skip: z.boolean().optional() })
   .refine(v => (v.productId !== undefined) !== (v.skip !== undefined), 'Pass either productId or skip');
-export const supplierPriceLinesBody = z.object({ lineIds: z.array(uuid).max(5000).optional() });
+export const supplierPriceLinesBody = z.object({ lineIds: z.array(uuid).max(5000).optional(), quiet: z.boolean().optional() });
 export const supplierPriceApplyBody = z.object({ date: isoDate.optional() });
 export const supplierPriceLineParam = z.object({ id: uuid, lineId: uuid });

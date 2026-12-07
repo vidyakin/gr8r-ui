@@ -446,7 +446,7 @@ export async function matchSupplierLinesByName(db: Db, actor: Actor, priceId: st
 
 /** «Создать товар» для выбранных (или всех) unmatched-строк: наименование и единица из файла, цена продажи 0, НДС по умолчанию
     организации, артикул поставщика сразу. Строки без наименования и артикула пропускаются; одинаковый артикул в файле — один товар */
-export async function createProductsForSupplierLines(db: Db, actor: Actor, priceId: string, lineIds?: string[]): Promise<{ created: number; skipped: number }> {
+export async function createProductsForSupplierLines(db: Db, actor: Actor, priceId: string, lineIds?: string[], opts: { quiet?: boolean } = {}): Promise<{ created: number; skipped: number }> {
   const ws = actor.workspaceId;
   const price = await loadDraft(db, ws, priceId);
   const lines = await unmatchedLines(db, ws, priceId, lineIds);
@@ -487,7 +487,7 @@ export async function createProductsForSupplierLines(db: Db, actor: Actor, price
   }
   await bindLines(db, price, binds);
   await recountSupplierPrice(db, ws, priceId);
-  if (res.created) await recordEvent(db, { workspaceId: ws, type: 'supplier_price_line.updated', entity: 'supplier_price_line', actorId: actor.memberId, payload: { priceId, createdProducts: res.created } });
+  if (res.created && !opts.quiet) await recordEvent(db, { workspaceId: ws, type: 'supplier_price_line.updated', entity: 'supplier_price_line', actorId: actor.memberId, payload: { priceId, createdProducts: res.created } });
   return res;
 }
 

@@ -376,7 +376,8 @@ export const pricingRoutes = new Hono<AppEnv>()
   .post('/supplier-prices/:id/create-products', admin, zValidator('param', idParam, validationHook), zValidator('json', supplierPriceLinesBody, validationHook), async c => {
     const ctx = ctxOf(c);
     const id = c.req.valid('param').id;
-    const r = await createProductsForSupplierLines(ctx.db, docCtx(ctx), id, c.req.valid('json').lineIds);
+    const body = c.req.valid('json');
+    const r = await createProductsForSupplierLines(ctx.db, docCtx(ctx), id, body.lineIds, { quiet: body.quiet });
     return c.json({ ...r, price: await getSupplierPrice(ctx.db, ctx.workspaceId, id) });
   })
   // сводка «было → стало» без записи
