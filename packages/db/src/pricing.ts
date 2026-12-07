@@ -192,9 +192,26 @@ export async function resolvePrices(db: Db, workspaceId: string, kindId: string,
   const retail = [...kinds.values()].find(k => k.systemKey === 'retail');
   const purchase = [...kinds.values()].find(k => k.systemKey === 'purchase');
   if ([...chain].some(id => kinds.get(id)!.costBasis === 'last_purchase') && purchase) chain.add(purchase.id);
-  const prodRows = await db.select({ id: products.id, parentId: products.parentProductId, price: products.price, purchasePrice: products.purchasePrice }).from(products).where(inArray(products.id, productIds));
+  const uniqProductIds = [...new Set(productIds)];
+  const prodRows: { id: string; parentId: string | null; price: string; purchasePrice: string }[] = [];
+  for (let i = 0; i < uniqProductIds.length; i += 5000) {
+    prodRows.push(
+      ...(await db
+        .select({ id: products.id, parentId: products.parentProductId, price: products.price, purchasePrice: products.purchasePrice })
+        .from(products)
+        .where(inArray(products.id, uniqProductIds.slice(i, i + 5000)))),
+    );
+  }
   const parents = [...new Set(prodRows.map(p => p.parentId).filter((x): x is string => !!x))];
-  const parentRows = parents.length ? await db.select({ id: products.id, parentId: products.parentProductId, price: products.price, purchasePrice: products.purchasePrice }).from(products).where(inArray(products.id, parents)) : [];
+  const parentRows: { id: string; parentId: string | null; price: string; purchasePrice: string }[] = [];
+  for (let i = 0; i < parents.length; i += 5000) {
+    parentRows.push(
+      ...(await db
+        .select({ id: products.id, parentId: products.parentProductId, price: products.price, purchasePrice: products.purchasePrice })
+        .from(products)
+        .where(inArray(products.id, parents.slice(i, i + 5000)))),
+    );
+  }
   const prod = new Map([...prodRows, ...parentRows].map(p => [p.id, p]));
   const allIds = [...prod.keys()];
   // ни один товар не виден (чужие или устаревшие id): цены нет, пустой список в SQL не передаём
@@ -202,29 +219,40 @@ export async function resolvePrices(db: Db, workspaceId: string, kindId: string,
     for (const pid of productIds) out.set(pid, { price: null, source: null });
     return out;
   }
-  // ручные записи на дату
+  // ручные записи на дату (чанки по 5000: лимит bind-параметров Postgres — 65 535)
   const hist = new Map<string, string>();
-  const rows = await db.execute<{ price_kind_id: string; product_id: string; price: string }>(sql`
-    select distinct on (price_kind_id, product_id) price_kind_id, product_id,
-      -- цена за упаковку (прайс поставщика) приводится к базовой единице: производные виды и документы считают в ней
-      (case when unit_factor = 1 then price else round(price / unit_factor, 2) end)::text as price
-    from product_prices
-    where workspace_id = ${workspaceId} and date <= ${date} and price_kind_id in ${sql`(${sql.join([...chain].map(c => sql`${c}::uuid`), sql`, `)})`} and product_id in ${sql`(${sql.join(allIds.map(c => sql`${c}::uuid`), sql`, `)})`}
-    order by price_kind_id, product_id, date desc, id desc`);
-  for (const r of rows) hist.set(`${r.price_kind_id}|${r.product_id}`, r.price);
+  for (let i = 0; i < allIds.length; i += 5000) {
+    const part = allIds.slice(i, i + 5000);
+    const rows = await db.execute<{ price_kind_id: string; product_id: string; price: string }>(sql`
+      select distinct on (price_kind_id, product_id) price_kind_id, product_id,
+        -- цена за упаковку (прайс поставщика) приводится к базовой единице: производные виды и документы считают в ней
+        (case when unit_factor = 1 then price else round(price / unit_factor, 2) end)::text as price
+      from product_prices
+      where workspace_id = ${workspaceId} and date <= ${date} and price_kind_id in ${sql`(${sql.join([...chain].map(c => sql`${c}::uuid`), sql`, `)})`} and product_id in ${sql`(${sql.join(part.map(c => sql`${c}::uuid`), sql`, `)})`}
+      order by price_kind_id, product_id, date desc, id desc`);
+    for (const r of rows) hist.set(`${r.price_kind_id}|${r.product_id}`, r.price);
+  }
   // база расчёта «от себестоимости»
   const needAvg = [...chain].some(id => kinds.get(id)!.costBasis === 'avg_cost');
-  const avg = needAvg ? await loadAvgCosts(db, allIds) : new Map<string, string>();
+  const avg = new Map<string, string>();
+  if (needAvg) {
+    for (let i = 0; i < allIds.length; i += 5000) {
+      for (const [k, v] of await loadAvgCosts(db, allIds.slice(i, i + 5000))) avg.set(k, v);
+    }
+  }
   const needLast = [...chain].some(id => kinds.get(id)!.costBasis === 'last_purchase');
   const last = new Map<string, string>();
   if (needLast) {
-    const lr = await db.execute<{ product_id: string; price: string }>(sql`
-      select distinct on (l.product_id) l.product_id, l.price::text as price
-      from document_lines l join documents d on d.id = l.document_id
-      where l.workspace_id = ${workspaceId} and d.type = 'receipt' and d.status = 'posted' and d.date <= ${date}
-        and l.product_id in ${sql`(${sql.join(allIds.map(c => sql`${c}::uuid`), sql`, `)})`}
-      order by l.product_id, d.date desc, d.posted_at desc nulls last`);
-    for (const r of lr) last.set(r.product_id, r.price);
+    for (let i = 0; i < allIds.length; i += 5000) {
+      const part = allIds.slice(i, i + 5000);
+      const lr = await db.execute<{ product_id: string; price: string }>(sql`
+        select distinct on (l.product_id) l.product_id, l.price::text as price
+        from document_lines l join documents d on d.id = l.document_id
+        where l.workspace_id = ${workspaceId} and d.type = 'receipt' and d.status = 'posted' and d.date <= ${date}
+          and l.product_id in ${sql`(${sql.join(part.map(c => sql`${c}::uuid`), sql`, `)})`}
+        order by l.product_id, d.date desc, d.posted_at desc nulls last`);
+      for (const r of lr) last.set(r.product_id, r.price);
+    }
   }
   const memo = new Map<string, ResolvedPrice>();
   const calc = (kid: string, pid: string, depth: number): ResolvedPrice => {
@@ -343,13 +371,26 @@ export async function refreshPriceCache(db: Db, workspaceId: string, productIds:
   for (const [kind, column] of [[sys.retail, 'price'], [sys.purchase, 'purchase_price']] as const) {
     const res = await resolvePrices(db, workspaceId, kind.id, ids, today());
     // «нет цены» после отмены установки — ноль, пока история пуста совсем
-    const any = await db.select({ productId: productPrices.productId }).from(productPrices).where(and(eq(productPrices.priceKindId, kind.id), inArray(productPrices.productId, ids)));
-    const hasHistory = new Set(any.map(a => a.productId));
+    const hasHistory = new Set<string>();
+    for (let i = 0; i < ids.length; i += 5000) {
+      const any = await db
+        .select({ productId: productPrices.productId })
+        .from(productPrices)
+        .where(and(eq(productPrices.priceKindId, kind.id), inArray(productPrices.productId, ids.slice(i, i + 5000))));
+      for (const a of any) hasHistory.add(a.productId);
+    }
+    const updates: { id: string; value: string }[] = [];
     for (const pid of ids) {
       const r = res.get(pid)!;
       const value = r.source === 'manual' ? r.price : hasHistory.has(pid) ? null : '0.00';
-      if (value === null) continue;
-      await db.execute(sql`update products set ${sql.raw(column)} = ${value}, updated_at = now() where id = ${pid}`);
+      if (value !== null) updates.push({ id: pid, value });
+    }
+    for (let i = 0; i < updates.length; i += 1000) {
+      const part = updates.slice(i, i + 1000);
+      await db.execute(sql`
+        update products p set ${sql.raw(column)} = v.val::numeric, updated_at = now()
+        from (values ${sql.join(part.map(u => sql`(${u.id}::uuid, ${u.value}::text)`), sql`, `)}) as v(id, val)
+        where p.id = v.id and p.workspace_id = ${workspaceId}`);
     }
   }
 }

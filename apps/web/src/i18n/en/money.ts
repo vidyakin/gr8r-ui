@@ -50,6 +50,7 @@ export const money = {
     other_expense: 'Other expense',
     money_transfer: 'Money transfer',
     salary_payment: 'Salary payment',
+    intercompany_payment: 'Intercompany payment',
   },
   list: {
     title: 'Payments',

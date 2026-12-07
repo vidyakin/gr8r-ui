@@ -2,17 +2,20 @@
    правило «руководитель подразделения сотрудника». Справочник правят admin и owner (проверка в маршрутах), читают все.
    У участника не больше одного подразделения; цикл в дереве запрещён (422 department_cycle). */
 import { asc, eq, sql } from 'drizzle-orm';
-import { departmentHeadOf, type DepartmentDef, type DepartmentMembership } from '@erp/shared';
+import { departmentHeadOf, departmentSubtreeIds, type DepartmentDef, type DepartmentMembership } from '@erp/shared';
 import type { Db } from './client';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
 import type { DocCtx } from './documents';
-import { departmentMembers, departments, members } from './schema';
+import { cashRegisters, departmentMembers, departments, members, organizations, warehouses, workCenters } from './schema';
 
 export type DepartmentRow = typeof departments.$inferSelect;
 
 export interface DepartmentInput {
   name: string;
+  code?: string | undefined;
+  isBranch?: boolean | undefined;
+  defaultOrganizationId?: string | null | undefined;
   parentId?: string | null | undefined;
   headMemberId?: string | null | undefined;
   sortOrder?: number | undefined;
@@ -47,6 +50,12 @@ async function assertHeadExists(db: Db, headMemberId: string | null | undefined)
   if (!m) throw new DomainError(422, 'invalid_reference', 'The head member does not exist');
 }
 
+async function assertOrgExists(db: Db, organizationId: string | null | undefined): Promise<void> {
+  if (!organizationId) return;
+  const [o] = await db.select({ id: organizations.id }).from(organizations).where(eq(organizations.id, organizationId)).limit(1);
+  if (!o) throw new DomainError(422, 'invalid_reference', 'The default organization does not exist');
+}
+
 /** Запрет цикла: новый родитель не должен быть самим подразделением или его потомком (подъём от родителя к корню) */
 async function assertNoCycle(db: Db, id: string, parentId: string | null | undefined): Promise<void> {
   if (!parentId) return;
@@ -65,9 +74,19 @@ async function assertNoCycle(db: Db, id: string, parentId: string | null | undef
 export async function createDepartment(db: Db, ctx: DocCtx, input: DepartmentInput): Promise<DepartmentView> {
   await assertParentExists(db, input.parentId);
   await assertHeadExists(db, input.headMemberId);
+  await assertOrgExists(db, input.defaultOrganizationId);
   const [row] = await db
     .insert(departments)
-    .values({ workspaceId: ctx.workspaceId, name: input.name, parentId: input.parentId ?? null, headMemberId: input.headMemberId ?? null, sortOrder: input.sortOrder ?? 0 })
+    .values({
+      workspaceId: ctx.workspaceId,
+      name: input.name,
+      code: input.code ?? '',
+      isBranch: input.isBranch ?? false,
+      defaultOrganizationId: input.defaultOrganizationId ?? null,
+      parentId: input.parentId ?? null,
+      headMemberId: input.headMemberId ?? null,
+      sortOrder: input.sortOrder ?? 0,
+    })
     .returning();
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'department.created', entity: 'department', recordId: row!.id, actorId: ctx.memberId, payload: { name: input.name } });
   return viewOf(db, row!.id);
@@ -82,8 +101,12 @@ export async function updateDepartment(db: Db, ctx: DocCtx, id: string, input: P
     await assertNoCycle(db, id, input.parentId);
   }
   if (input.headMemberId !== undefined) await assertHeadExists(db, input.headMemberId);
+  if (input.defaultOrganizationId !== undefined) await assertOrgExists(db, input.defaultOrganizationId);
   const set: Partial<typeof departments.$inferInsert> = { updatedAt: new Date() };
   if (input.name !== undefined) set.name = input.name;
+  if (input.code !== undefined) set.code = input.code;
+  if (input.isBranch !== undefined) set.isBranch = input.isBranch;
+  if (input.defaultOrganizationId !== undefined) set.defaultOrganizationId = input.defaultOrganizationId;
   if (input.parentId !== undefined) set.parentId = input.parentId;
   if (input.headMemberId !== undefined) set.headMemberId = input.headMemberId;
   if (input.sortOrder !== undefined) set.sortOrder = input.sortOrder;
@@ -127,4 +150,43 @@ export async function departmentHeadOfMember(db: Db, memberId: string): Promise<
   const memberships: DepartmentMembership[] = links.map(l => ({ memberId: l.memberId, departmentId: l.departmentId }));
   const departmentId = links.find(l => l.memberId === memberId)?.departmentId ?? null;
   return { memberId, departmentId, headMemberId: departmentHeadOf(memberId, defs, memberships) };
+}
+
+/** Все id подразделений, видимых участнику при recordScope = 'department' (его подразделение + все дочерние) */
+export async function resolveMemberDepartmentTreeIds(db: Db, memberId: string): Promise<string[]> {
+  const [link] = await db.select({ departmentId: departmentMembers.departmentId }).from(departmentMembers).where(eq(departmentMembers.memberId, memberId)).limit(1);
+  if (!link) return [];
+  const rows = await db.select({ id: departments.id, parentId: departments.parentId }).from(departments);
+  return departmentSubtreeIds(link.departmentId, rows);
+}
+
+/** Автоподстановка подразделения документа по цепочке: явно → склад → касса → участок → сотрудник */
+export async function resolveDefaultDepartmentId(
+  db: Db,
+  opts: {
+    departmentId?: string | null | undefined;
+    warehouseId?: string | null | undefined;
+    cashRegisterId?: string | null | undefined;
+    workCenterId?: string | null | undefined;
+    memberId?: string | null | undefined;
+  },
+): Promise<string | null> {
+  if (opts.departmentId) return opts.departmentId;
+  if (opts.warehouseId) {
+    const [w] = await db.select({ departmentId: warehouses.departmentId }).from(warehouses).where(eq(warehouses.id, opts.warehouseId)).limit(1);
+    if (w?.departmentId) return w.departmentId;
+  }
+  if (opts.cashRegisterId) {
+    const [c] = await db.select({ departmentId: cashRegisters.departmentId }).from(cashRegisters).where(eq(cashRegisters.id, opts.cashRegisterId)).limit(1);
+    if (c?.departmentId) return c.departmentId;
+  }
+  if (opts.workCenterId) {
+    const [wc] = await db.select({ departmentId: workCenters.departmentId }).from(workCenters).where(eq(workCenters.id, opts.workCenterId)).limit(1);
+    if (wc?.departmentId) return wc.departmentId;
+  }
+  if (opts.memberId) {
+    const [m] = await db.select({ departmentId: departmentMembers.departmentId }).from(departmentMembers).where(eq(departmentMembers.memberId, opts.memberId)).limit(1);
+    if (m?.departmentId) return m.departmentId;
+  }
+  return null;
 }

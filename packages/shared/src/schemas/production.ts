@@ -23,6 +23,8 @@ export const workCenterCreate = z.object({
   name: shortText,
   /** Ставка за час по умолчанию */
   hourlyRate: nonNeg().default('0'),
+  /** Подразделение / филиал участка */
+  departmentId: uuid.nullish(),
   /** Склад-цех участка: материалы передаются на него обычным перемещением */
   warehouseId: uuid.nullish(),
   /** Склад готовой продукции: куда участок выпускает продукцию */

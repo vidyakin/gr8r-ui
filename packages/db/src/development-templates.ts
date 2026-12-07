@@ -400,22 +400,23 @@ export async function generateEstimateFromUnits(
       .values({ workspaceId: ctx.workspaceId, estimateId, name: sec.name, sortOrder: si })
       .returning({ id: objectEstimateSections.id });
     if (sec.lines.length) {
-      await db.insert(objectEstimateItems).values(
-        sec.lines.map((l, li) => ({
-          workspaceId: ctx.workspaceId,
-          estimateId,
-          sectionId: secRow!.id,
-          sortOrder: li,
-          kind: l.kind,
-          name: l.name,
-          productId: l.productId,
-          unitCode: l.unitCode,
-          qty: l.qty,
-          price: l.price,
-          costPrice: l.costPrice,
-          laborHours: l.laborHours,
-        })),
-      );
+      const lineRows = sec.lines.map((l, li) => ({
+        workspaceId: ctx.workspaceId,
+        estimateId,
+        sectionId: secRow!.id,
+        sortOrder: li,
+        kind: l.kind,
+        name: l.name,
+        productId: l.productId,
+        unitCode: l.unitCode,
+        qty: l.qty,
+        price: l.price,
+        costPrice: l.costPrice,
+        laborHours: l.laborHours,
+      }));
+      for (let i = 0; i < lineRows.length; i += 500) {
+        await db.insert(objectEstimateItems).values(lineRows.slice(i, i + 500));
+      }
       itemCount += sec.lines.length;
     }
   }

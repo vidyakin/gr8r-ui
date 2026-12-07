@@ -17,6 +17,8 @@ export const SALES_CUBE_META: OlapCubeMeta = {
     { key: 'responsible', group: 'entity' },
     { key: 'warehouse', group: 'entity' },
     { key: 'organization', group: 'entity' },
+    { key: 'head_organization', group: 'entity' },
+    { key: 'department', group: 'entity' },
     { key: 'doc_type', group: 'doc' },
   ],
   measures: [
@@ -51,6 +53,8 @@ const SALES_DIMS: Record<string, DimSpec> = {
   responsible: { idExpr: sql`coalesce(d.responsible_id::text, 'unassigned')`, labelExpr: sql`coalesce(mb.name, '')`, joins: ['members'] },
   warehouse: { idExpr: sql`coalesce(d.warehouse_id::text, 'unassigned')`, labelExpr: sql`coalesce(w.name, '')`, joins: ['warehouses'] },
   organization: { idExpr: sql`d.organization_id::text`, labelExpr: sql`coalesce(o.name, '')`, joins: ['organizations'] },
+  head_organization: { idExpr: sql`coalesce(o.parent_organization_id, o.id)::text`, labelExpr: sql`coalesce(ho.name, o.name, '')`, joins: ['organizations', 'head_organizations'] },
+  department: { idExpr: sql`coalesce(d.department_id::text, 'unassigned')`, labelExpr: sql`coalesce(dep.name, '')`, joins: ['departments'] },
   doc_type: { idExpr: sql`d.type::text`, labelExpr: sql`d.type::text`, joins: [] },
 };
 
@@ -78,11 +82,13 @@ function buildJoins(needed: Set<string>): SQL {
   if (needed.has('members')) parts.push(sql`left join members mb on mb.workspace_id = d.workspace_id and mb.id = d.responsible_id`);
   if (needed.has('warehouses')) parts.push(sql`left join warehouses w on w.workspace_id = d.workspace_id and w.id = d.warehouse_id`);
   if (needed.has('organizations')) parts.push(sql`join organizations o on o.workspace_id = d.workspace_id and o.id = d.organization_id`);
+  if (needed.has('head_organizations')) parts.push(sql`left join organizations ho on ho.workspace_id = o.workspace_id and ho.id = coalesce(o.parent_organization_id, o.id)`);
+  if (needed.has('departments')) parts.push(sql`left join departments dep on dep.workspace_id = d.workspace_id and dep.id = d.department_id`);
   if (needed.has('cogs')) parts.push(sql`left join line_cogs lc on lc.document_line_id = l.id`);
   return parts.length ? sql.join(parts, sql` `) : sql``;
 }
 
-export async function querySalesCube(db: Db, workspaceId: string, input: OlapQueryInput, seeCost: boolean): Promise<OlapQueryResult> {
+export async function querySalesCube(db: Db, workspaceId: string, input: OlapQueryInput, seeCost: boolean, allowedDepartmentIds?: string[]): Promise<OlapQueryResult> {
   const validRows = input.rows.filter(k => k in SALES_DIMS);
   const validCols = input.cols.filter(k => k in SALES_DIMS && !validRows.includes(k));
   const allDims = [...validRows, ...validCols];
@@ -94,11 +100,18 @@ export async function querySalesCube(db: Db, workspaceId: string, input: OlapQue
   if (input.categoryId) neededJoins.add('products');
   if (measures.some(m => COST_MEASURES.has(m))) neededJoins.add('cogs');
 
+  const cteParts: SQL[] = [
+    sql`m.workspace_id = ${workspaceId}::uuid`,
+    sql`m.document_line_id is not null`,
+  ];
+  if (input.dateFrom) cteParts.push(sql`m.date >= ${input.dateFrom}::date`);
+  if (input.dateTo) cteParts.push(sql`m.date <= ${input.dateTo}::date`);
+
   const cte = neededJoins.has('cogs')
     ? sql`with line_cogs as (
         select m.document_line_id, round(sum(abs(m.qty) * m.cost), 2)::numeric(18,2) as cogs
         from stock_moves m
-        where m.workspace_id = ${workspaceId}::uuid and m.document_line_id is not null
+        where ${sql.join(cteParts, sql` and `)}
         group by m.document_line_id
       )`
     : sql``;
@@ -112,6 +125,11 @@ export async function querySalesCube(db: Db, workspaceId: string, input: OlapQue
   if (input.dateTo) whereParts.push(sql`d.date <= ${input.dateTo}::date`);
   if (input.warehouseId) whereParts.push(sql`d.warehouse_id = ${input.warehouseId}::uuid`);
   if (input.organizationId) whereParts.push(sql`d.organization_id = ${input.organizationId}::uuid`);
+  if (input.consolidate !== false && !input.organizationId) whereParts.push(sql`d.is_intercompany = false`);
+  if (input.departmentId) whereParts.push(sql`d.department_id = ${input.departmentId}::uuid`);
+  if (allowedDepartmentIds) {
+    whereParts.push(allowedDepartmentIds.length ? sql`d.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   if (input.companyId) whereParts.push(sql`d.counterparty_id = ${input.companyId}::uuid`);
   if (input.responsibleId) whereParts.push(sql`d.responsible_id = ${input.responsibleId}::uuid`);
   if (input.categoryId) whereParts.push(sql`p.category_id = ${input.categoryId}::uuid`);

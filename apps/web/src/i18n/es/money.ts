@@ -53,6 +53,7 @@ export const money: Widen<typeof M> = {
     other_expense: 'Otros gastos',
     money_transfer: 'Transferencia interna',
     salary_payment: 'Pago de nómina',
+    intercompany_payment: 'Pago entre organizaciones',
   },
   list: {
     title: 'Pagos',

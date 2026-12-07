@@ -59,6 +59,8 @@ import { expandKitProducts, loadDocumentKitItems, recordDocumentKitItems, source
 import { syncWorkOrderResources } from './planning';
 import { assertPeriodOpen, assertServiceCostItems, clearPeriodCosts, syncPeriodCosts } from './cost-closing';
 import { assertObjectRef } from './objects';
+import { resolveDefaultDepartmentId } from './departments';
+import { applyOrgStockDeltas, postIntercompanyTransfer, revertOrgStockMoves, unpostIntercompanyTransfer } from './intercompany';
 import { documentBudgetWarnings } from './object-budget';
 import { applyLzkOnPost, revertLzkOnUnpost } from './development-lzk';
 import { bankAccounts, companies, deals, contracts, discountRules, loyaltyCards, paymentLinks, costItems, documentCounters, documentLineDiscounts, documentLineKitItems, documentLines, documentStates, documents, investmentProjects, landedCostLines, materialAllocationItems, members, objectUnits, organizations, products, promoCodes, stockMoves, tasks, units, warehouses, workCenters, workOrderAssignments, workOrderKinds, workOrderMaterials, objects } from './schema';
@@ -589,6 +591,12 @@ export interface DocumentCreateInput {
   /** Заказ на переработку (приём, отчёт о переработке и возврат): по нему берётся давалец */
   tollingOrderId?: string | null;
   organizationId?: string | null;
+  /** Организация-получатель (покупатель) для передачи Intercompany */
+  targetOrganizationId?: string | null;
+  /** Флаг внутригрупповой операции (ВГО) */
+  isIntercompany?: boolean;
+  /** Подразделение / филиал (ЦФО): undefined — автоподстановка из склада/участка/сотрудника, null — без подразделения */
+  departmentId?: string | null;
   currency?: string;
   counterpartyId?: string | null;
   /** Договор: пусто — договор по умолчанию контрагента (если он есть) */
@@ -738,6 +746,7 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
     }
   }
   await assertRefs(db, { counterpartyId, warehouseId, targetWarehouseId, costItemId, workCenterId, responsibleId: input.responsibleId });
+  const departmentId = input.departmentId === null ? null : await resolveDefaultDepartmentId(db, { departmentId: input.departmentId, warehouseId, workCenterId, memberId: input.responsibleId ?? ctx.memberId });
   const attribution = ATTRIBUTION_TYPES.includes(input.type) ? await newDocAttribution(db, ctx, input, dealId, counterpartyId) : null;
   if (needsTargetWarehouse(operation)) await assertSameWarehouseTransfer(db, ctx.workspaceId, operation, warehouseId, targetWarehouseId);
   if (operation === 'to_operation' || operation === 'from_operation') await assertInUseHolder(db, inUseMemberId, inUseWorkCenterId);
@@ -753,6 +762,9 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
       state: null,
       operation,
       organizationId,
+      targetOrganizationId: input.type === 'intercompany_transfer' ? (input.targetOrganizationId ?? null) : null,
+      isIntercompany: input.type === 'intercompany_transfer' ? true : (input.isIntercompany ?? false),
+      departmentId,
       currency: input.currency ?? getCountryPack(organization.country).currency,
       counterpartyId,
       dealId,
@@ -789,6 +801,9 @@ export async function createDocument(db: Db, ctx: DocCtx, input: DocumentCreateI
 
 export interface DocumentPatch {
   organizationId?: string | null;
+  targetOrganizationId?: string | null;
+  isIntercompany?: boolean;
+  departmentId?: string | null;
   currency?: string;
   /** Вид заказ-наряда (только у work_order) */
   workOrderKindId?: string | null;
@@ -866,6 +881,9 @@ export async function updateDocument(db: Db, ctx: DocCtx, id: string, patch: Doc
   if (operation === 'to_operation' || operation === 'from_operation') await assertInUseHolder(db, inUseMemberId, inUseWorkCenterId);
   const set: Partial<typeof documents.$inferInsert> = { updatedAt: new Date() };
   if (patch.organizationId) set.organizationId = patch.organizationId;
+  if (patch.targetOrganizationId !== undefined && type === 'intercompany_transfer') set.targetOrganizationId = patch.targetOrganizationId;
+  if (patch.isIntercompany !== undefined) set.isIntercompany = patch.isIntercompany;
+  if (patch.departmentId !== undefined) set.departmentId = patch.departmentId;
   if (patch.currency !== undefined) set.currency = patch.currency;
   let countryChanged = false;
   if (orgChanged && patch.organizationId) {
@@ -1055,7 +1073,8 @@ async function nextNumber(db: Db, doc: DocumentRow): Promise<{ number: string; y
       throw e;
     }
   } else n = (await bump(db))[0]!.n;
-  return { number: formatDocumentNumber(doc.type as DocumentType, year, n), year, seq: n };
+  const [orgPref] = await db.select({ docPrefix: organizations.docPrefix }).from(organizations).where(eq(organizations.id, doc.organizationId)).limit(1);
+  return { number: formatDocumentNumber(doc.type as DocumentType, year, n, orgPref?.docPrefix), year, seq: n };
 }
 
 /** Присваивает номер документу сразу (например, черновику заказа на производство), если его ещё нет; проведение номер не меняет */
@@ -1172,7 +1191,18 @@ export async function postDocument(db: Db, ctx: DocCtx, id: string): Promise<str
     if (!doc.costItemId) throw new DomainError(422, 'cost_item_required', meta.costItemKind === 'expense' ? 'Select an expense cost item before posting' : 'Select an income cost item before posting');
     await assertCostItemKind(db, type, doc.costItemId);
   }
-  if (hook?.post) {
+  if (type === 'intercompany_transfer') {
+    const invSettings = await loadInventorySettings(db, ctx.workspaceId);
+    await postIntercompanyTransfer(db, ctx, doc, async physMoves => {
+      await applyStockMoves(
+        db,
+        ctx.workspaceId,
+        { id: doc.id, date: doc.date },
+        physMoves.map(m => ({ warehouseId: m.warehouseId, productId: m.productId, lineId: m.lineId, qty: dec(m.qty), direction: m.direction, costFromLine: m.direction === 'in' })),
+        invSettings,
+      );
+    });
+  } else if (hook?.post) {
     // свой тип документа проводит сам (выпуск: списание материалов и приход продукции по себестоимости)
     await hook.post(db, ctx, doc, lines);
   } else if (goods.length) {
@@ -1314,10 +1344,31 @@ export async function applyDocumentMoves(db: Db, ctx: DocCtx, doc: DocumentRow, 
     }
   }
   const regularIds = new Set(regularGoods.map(l => l.id));
-  await applyStockMoves(db, ctx.workspaceId, { id: doc.id, date: doc.date }, reqs, await loadInventorySettings(db, ctx.workspaceId), {
+  const invSettings = await loadInventorySettings(db, ctx.workspaceId);
+  await applyStockMoves(db, ctx.workspaceId, { id: doc.id, date: doc.date }, reqs, invSettings, {
     // партии строк (задача 1187): номер партии и даты прихода — по ним создаются партии
     lineBatches: new Map(lines.filter(l => regularIds.has(l.id) && l.batchNumber).map(l => [l.id, { number: l.batchNumber, producedAt: l.batchProducedAt, expiresAt: l.batchExpiresAt }])),
   });
+  // Intercompany: при включённом учёте дублируем складские движения в регистр владения по организациям
+  if (invSettings.useIntercompany && reqs.length) {
+    const written = await db.select().from(stockMoves).where(and(eq(stockMoves.workspaceId, ctx.workspaceId), eq(stockMoves.documentId, doc.id)));
+    if (written.length) {
+      await applyOrgStockDeltas(
+        db,
+        ctx.workspaceId,
+        written.map(m => ({
+          organizationId: doc.organizationId,
+          warehouseId: m.warehouseId,
+          productId: m.productId,
+          documentId: doc.id,
+          documentLineId: m.documentLineId,
+          qty: m.qty,
+          cost: m.cost,
+          movedAt: m.movedAt,
+        })),
+      );
+    }
+  }
 }
 
 /** repost — документ снимается, чтобы сразу провести заново (дописывание в документ дня): свои запреты отмены не проверяются */
@@ -1352,6 +1403,8 @@ export async function unpostDocument(db: Db, ctx: DocCtx, id: string, opts: { re
   if (!opts.repost) await releaseShipmentCodes(db, ctx, id);
   // отмена проведения возвращает движения склада (у внутренних документов — обе стороны перемещения)
   await revertStockMoves(db, ctx.workspaceId, id, await loadInventorySettings(db, ctx.workspaceId));
+  if (type === 'intercompany_transfer') await unpostIntercompanyTransfer(db, ctx.workspaceId, id);
+  else await revertOrgStockMoves(db, ctx.workspaceId, id);
   // прослеживаемость партий (задача 1253): связи документа больше не действительны
   await removeStockBatchLinks(db, ctx.workspaceId, id);
   await db.delete(documentLineKitItems).where(and(eq(documentLineKitItems.workspaceId, ctx.workspaceId), eq(documentLineKitItems.documentId, id)));
@@ -1700,9 +1753,32 @@ export async function buildPrintData(db: Db, id: string): Promise<PrintData> {
   const warrantyBy = new Map(warrantyRows.map(w => [w.id, w.m]));
   // картинка товара для КП с картинками (задача 1192): относительный URL, инлайнится при рендере PDF
   const imageBy = new Map(warrantyRows.map(w => [w.id, w.img ? `/api/attachments/${w.img}/content?thumb=256` : '']));
+  const [targetOrg] = d.type === 'intercompany_transfer' && d.targetOrganizationId
+    ? await db.select().from(organizations).where(eq(organizations.id, d.targetOrganizationId)).limit(1)
+    : [];
   const party: PrintParty = co
     ? { name: co.name, fullName: co.name, inn: co.inn, kpp: co.kpp, ogrn: co.ogrn, address: co.legalAddress || co.city, requisites: co.requisites, phone: '', bank: await defaultBank(db, { companyId: co.id }) }
-    : { name: '', fullName: '', inn: '', kpp: '', ogrn: '', address: '', phone: '', bank: null };
+    : targetOrg
+      ? { name: targetOrg.name, fullName: targetOrg.fullName || targetOrg.name, inn: targetOrg.inn, kpp: targetOrg.kpp, ogrn: targetOrg.ogrn, address: targetOrg.legalAddress || targetOrg.actualAddress, requisites: targetOrg.requisites, phone: targetOrg.phone, bank: await defaultBank(db, { organizationId: targetOrg.id }) }
+      : { name: '', fullName: '', inn: '', kpp: '', ogrn: '', address: '', phone: '', bank: null };
+  const headOrg = org.parentOrganizationId
+    ? (await db.select().from(organizations).where(eq(organizations.id, org.parentOrganizationId)).limit(1))[0] ?? null
+    : null;
+  const orgBank = (await defaultBank(db, { organizationId: org.id })) ?? (headOrg ? await defaultBank(db, { organizationId: headOrg.id }) : null);
+  const seller = headOrg ?? org;
+  const shipper: PrintParty | null = headOrg
+    ? {
+        name: org.name,
+        fullName: org.fullName || org.name,
+        inn: headOrg.inn,
+        kpp: org.kpp || headOrg.kpp,
+        ogrn: headOrg.ogrn,
+        requisites: org.requisites,
+        address: org.actualAddress || org.legalAddress || headOrg.actualAddress || headOrg.legalAddress,
+        phone: org.phone || headOrg.phone,
+        bank: orgBank,
+      }
+    : null;
   const data: PrintData = {
     type: d.type as DocumentType,
     number: d.number,
@@ -1711,23 +1787,24 @@ export async function buildPrintData(db: Db, id: string): Promise<PrintData> {
     priceIncludesVat: d.priceIncludesVat,
     currency: d.currency,
     organization: {
-      name: org.name,
-      fullName: org.fullName || org.name,
-      inn: org.inn,
-      kpp: org.kpp,
-      ogrn: org.ogrn,
-      requisites: org.requisites,
-      address: org.legalAddress,
-      phone: org.phone,
-      bank: await defaultBank(db, { organizationId: org.id }),
-      kind: org.kind,
-      directorName: org.directorName,
-      directorTitle: org.directorTitle,
-      accountantName: org.accountantName,
-      taxSystem: org.taxSystem,
-      stampFile: org.stampFile ?? null,
-      directorSignatureFile: org.directorSignatureFile ?? null,
-      accountantSignatureFile: org.accountantSignatureFile ?? null,
+      name: seller.name,
+      fullName: seller.fullName || seller.name,
+      inn: seller.inn,
+      kpp: org.kpp || seller.kpp,
+      ogrn: seller.ogrn,
+      requisites: seller.requisites,
+      address: seller.legalAddress,
+      phone: org.phone || seller.phone,
+      bank: orgBank,
+      kind: seller.kind,
+      directorName: org.directorName || seller.directorName,
+      directorTitle: org.directorTitle || seller.directorTitle,
+      accountantName: org.accountantName || seller.accountantName,
+      taxSystem: seller.taxSystem,
+      stampFile: org.stampFile ?? seller.stampFile ?? null,
+      directorSignatureFile: org.directorSignatureFile ?? seller.directorSignatureFile ?? null,
+      accountantSignatureFile: org.accountantSignatureFile ?? seller.accountantSignatureFile ?? null,
+      shipper,
     },
     party,
     lines: d.lines.map((l, i) => ({

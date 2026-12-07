@@ -1,8 +1,9 @@
 import * as React from 'react';
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronLeft, ChevronRight, Download, Plus, X } from 'lucide-react';
 import type { OlapCubeId, OlapQueryInput } from '@erp/shared';
-import { Button, toast } from '@/components/ui';
+import { Button, Switch, toast } from '@/components/ui';
 import { PeriodInput } from '@/components/erp/period-input';
+import { useInventorySettings } from '../docs/data';
 import { useWsId } from '../meta/data';
 import {
   CUBE_PRESETS,
@@ -27,6 +28,7 @@ function defaultDateRange(): { dateFrom: string; dateTo: string } {
 
 export function AnalyticsPage() {
   const ws = useWsId();
+  const invSettings = useInventorySettings();
   const cubesQ = useOlapCubes();
   const cubes = cubesQ.data?.items ?? [];
   const [cubeId, setCubeId] = React.useState<OlapCubeId>('sales');
@@ -38,6 +40,7 @@ export function AnalyticsPage() {
   const [measures, setMeasures] = React.useState<string[]>(['revenue']);
   const [dateFrom, setDateFrom] = React.useState(initialRange.dateFrom);
   const [dateTo, setDateTo] = React.useState(initialRange.dateTo);
+  const [consolidate, setConsolidate] = React.useState(true);
   const [exporting, setExporting] = React.useState(false);
   const [drillTarget, setDrillTarget] = React.useState<DrilldownTarget | null>(null);
 
@@ -67,9 +70,10 @@ export function AnalyticsPage() {
       measures: safeMeasures,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
+      consolidate,
       limit: 2000,
     }),
-    [cubeId, rows, cols, safeMeasures, dateFrom, dateTo],
+    [cubeId, rows, cols, safeMeasures, dateFrom, dateTo, consolidate],
   );
 
   const queryQ = useOlapQuery(queryInput, !!cube);
@@ -143,6 +147,12 @@ export function AnalyticsPage() {
               setDateTo(t);
             }}
           />
+          {invSettings.data?.useIntercompany && (cubeId === 'sales' || cubeId === 'finance') && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground select-none cursor-pointer" title="Исключить внутригрупповые обороты (Intercompany) из сводного отчёта">
+              <Switch checked={consolidate} onChange={e => setConsolidate(e.target.checked)} aria-label="Без ВГО (консолидация)" />
+              <span>Без ВГО</span>
+            </label>
+          )}
           <Button size="sm" variant="secondary" onClick={swapAxes} title="Поменять строки и колонки местами">
             <ArrowLeftRight size={14} /> Транспонировать
           </Button>
@@ -173,7 +183,9 @@ export function AnalyticsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground mr-1">Варианты:</span>
-          {(CUBE_PRESETS[cubeId] ?? []).map(p => (
+          {(CUBE_PRESETS[cubeId] ?? [])
+            .filter(p => !cube || [...p.rows, ...p.cols].every(k => cube.dimensions.some(d => d.key === k)))
+            .map(p => (
             <button
               key={p.id}
               type="button"

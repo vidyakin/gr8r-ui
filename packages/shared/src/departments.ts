@@ -30,3 +30,26 @@ export function departmentHeadOf(memberId: string, departments: readonly Departm
   }
   return null;
 }
+
+/** Все id поддерева подразделения (само подразделение + все его потомки). Защита от цикла в дереве. */
+export function departmentSubtreeIds(rootId: string, departments: readonly Pick<DepartmentDef, 'id' | 'parentId'>[]): string[] {
+  const childrenOf = new Map<string, string[]>();
+  for (const d of departments) {
+    if (!d.parentId) continue;
+    const list = childrenOf.get(d.parentId);
+    if (list) list.push(d.id);
+    else childrenOf.set(d.parentId, [d.id]);
+  }
+  const seen = new Set<string>([rootId]);
+  const queue = [rootId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const childId of childrenOf.get(cur) ?? []) {
+      if (!seen.has(childId)) {
+        seen.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+  return [...seen];
+}

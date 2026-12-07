@@ -1,6 +1,6 @@
 import { getTableColumns, getTableName, type SQLWrapper } from 'drizzle-orm';
 import { PgDialect, type PgColumn } from 'drizzle-orm/pg-core';
-import { loadFieldAccess, SYSTEM_TABLES, systemFieldTables, type Db, type Tx } from '@erp/db';
+import { loadFieldAccess, myPositions, resolveMemberDepartmentTreeIds, SYSTEM_TABLES, systemFieldTables, type Db, type Tx } from '@erp/db';
 import { assertNoHiddenFieldWrite, hiddenSystemFieldNames, hidesDocumentAmounts, splitFieldKey } from '@erp/shared';
 import type { Ctx } from './crud';
 import { AppError } from './errors';
@@ -23,6 +23,26 @@ export async function hiddenFieldsOf(ctx: Ctx) {
 
 export async function readOnlyFieldsOf(ctx: Ctx) {
   return (await fieldAccessOf(ctx)).readOnlyFields;
+}
+
+const scopeByRequest = new WeakMap<Ctx['c'], Promise<{ recordScope: 'all' | 'department' | 'own'; allowedDepartmentIds?: string[] }>>();
+
+/** Область видимости записей (all / department / own) и дерево доступных подразделений (кеш на запрос) */
+export function recordScopeOf(ctx: Ctx): Promise<{ recordScope: 'all' | 'department' | 'own'; allowedDepartmentIds?: string[] }> {
+  let cached = scopeByRequest.get(ctx.c);
+  if (!cached) {
+    cached = (async () => {
+      if (ctx.role === 'owner' || ctx.role === 'admin') return { recordScope: 'all' as const };
+      const pos = await myPositions(ctx.db, ctx.memberId, ctx.role);
+      if (pos.recordScope === 'department') {
+        const allowedDepartmentIds = await resolveMemberDepartmentTreeIds(ctx.db, ctx.memberId);
+        return { recordScope: 'department' as const, allowedDepartmentIds };
+      }
+      return { recordScope: pos.recordScope };
+    })();
+    scopeByRequest.set(ctx.c, cached);
+  }
+  return cached;
 }
 
 export function requireVisibleFields(forbidden: readonly string[]) {

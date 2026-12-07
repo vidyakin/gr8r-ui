@@ -4,6 +4,9 @@
 export interface DepartmentItem {
   id: string;
   name: string;
+  code?: string;
+  isBranch?: boolean;
+  defaultOrganizationId?: string | null;
   parentId: string | null;
   headMemberId: string | null;
   sortOrder: number;

@@ -265,6 +265,45 @@ button.input {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+.numfield.numfield-compact {
+  padding: 0 0 0 8px;
+  gap: 0;
+  overflow: hidden;
+}
+.numfield.numfield-compact input {
+  padding-right: 4px;
+}
+.numfield-spin {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  width: 18px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--border);
+}
+.numfield-spin button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  line-height: 1;
+}
+.numfield-spin button + button {
+  border-top: 1px solid var(--border);
+}
+.numfield-spin button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.numfield-spin button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .input-lg {
   height: var(--h-lg);
 }

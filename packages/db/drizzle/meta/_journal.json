@@ -1282,6 +1282,27 @@
       "when": 1799982000000,
       "tag": "0193_label_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1800068400000,
+      "tag": "0194_departments_accounting",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1800154800000,
+      "tag": "0195_org_separate_units",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1800241200000,
+      "tag": "0196_intercompany",
+      "breakpoints": true
     }
   ]
 }

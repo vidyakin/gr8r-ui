@@ -1,5 +1,6 @@
 /* Выбор файла для импорта сметы из Базы знаний (PDF, DOCX, XLSX, CSV) */
 import * as React from 'react';
+import { Loader2 } from 'lucide-react';
 import { Field, Select } from '@/components/ui';
 import { useT } from '@/i18n';
 import { API_BASE } from '../data/api';
@@ -73,20 +74,28 @@ export function EstimateKbFileSelect({
   return (
     <Field label={tt('estimates.importKbLabel')}>
       {f => (
-        <Select
-          id={f.id}
-          value={selectedId}
-          onValueChange={v => void handleSelect(v)}
-          disabled={disabled || loading || kb.isPending || !items.length}
-          placeholder={
-            kb.isPending
-              ? tt('estimates.importKbLoading')
-              : items.length
-                ? tt('estimates.importKbPlaceholder')
-                : tt('estimates.importKbEmpty')
-          }
-          options={items.map(x => ({ value: x.item.id, label: x.label }))}
-        />
+        <>
+          <Select
+            id={f.id}
+            value={selectedId}
+            onValueChange={v => void handleSelect(v)}
+            disabled={disabled || loading || kb.isPending || !items.length}
+            placeholder={
+              kb.isPending
+                ? tt('estimates.importKbLoading')
+                : items.length
+                  ? tt('estimates.importKbPlaceholder')
+                  : tt('estimates.importKbEmpty')
+            }
+            options={items.map(x => ({ value: x.item.id, label: x.label }))}
+          />
+          {loading && (
+            <div role="status" className="row faint" style={{ gap: 8, marginTop: 6 }}>
+              <Loader2 size={14} className="animate-spin" aria-hidden />
+              <span>{tt('estimates.importFileLoading')}</span>
+            </div>
+          )}
+        </>
       )}
     </Field>
   );

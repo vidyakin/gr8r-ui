@@ -222,19 +222,21 @@ async function writeLines(db: Db, ctx: DocCtx, plan: PlanRow, lines: PlanLineInp
       .set({ itemId: l.itemId, periodStart: l.periodStart, qty: l.qty, isSemi: l.isSemi ?? false, params, sortOrder: n, updatedAt: new Date() })
       .where(eq(productionPlanLines.id, l.id!));
   const fresh = rows.filter(r => !r.l.id || !keep.has(r.l.id) || !oldById.has(r.l.id));
-  if (fresh.length)
-    await db.insert(productionPlanLines).values(
-      fresh.map(({ l, params, n }) => ({
-        workspaceId: ctx.workspaceId,
-        planId: plan.id,
-        itemId: l.itemId,
-        periodStart: l.periodStart,
-        qty: l.qty,
-        isSemi: l.isSemi ?? false,
-        params,
-        sortOrder: n,
-      })),
-    );
+  if (fresh.length) {
+    const freshRows = fresh.map(({ l, params, n }) => ({
+      workspaceId: ctx.workspaceId,
+      planId: plan.id,
+      itemId: l.itemId,
+      periodStart: l.periodStart,
+      qty: l.qty,
+      isSemi: l.isSemi ?? false,
+      params,
+      sortOrder: n,
+    }));
+    for (let i = 0; i < freshRows.length; i += 500) {
+      await db.insert(productionPlanLines).values(freshRows.slice(i, i + 500));
+    }
+  }
   const hasSemi = lines.some(l => l.isSemi);
   // правилась продукция при живых строках полуфабрикатов — их надо перепланировать
   await db.update(productionPlans).set({ semiDirty: hasSemi && productChanged, updatedAt: new Date() }).where(eq(productionPlans.id, plan.id));

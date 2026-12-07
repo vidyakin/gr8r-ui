@@ -19,6 +19,7 @@ import { useCrm } from '../crm/store';
 import { supplierPricesKey, useSupplierApplyPreview, useSupplierPriceDetail, useSupplierPricesApi, type SupplierLineStatus, type SupplierPrice, type SupplierPriceLine } from './supplier-prices-data';
 
 const PAGE_SIZE = 300;
+const CREATE_BATCH_SIZE = 500;
 const STATUS_TONE: Record<SupplierLineStatus, Tone> = { matched: 'green', unmatched: 'red', conflict: 'amber', skipped: 'gray' };
 type Filter = 'all' | SupplierLineStatus;
 
@@ -35,6 +36,7 @@ export function SupplierPricePage() {
   const [filter, setFilter] = React.useState<Filter>('all');
   const [limit, setLimit] = React.useState(PAGE_SIZE);
   const [busy, setBusy] = React.useState(false);
+  const [createProgress, setCreateProgress] = React.useState<{ done: number; total: number } | null>(null);
   const [picking, setPicking] = React.useState<SupplierPriceLine | null>(null);
   // Карточка привязанного товара — боковая панель, как в каталоге и документах
   const [productCard, setProductCard] = React.useState<string | null>(null);
@@ -117,8 +119,32 @@ export function SupplierPricePage() {
     if (r) toast(t('supplierPrices.page.matchResult', { matched: r.matched, ambiguous: r.ambiguous, notFound: r.notFound }));
   };
   const createProducts = async () => {
-    const r = await run(() => api.createProducts(price.id));
-    if (r) toast(t('supplierPrices.page.createResult', { created: r.created, skipped: r.skipped }));
+    const ids = unmatchedLines.map(l => l.id);
+    if (ids.length <= CREATE_BATCH_SIZE) {
+      const r = await run(() => api.createProducts(price.id));
+      if (r) toast(t('supplierPrices.page.createResult', { created: r.created, skipped: r.skipped }));
+      return;
+    }
+    setBusy(true);
+    setCreateProgress({ done: 0, total: ids.length });
+    let created = 0;
+    let skipped = 0;
+    try {
+      for (let i = 0; i < ids.length; i += CREATE_BATCH_SIZE) {
+        const chunk = ids.slice(i, i + CREATE_BATCH_SIZE);
+        const r = await api.createProducts(price.id, chunk);
+        created += r.created;
+        skipped += r.skipped;
+        setCreateProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
+      }
+      toast(t('supplierPrices.page.createResult', { created, skipped }));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setCreateProgress(null);
+      await refresh();
+      setBusy(false);
+    }
   };
   const patch = (l: SupplierPriceLine, body: { productId?: string; skip?: boolean }) => run(() => api.patchLine(price.id, l.id, body));
 
@@ -137,9 +163,11 @@ export function SupplierPricePage() {
               <Search size={13} />
               {t('supplierPrices.page.matchByName')}
             </Button>
-            <Button disabled={busy || !creatable.length} onClick={() => setCreateOpen(true)}>
+            <Button loading={busy && !!createProgress} disabled={busy || !creatable.length} onClick={() => setCreateOpen(true)}>
               <PackagePlus size={13} />
-              {t('supplierPrices.page.createProducts')}
+              {createProgress
+                ? `${t('supplierPrices.page.createProducts')} (${fmtNumber(createProgress.done)} / ${fmtNumber(createProgress.total)})`
+                : t('supplierPrices.page.createProducts')}
             </Button>
             <Button variant="primary" disabled={busy || !counts.matched} onClick={() => setApplyOpen(true)}>
               {t('supplierPrices.page.apply')}

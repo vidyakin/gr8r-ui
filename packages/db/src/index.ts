@@ -11,6 +11,8 @@ export * from './meta';
 export * from './catalog';
 export * from './errors';
 export * from './documents';
+export * from './intercompany';
+export * from './intercompany-generate';
 export { hasValuationOverride, loadValuationMethods, resolveValuationMethod, workspaceValuationMethod, workspaceVatDefaults } from './organizations';
 export * from './partner-articles';
 export * from './product-units';

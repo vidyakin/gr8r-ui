@@ -94,6 +94,7 @@ export const estimates = {
   importKbLoading: 'Loading files…',
   importKbEmpty: 'No compatible files in knowledge base (XLSX, CSV, DOCX, PDF)',
   importKbLoadError: 'Failed to load file from knowledge base',
+  importFileLoading: 'Loading and parsing document…',
   importFileReplace: 'Replace file',
   importFileSingle: 'Choose one file to import.',
   importFile: 'File',

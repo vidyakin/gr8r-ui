@@ -163,7 +163,10 @@ export async function generateWmsOrderTasks(db: Db, workspaceId: string, orderId
     }
   }
 
-  const created = await db.insert(wmsTasks).values(toInsert).returning();
+  const created: (typeof wmsTasks.$inferSelect)[] = [];
+  for (let i = 0; i < toInsert.length; i += 1000) {
+    created.push(...(await db.insert(wmsTasks).values(toInsert.slice(i, i + 1000)).returning()));
+  }
   await db.update(wmsOrders).set({ status: 'in_progress', updatedAt: new Date() })
     .where(and(eq(wmsOrders.workspaceId, workspaceId), eq(wmsOrders.id, orderId)));
   await recordEvent(db, { workspaceId, type: 'wms_order.tasks_generated', entity: 'wms_order', recordId: orderId, actorId, payload: { count: created.length } });
@@ -284,5 +287,9 @@ export async function generateWaveTasks(
     }
   }
 
-  return db.insert(wmsTasks).values(toInsert).returning();
+  const created: (typeof wmsTasks.$inferSelect)[] = [];
+  for (let i = 0; i < toInsert.length; i += 1000) {
+    created.push(...(await db.insert(wmsTasks).values(toInsert.slice(i, i + 1000)).returning()));
+  }
+  return created;
 }

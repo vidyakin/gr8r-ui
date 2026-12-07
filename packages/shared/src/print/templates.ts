@@ -273,7 +273,7 @@ function updForm(d: PrintData, vatInvoice = false): string {
 <div class="small">Исправление № — от —</div></td></tr></table>
 <table class="plain" style="margin-top:4px">
 ${head('Продавец:', partyLine(o))}
-${head('Грузоотправитель и его адрес:', 'он же')}
+${head('Грузоотправитель и его адрес:', o.shipper ? partyLine(o.shipper) : 'он же')}
 ${head('Грузополучатель и его адрес:', esc(d.party.fullName || d.party.name) + (d.party.address ? ', ' + esc(d.party.address) : ''))}
 ${head('К платёжно-расчётному документу №:', '—')}
 ${head('Покупатель:', partyLine(d.party))}
@@ -314,7 +314,7 @@ function torg12Form(d: PrintData): string {
     'landscape',
     `<table class="plain"><tr><td class="right small">Унифицированная форма № ТОРГ-12<br>Утверждена постановлением Госкомстата России от 25.12.98 № 132</td></tr></table>
 <table class="plain">
-<tr><td style="width:150px">Грузоотправитель</td><td>${partyLine(o, true)}</td><td style="width:120px" class="right">Форма по ОКУД 0330212</td></tr>
+<tr><td style="width:150px">Грузоотправитель</td><td>${partyLine(o.shipper ?? o, true)}</td><td style="width:120px" class="right">Форма по ОКУД 0330212</td></tr>
 <tr><td>Грузополучатель</td><td>${partyLine(d.party)}</td><td></td></tr>
 <tr><td>Поставщик</td><td>${partyLine(o, true)}</td><td></td></tr>
 <tr><td>Плательщик</td><td>${partyLine(d.party, true)}</td><td></td></tr>

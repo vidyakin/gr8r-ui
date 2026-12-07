@@ -358,17 +358,25 @@ export async function attachWriteoffCodes(db: Db, ctx: DocCtx, docId: string, in
   const toAttach = next.filter(id => previous.find(code => code.id === id)?.retireDocId !== docId);
 
   if (toDetach.length) {
-    await db.update(markingCodes).set({ retireDocId: null, updatedAt: new Date() })
-      .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, toDetach.map(code => code.id))));
-    await db.insert(markingEvents).values(toDetach.map(code => ({
+    const detachIds = toDetach.map(code => code.id);
+    for (let i = 0; i < detachIds.length; i += 5000) {
+      await db.update(markingCodes).set({ retireDocId: null, updatedAt: new Date() })
+        .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, detachIds.slice(i, i + 5000))));
+    }
+    const detachEvents = toDetach.map(code => ({
       workspaceId: ctx.workspaceId, codeId: code.id, eventType: DETACH_EVENT, fromStatus: code.status, toStatus: code.status,
       documentId: docId, actorId: ctx.memberId,
-    })));
+    }));
+    for (let i = 0; i < detachEvents.length; i += 500) {
+      await db.insert(markingEvents).values(detachEvents.slice(i, i + 500));
+    }
   }
   if (toAttach.length) {
-    await db.update(markingCodes).set({ retireDocId: docId, updatedAt: new Date() })
-      .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, toAttach)));
-    await db.insert(markingEvents).values(toAttach.map(id => ({
+    for (let i = 0; i < toAttach.length; i += 5000) {
+      await db.update(markingCodes).set({ retireDocId: docId, updatedAt: new Date() })
+        .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, toAttach.slice(i, i + 5000))));
+    }
+    const attachEvents = toAttach.map(id => ({
       workspaceId: ctx.workspaceId,
       codeId: id,
       eventType: ATTACH_EVENT,
@@ -377,10 +385,13 @@ export async function attachWriteoffCodes(db: Db, ctx: DocCtx, docId: string, in
       documentId: docId,
       actorId: ctx.memberId,
       payload: { reason: input.reason },
-    })));
+    }));
+    for (let i = 0; i < attachEvents.length; i += 500) {
+      await db.insert(markingEvents).values(attachEvents.slice(i, i + 500));
+    }
     await recordEvents(db, toAttach.map(id => ({
       workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_code.updated', entity: 'marking_code', recordId: id,
-    })));
+    })), { notify: toAttach.length <= 50 });
   }
   await db.update(documents).set({ markingRetireReason: input.reason, updatedAt: new Date() }).where(eq(documents.id, docId));
   await recordEvent(db, {
@@ -608,10 +619,13 @@ export async function sendWriteoffRetire(db: Db, ctx: DocCtx, docId: string, inp
   }
 
   const retiredAt = new Date();
-  await db.update(markingCodes).set({
-    status: 'retired', retiredAt, retireReason: doc.markingRetireReason, updatedAt: retiredAt,
-  }).where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, groupCodes.map(code => code.id))));
-  await db.insert(markingEvents).values(groupCodes.map(code => ({
+  const groupCodeIds = groupCodes.map(code => code.id);
+  for (let i = 0; i < groupCodeIds.length; i += 5000) {
+    await db.update(markingCodes).set({
+      status: 'retired', retiredAt, retireReason: doc.markingRetireReason, updatedAt: retiredAt,
+    }).where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, groupCodeIds.slice(i, i + 5000))));
+  }
+  const retireEvents = groupCodes.map(code => ({
     workspaceId: ctx.workspaceId,
     codeId: code.id,
     eventType: RETIRE_EVENT,
@@ -620,10 +634,13 @@ export async function sendWriteoffRetire(db: Db, ctx: DocCtx, docId: string, inp
     documentId: docId,
     actorId: ctx.memberId,
     payload: { markingDocumentId: row.id, externalDocId, reason: doc.markingRetireReason },
-  })));
+  }));
+  for (let i = 0; i < retireEvents.length; i += 500) {
+    await db.insert(markingEvents).values(retireEvents.slice(i, i + 500));
+  }
   await recordEvents(db, groupCodes.map(code => ({
     workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_code.updated', entity: 'marking_code', recordId: code.id,
-  })));
+  })), { notify: groupCodes.length <= 50 });
   const [updated] = await db.update(markingDocuments).set({
     status: 'sent',
     externalDocId,
@@ -664,24 +681,35 @@ export async function rollbackWriteoffAttachments(db: Db, ctx: DocCtx, docId: st
   const ids = [...new Set(events.map(event => event.codeId))];
   if (ids.length) {
     // Только коды, которые ещё можно выводить: выбывший код оставляет привязку как след документа-основания
-    const rows = await db.select({ id: markingCodes.id, status: markingCodes.status }).from(markingCodes)
-      .where(and(
-        codeScope(ctx.workspaceId),
-        inArray(markingCodes.id, ids),
-        eq(markingCodes.retireDocId, docId),
-        inArray(markingCodes.status, [...MARKING_WRITEOFF_ATTACHABLE_STATUSES]),
-      ))
-      .for('update');
+    const rows: { id: string; status: (typeof markingCodes.$inferSelect)['status'] }[] = [];
+    for (let i = 0; i < ids.length; i += 5000) {
+      rows.push(
+        ...(await db.select({ id: markingCodes.id, status: markingCodes.status }).from(markingCodes)
+          .where(and(
+            codeScope(ctx.workspaceId),
+            inArray(markingCodes.id, ids.slice(i, i + 5000)),
+            eq(markingCodes.retireDocId, docId),
+            inArray(markingCodes.status, [...MARKING_WRITEOFF_ATTACHABLE_STATUSES]),
+          ))
+          .for('update')),
+      );
+    }
     if (rows.length) {
-      await db.update(markingCodes).set({ retireDocId: null, updatedAt: new Date() })
-        .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, rows.map(row => row.id))));
-      await db.insert(markingEvents).values(rows.map(row => ({
+      const rowIds = rows.map(row => row.id);
+      for (let i = 0; i < rowIds.length; i += 5000) {
+        await db.update(markingCodes).set({ retireDocId: null, updatedAt: new Date() })
+          .where(and(codeScope(ctx.workspaceId), inArray(markingCodes.id, rowIds.slice(i, i + 5000))));
+      }
+      const detachEvents = rows.map(row => ({
         workspaceId: ctx.workspaceId, codeId: row.id, eventType: DETACH_EVENT, fromStatus: row.status, toStatus: row.status,
         documentId: docId, actorId: ctx.memberId, payload: { unposted: true },
-      })));
+      }));
+      for (let i = 0; i < detachEvents.length; i += 500) {
+        await db.insert(markingEvents).values(detachEvents.slice(i, i + 500));
+      }
       await recordEvents(db, rows.map(row => ({
         workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_code.updated', entity: 'marking_code', recordId: row.id,
-      })));
+      })), { notify: rows.length <= 50 });
     }
   }
   // Подготовленные, но не отправленные документы ЧЗ сбрасываются: основание больше не проведено.

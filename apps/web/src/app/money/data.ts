@@ -50,6 +50,7 @@ export interface PaymentDetail {
   operation: string | null;
   organizationId: string;
   organizationName: string | null;
+  departmentId?: string | null;
   organizationCountry: CountryCode | null;
   counterpartyId: string | null;
   counterparty: { id: string; name: string; settlementMode: string } | null;
@@ -75,6 +76,7 @@ export interface PaymentBody {
   type?: string;
   operation?: string | null;
   organizationId?: string | null;
+  departmentId?: string | null;
   date?: string;
   cashRegisterId?: string | null;
   bankAccountId?: string | null;
@@ -91,6 +93,7 @@ export interface CashRegister {
   id: string;
   name: string;
   organizationId: string;
+  departmentId?: string | null;
   archivedAt: string | null;
 }
 export interface CashFlowItem {
@@ -397,6 +400,7 @@ export interface RequestDetail {
 export interface RequestBody {
   operation?: string;
   organizationId?: string | null;
+  departmentId?: string | null;
   date?: string;
   dueDate?: string | null;
   counterpartyId?: string | null;

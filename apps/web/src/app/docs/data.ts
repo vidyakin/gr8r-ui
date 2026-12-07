@@ -126,6 +126,10 @@ export interface DocListItem {
   state: string | null;
   organizationId: string;
   organizationName: string;
+  targetOrganizationId?: string | null;
+  isIntercompany?: boolean;
+  departmentId?: string | null;
+  departmentName?: string | null;
   counterpartyId: string | null;
   counterpartyName: string | null;
   /** Сделка CRM, из которой создан документ */
@@ -369,6 +373,12 @@ export interface Organization {
   country: CountryCode;
   requisites: CountryRequisites;
   kind: CompanyKind;
+  /** Головная организация (если заполнено — обособленное подразделение / филиал) */
+  parentOrganizationId?: string | null;
+  /** Префикс нумерации документов филиала */
+  docPrefix?: string;
+  /** ОКТМО */
+  oktmo?: string;
   inn: string;
   kpp: string;
   ogrn: string;
@@ -400,6 +410,8 @@ export interface Warehouse {
   useBins: boolean;
   /** Склад контрагента: место хранения на стороне контрагента (склад переработчика) */
   counterpartyId: string | null;
+  /** Подразделение / филиал, за которым закреплён склад */
+  departmentId?: string | null;
   isDefault: boolean;
   archivedAt: string | null;
 }
@@ -572,6 +584,12 @@ export interface CompanyRequisites {
   country: CountryCode;
   requisites: CountryRequisites;
   kind: CompanyKind;
+  /** Головная организация (если заполнено — обособленное подразделение / филиал) */
+  parentOrganizationId?: string | null;
+  /** Префикс нумерации документов филиала */
+  docPrefix?: string;
+  /** ОКТМО */
+  oktmo?: string;
   inn: string;
   kpp: string;
   ogrn: string;
@@ -586,7 +604,7 @@ export function useCompanyRequisites(id: string | undefined) {
 
 export function useInventorySettings() {
   const ws = useWsId();
-  return useQuery({ queryKey: docsKey(ws, 'inventory-settings'), queryFn: () => call<{ allowNegativeStock: boolean; valuationMethod: ValuationMethod }>(ws, 'GET', '/stock/settings'), staleTime: Infinity });
+  return useQuery({ queryKey: docsKey(ws, 'inventory-settings'), queryFn: () => call<{ allowNegativeStock: boolean; valuationMethod: ValuationMethod; useDepartmentsInAccounting?: boolean; useIntercompany?: boolean }>(ws, 'GET', '/stock/settings'), staleTime: Infinity });
 }
 
 /* ---------------- остатки ---------------- */

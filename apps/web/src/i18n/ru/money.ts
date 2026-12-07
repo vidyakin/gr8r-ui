@@ -53,6 +53,7 @@ export const money: Widen<typeof M> = {
     other_expense: 'Прочий расход',
     money_transfer: 'Перемещение денег',
     salary_payment: 'Выплата зарплаты',
+    intercompany_payment: 'Оплата между организациями',
   },
   list: {
     title: 'Оплаты',

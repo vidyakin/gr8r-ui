@@ -28,6 +28,7 @@ import {
 import type { Db } from './client';
 import { DOCUMENT_HOOKS } from './document-hooks';
 import { organizationCurrency } from './organizations';
+import { resolveDefaultDepartmentId } from './departments';
 import { defaultBank, type DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent } from './events';
@@ -42,7 +43,9 @@ import {
   companies,
   contracts,
   costItems,
+  departments,
   documents,
+  intercompanySettlements,
   members,
   organizations,
   paymentLines,
@@ -103,6 +106,8 @@ export interface PaymentInput {
   type: CashDocType;
   operation?: string | null;
   organizationId?: string | null;
+  targetOrganizationId?: string | null;
+  departmentId?: string | null;
   date?: string;
   cashRegisterId?: string | null;
   bankAccountId?: string | null;
@@ -172,6 +177,7 @@ export async function saveLines(db: Db, ctx: DocCtx, doc: DocRow, inputs: Paymen
       costItemId: l.costItemId ?? null,
       investmentProjectId: l.investmentProjectId ?? null,
       objectId: l.objectId ?? null,
+      departmentId: l.departmentId ?? null,
       comment: l.comment?.trim() ?? '',
     });
   }
@@ -200,6 +206,7 @@ export async function createPayment(db: Db, ctx: DocCtx, input: PaymentInput): P
   const bankAccountId = kind === 'bank' ? (input.bankAccountId ?? (await defaultAccount(db, organizationId, 'bank'))) : null;
   const date = input.date ?? today();
   if (input.basedOnId) await assertPayableBase(db, input.basedOnId);
+  const departmentId = input.departmentId === null ? null : await resolveDefaultDepartmentId(db, { departmentId: input.departmentId, cashRegisterId, memberId: ctx.memberId });
   const [row] = await db
     .insert(documents)
     .values({
@@ -209,6 +216,9 @@ export async function createPayment(db: Db, ctx: DocCtx, input: PaymentInput): P
       date,
       operation,
       organizationId,
+      targetOrganizationId: operation === 'intercompany_payment' ? (input.targetOrganizationId ?? null) : null,
+      isIntercompany: operation === 'intercompany_payment',
+      departmentId,
       currency: await organizationCurrency(db, organizationId),
       counterpartyId: input.counterpartyId ?? null,
       cashRegisterId,
@@ -247,6 +257,9 @@ export async function updatePayment(db: Db, ctx: DocCtx, id: string, patch: Part
   const set: Partial<typeof documents.$inferInsert> = { updatedAt: new Date() };
   if (patch.operation !== undefined && patch.operation !== null) set.operation = patch.operation;
   if (patch.organizationId) set.organizationId = patch.organizationId;
+  if (patch.targetOrganizationId !== undefined) set.targetOrganizationId = patch.targetOrganizationId;
+  if (patch.operation === 'intercompany_payment') set.isIntercompany = true;
+  if (patch.departmentId !== undefined) set.departmentId = patch.departmentId;
   if (patch.date) set.date = patch.date;
   if (patch.cashRegisterId !== undefined) set.cashRegisterId = patch.cashRegisterId;
   if (patch.bankAccountId !== undefined) set.bankAccountId = patch.bankAccountId;
@@ -375,7 +388,7 @@ async function writeMoves(db: Db, ctx: DocCtx, doc: DocRow): Promise<void> {
   const base = { workspaceId: ctx.workspaceId, documentId: doc.id, date: doc.date };
   if (doc.type === 'advance_report') {
     for (const l of lines) {
-      await db.insert(cashMoves).values({ ...base, lineId: l.id, accountKind: 'accountable', memberId: doc.accountableMemberId, cashFlowItemId: l.cashFlowItemId, direction: 'out', amount: l.amount, investmentProjectId: l.investmentProjectId ?? doc.investmentProjectId, costItemId: l.costItemId });
+      await db.insert(cashMoves).values({ ...base, lineId: l.id, accountKind: 'accountable', memberId: doc.accountableMemberId, cashFlowItemId: l.cashFlowItemId, direction: 'out', amount: l.amount, investmentProjectId: l.investmentProjectId ?? doc.investmentProjectId, costItemId: l.costItemId, departmentId: l.departmentId ?? doc.departmentId ?? null });
       if (l.counterpartyId) await applyPayment(db, ctx.workspaceId, 'supplier', doc, toPayLine(l, l.counterpartyId));
     }
     await db.insert(accountableMoves).values({ workspaceId: ctx.workspaceId, memberId: doc.accountableMemberId!, documentId: doc.id, date: doc.date, amount: fmt(-total, 2) });
@@ -385,8 +398,9 @@ async function writeMoves(db: Db, ctx: DocCtx, doc: DocRow): Promise<void> {
   const kind = accountKindOfType(doc.type as PaymentDocType);
   const source = kind === 'cash' ? { accountKind: 'cash' as const, cashRegisterId: doc.cashRegisterId } : { accountKind: 'bank' as const, bankAccountId: doc.bankAccountId };
   const settle = operationSettlement(doc.operation);
+  const isIc = doc.operation === 'intercompany_payment' || doc.isIntercompany;
   for (const l of lines) {
-    const common = { ...base, lineId: l.id, amount: l.amount, investmentProjectId: l.investmentProjectId ?? doc.investmentProjectId, costItemId: l.costItemId };
+    const common = { ...base, lineId: l.id, amount: l.amount, investmentProjectId: l.investmentProjectId ?? doc.investmentProjectId, costItemId: l.costItemId, departmentId: l.departmentId ?? doc.departmentId ?? null, isIntercompany: isIc };
     if (doc.operation === 'money_transfer') {
       await db.insert(cashMoves).values({ ...common, ...source, cashFlowItemId: keys.get('transfer_out')!, direction: 'out', investmentProjectId: null, costItemId: null });
       const target = doc.targetCashRegisterId ? { accountKind: 'cash' as const, cashRegisterId: doc.targetCashRegisterId } : { accountKind: 'bank' as const, bankAccountId: doc.targetBankAccountId };
@@ -400,6 +414,17 @@ async function writeMoves(db: Db, ctx: DocCtx, doc: DocRow): Promise<void> {
       if (settle.mode === 'pay') await applyPayment(db, ctx.workspaceId, settle.side, doc, pl);
       else await applyRefund(db, ctx.workspaceId, settle.side, doc, pl);
     }
+  }
+  if (doc.operation === 'intercompany_payment' && doc.targetOrganizationId && doc.targetOrganizationId !== doc.organizationId && total > 0n) {
+    await db.insert(intercompanySettlements).values({
+      workspaceId: ctx.workspaceId,
+      sellerOrganizationId: doc.targetOrganizationId,
+      buyerOrganizationId: doc.organizationId,
+      documentId: doc.id,
+      date: doc.date,
+      kind: 'payment',
+      amount: fmt(-total, 2),
+    });
   }
   if (doc.operation === 'to_accountable') await db.insert(accountableMoves).values({ workspaceId: ctx.workspaceId, memberId: doc.accountableMemberId!, documentId: doc.id, date: doc.date, amount: fmt(total, 2) });
   if (doc.operation === 'from_accountable') await db.insert(accountableMoves).values({ workspaceId: ctx.workspaceId, memberId: doc.accountableMemberId!, documentId: doc.id, date: doc.date, amount: fmt(-total, 2) });
@@ -442,6 +467,7 @@ async function clearMoves(db: Db, ctx: DocCtx, docId: string): Promise<void> {
   await db.delete(cashMoves).where(eq(cashMoves.documentId, docId));
   await db.delete(accountableMoves).where(eq(accountableMoves.documentId, docId));
   await db.delete(payrollMoves).where(eq(payrollMoves.documentId, docId));
+  await db.delete(intercompanySettlements).where(and(eq(intercompanySettlements.workspaceId, ctx.workspaceId), eq(intercompanySettlements.documentId, docId)));
   await removeSettlementMoves(db, ctx.workspaceId, docId);
 }
 
@@ -542,6 +568,8 @@ export interface PaymentListParams {
   types?: string[];
   status?: string[];
   counterpartyId?: string;
+  departmentId?: string;
+  allowedDepartmentIds?: string[];
   cashRegisterId?: string;
   bankAccountId?: string;
   from?: string;
@@ -558,6 +586,8 @@ export async function listPayments(db: Db, workspaceId: string, p: PaymentListPa
     inArray(documents.type, types),
     p.status?.length ? inArray(documents.status, p.status as ('draft' | 'posted' | 'cancelled')[]) : undefined,
     p.counterpartyId ? eq(documents.counterpartyId, p.counterpartyId) : undefined,
+    p.departmentId ? eq(documents.departmentId, p.departmentId) : undefined,
+    p.allowedDepartmentIds ? (p.allowedDepartmentIds.length ? inArray(documents.departmentId, p.allowedDepartmentIds) : sql`false`) : undefined,
     p.cashRegisterId ? eq(documents.cashRegisterId, p.cashRegisterId) : undefined,
     p.bankAccountId ? eq(documents.bankAccountId, p.bankAccountId) : undefined,
     p.from ? gte(documents.date, p.from) : undefined,
@@ -649,13 +679,24 @@ export async function accountableBalances(db: Db, workspaceId: string, asOf: str
 export interface CashFlowParams {
   from: string;
   to: string;
-  groupBy: 'item' | 'account' | 'month';
+  groupBy: 'item' | 'account' | 'month' | 'department';
   organizationId?: string;
+  departmentId?: string;
+  allowedDepartmentIds?: string[];
+  consolidate?: boolean;
 }
 
-/** Движение денег по статьям ДДС / кассам и счетам / месяцам. Внутренние статьи (перемещение, подотчёт) в разрезах «статья» и «месяц» не участвуют */
+/** Движение денег по статьям ДДС / кассам и счетам / месяцам / подразделениям. Внутренние статьи (перемещение, подотчёт) в разрезах «статья», «месяц» и «подразделение» не участвуют */
 export async function cashFlowReport(db: Db, workspaceId: string, p: CashFlowParams) {
-  const base = [eq(cashMoves.workspaceId, workspaceId), gte(cashMoves.date, p.from), lte(cashMoves.date, p.to), p.organizationId ? sql`exists (select 1 from documents d where d.id = ${cashMoves.documentId} and d.organization_id = ${p.organizationId})` : undefined];
+  const base = [
+    eq(cashMoves.workspaceId, workspaceId),
+    gte(cashMoves.date, p.from),
+    lte(cashMoves.date, p.to),
+    p.organizationId ? sql`exists (select 1 from documents d where d.id = ${cashMoves.documentId} and d.organization_id = ${p.organizationId})` : undefined,
+    p.consolidate !== false && !p.organizationId ? eq(cashMoves.isIntercompany, false) : undefined,
+    p.departmentId ? eq(cashMoves.departmentId, p.departmentId) : undefined,
+    p.allowedDepartmentIds ? (p.allowedDepartmentIds.length ? inArray(cashMoves.departmentId, p.allowedDepartmentIds) : sql`false`) : undefined,
+  ];
   const inSum = sql<string>`coalesce(sum(${cashMoves.amount}) filter (where ${cashMoves.direction} = 'in'), 0)::text`;
   const outSum = sql<string>`coalesce(sum(${cashMoves.amount}) filter (where ${cashMoves.direction} = 'out'), 0)::text`;
   const internalIds = (await db.select({ id: cashFlowItems.id }).from(cashFlowItems).where(and(eq(cashFlowItems.workspaceId, workspaceId), inArray(cashFlowItems.systemKey, INTERNAL_CASH_FLOW_KEYS)))).map(r => r.id);
@@ -675,6 +716,15 @@ export async function cashFlowReport(db: Db, workspaceId: string, p: CashFlowPar
     const month = sql<string>`to_char(${cashMoves.date}, 'YYYY-MM')`;
     const r = await db.select({ m: month, i: inSum, o: outSum }).from(cashMoves).where(and(...base, notInternal)).groupBy(month).orderBy(month);
     rows = r.map(x => ({ key: x.m, name: x.m, income: fmt(dec(x.i), 2), expense: fmt(dec(x.o), 2), net: fmt(dec(x.i) - dec(x.o), 2) }));
+  } else if (p.groupBy === 'department') {
+    const r = await db
+      .select({ id: cashMoves.departmentId, name: departments.name, i: inSum, o: outSum })
+      .from(cashMoves)
+      .leftJoin(departments, eq(departments.id, cashMoves.departmentId))
+      .where(and(...base, notInternal))
+      .groupBy(cashMoves.departmentId, departments.name)
+      .orderBy(asc(departments.name));
+    rows = r.map(x => ({ key: x.id ?? 'none', name: x.name ?? 'Без подразделения', income: fmt(dec(x.i), 2), expense: fmt(dec(x.o), 2), net: fmt(dec(x.i) - dec(x.o), 2) }));
   } else {
     // по кассам и счетам: с остатками на начало и конец периода, перемещения видны (они меняют остатки)
     const bal = await cashBalances(db, workspaceId, p.to);
@@ -717,24 +767,28 @@ export async function cashFlowReport(db: Db, workspaceId: string, p: CashFlowPar
 export async function printOrg(db: Db, organizationId: string): Promise<PrintOrganization> {
   const [o] = await db.select().from(organizations).where(eq(organizations.id, organizationId)).limit(1);
   if (!o) throw new DomainError(404, 'not_found', 'organization not found');
+  const head = o.parentOrganizationId
+    ? (await db.select().from(organizations).where(eq(organizations.id, o.parentOrganizationId)).limit(1))[0] ?? null
+    : null;
+  const s = head ?? o;
   return {
-    name: o.name,
-    fullName: o.fullName || o.name,
-    inn: o.inn,
-    kpp: o.kpp,
-    ogrn: o.ogrn,
-    requisites: o.requisites,
-    address: o.legalAddress,
-    phone: o.phone,
-    bank: o.country === 'KZ' ? await defaultBank(db, { organizationId }) : null,
-    kind: o.kind,
-    directorName: o.directorName,
-    directorTitle: o.directorTitle,
-    accountantName: o.accountantName,
-    taxSystem: o.taxSystem,
-    stampFile: o.stampFile ?? null,
-    directorSignatureFile: o.directorSignatureFile ?? null,
-    accountantSignatureFile: o.accountantSignatureFile ?? null,
+    name: s.name,
+    fullName: s.fullName || s.name,
+    inn: s.inn,
+    kpp: o.kpp || s.kpp,
+    ogrn: s.ogrn,
+    requisites: s.requisites,
+    address: s.legalAddress,
+    phone: o.phone || s.phone,
+    bank: s.country === 'KZ' ? ((await defaultBank(db, { organizationId: o.id })) ?? (head ? await defaultBank(db, { organizationId: head.id }) : null)) : null,
+    kind: s.kind,
+    directorName: o.directorName || s.directorName,
+    directorTitle: o.directorTitle || s.directorTitle,
+    accountantName: o.accountantName || s.accountantName,
+    taxSystem: s.taxSystem,
+    stampFile: o.stampFile ?? s.stampFile ?? null,
+    directorSignatureFile: o.directorSignatureFile ?? s.directorSignatureFile ?? null,
+    accountantSignatureFile: o.accountantSignatureFile ?? s.accountantSignatureFile ?? null,
   };
 }
 

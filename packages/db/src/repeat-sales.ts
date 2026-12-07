@@ -31,7 +31,8 @@ export async function runNextContacts(db: Db, workspaceId: string, today: string
   const due = await db
     .select({ id: companies.id, name: companies.name, ownerId: companies.ownerId, date: companies.nextContactDate, note: companies.nextContactNote })
     .from(companies)
-    .where(and(eq(companies.workspaceId, workspaceId), isNull(companies.archivedAt), lte(companies.nextContactDate, today)));
+    .where(and(eq(companies.workspaceId, workspaceId), isNull(companies.archivedAt), lte(companies.nextContactDate, today)))
+    .limit(500);
   if (!due.length) return 0;
   const [wsOwner] = await db.select({ id: members.id }).from(members).where(and(eq(members.workspaceId, workspaceId), eq(members.role, 'owner'), ne(members.status, 'deactivated'))).orderBy(asc(members.createdAt)).limit(1);
   let created = 0;

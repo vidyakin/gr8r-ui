@@ -8,6 +8,7 @@ import { products, units } from './catalog';
 import { attachments } from './attachments';
 import { adCampaigns, leadSources } from './ad';
 import { companies } from './crm';
+import { departments } from './departments';
 import { investmentProjects } from './investments';
 import { members, wsCol } from './people';
 import { objects } from './objects';
@@ -22,6 +23,12 @@ export const organizations = pgTable(
     name: text('name').notNull(),
     fullName: text('full_name').notNull().default(''),
     kind: text('kind', { enum: ['legal', 'sole_proprietor', 'individual'] }).notNull().default('legal'),
+    /** Головная организация (если заполнено — это обособленное подразделение / филиал, миграция 0195) */
+    parentOrganizationId: uuid('parent_organization_id'),
+    /** Префикс нумерации документов филиала (например СПБ → СПБ-РЛ-2026-00001) */
+    docPrefix: text('doc_prefix').notNull().default(''),
+    /** Код ОКТМО обособленного подразделения / организации */
+    oktmo: text('oktmo').notNull().default(''),
     country: text('country', { enum: COUNTRY_CODES }).notNull().default('RU'),
     requisites: jsonb('requisites').$type<CountryRequisites>().notNull().default({}),
     inn: text('inn').notNull().default(''),
@@ -56,6 +63,8 @@ export const organizations = pgTable(
     check('organizations_valuation_method_chk', sql`${t.valuationMethod} is null or ${t.valuationMethod} in ('moving_average', 'fifo', 'monthly_average')`),
     // одна организация по умолчанию на воркспейс
     uniqueIndex('organizations_default_uq').on(t.workspaceId).where(sql`${t.isDefault} and ${t.archivedAt} is null`),
+    index('organizations_parent_idx').on(t.workspaceId, t.parentOrganizationId),
+    check('organizations_parent_self_chk', sql`${t.parentOrganizationId} is null or ${t.parentOrganizationId} <> ${t.id}`),
   ],
 );
 
@@ -144,6 +153,8 @@ export const warehouses = pgTable(
     kind: text('kind', { enum: ['warehouse', 'workshop', 'transit', 'quarantine'] }).notNull().default('warehouse'),
     /** Склад контрагента: место хранения на стороне контрагента (склад переработчика) */
     counterpartyId: uuid('counterparty_id'),
+    /** Подразделение / филиал, за которым закреплён склад (миграция 0194) */
+    departmentId: uuid('department_id'),
     useBins: boolean('use_bins').notNull().default(false),
     isDefault: boolean('is_default').notNull().default(false),
     createdAt: createdAt(),
@@ -153,6 +164,8 @@ export const warehouses = pgTable(
   t => [
     unique('warehouses_ws_id_uq').on(t.workspaceId, t.id),
     foreignKey({ columns: [t.workspaceId, t.counterpartyId], foreignColumns: [companies.workspaceId, companies.id], name: 'warehouses_counterparty_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'warehouses_department_fk' }).onDelete('set null'),
+    index('warehouses_department_idx').on(t.workspaceId, t.departmentId),
     uniqueIndex('warehouses_default_uq').on(t.workspaceId).where(sql`${t.isDefault} and ${t.archivedAt} is null`),
     uniqueIndex('warehouses_ws_name_uq').on(t.workspaceId, sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`),
     // задача 1186: карантинный склад (входной контроль сырья) — расход с него запрещён
@@ -283,6 +296,12 @@ export const documents = pgTable(
     /** Вид операции внутреннего документа */
     operation: text('operation'),
     organizationId: uuid('organization_id').notNull(),
+    /** Организация-получатель (покупатель) для передачи Intercompany и внутренних оплат (миграция 0196) */
+    targetOrganizationId: uuid('target_organization_id'),
+    /** Флаг внутригрупповой операции (исключается при консолидации ВГО в P&L/ДДС/OLAP) */
+    isIntercompany: boolean('is_intercompany').notNull().default(false),
+    /** Подразделение / филиал (ЦФО, миграция 0194) */
+    departmentId: uuid('department_id'),
     counterpartyId: uuid('counterparty_id'),
     warehouseId: uuid('warehouse_id'),
     /** Склад-получатель (перемещение между складами) */
@@ -360,6 +379,9 @@ export const documents = pgTable(
   t => [
     unique('documents_ws_id_uq').on(t.workspaceId, t.id),
     foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'documents_org_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.targetOrganizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'documents_target_org_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'documents_department_fk' }).onDelete('set null'),
+    index('documents_department_idx').on(t.workspaceId, t.departmentId),
     foreignKey({ columns: [t.workspaceId, t.counterpartyId], foreignColumns: [companies.workspaceId, companies.id], name: 'documents_counterparty_fk' }),
     foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'documents_warehouse_fk' }),
     foreignKey({ columns: [t.workspaceId, t.targetWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'documents_target_warehouse_fk' }),
@@ -375,11 +397,11 @@ export const documents = pgTable(
     foreignKey({ columns: [t.workspaceId, t.tollingOrderId], foreignColumns: [t.workspaceId, t.id], name: 'documents_tolling_order_fk' }).onDelete('set null'),
     check('documents_supplier_status_chk', sql`${t.supplierStatus} in ('pending','confirmed','shipped','declined')`),
     index('documents_supplier_portal_idx').on(t.workspaceId, t.counterpartyId, t.date.desc()).where(sql`${t.type} = 'supplier_order' and ${t.status} = 'posted'`),
-    check('documents_type_chk', sql`${t.type} in ('quote','customer_order','invoice','realization','act','customer_return','supplier_order','receipt','supplier_return','stock_transfer','write_off','stock_posting','opening_stock','inventory_count','production_order','production','work_order','piecework_order','other_costs','material_allocation','tolling_receipt','tolling_report','tolling_return','sales_plan','service_day','cash_receipt','cash_payment','bank_receipt','bank_payment','advance_report','payment_request','opening_balance','payroll','payroll_statement','price_setting','landed_cost')`),
+    check('documents_type_chk', sql`${t.type} in ('quote','customer_order','invoice','realization','act','customer_return','supplier_order','receipt','supplier_return','stock_transfer','write_off','stock_posting','opening_stock','inventory_count','production_order','production','work_order','piecework_order','other_costs','material_allocation','tolling_receipt','tolling_report','tolling_return','sales_plan','service_day','cash_receipt','cash_payment','bank_receipt','bank_payment','advance_report','payment_request','opening_balance','payroll','payroll_statement','price_setting','landed_cost','cost_allocation','intercompany_transfer')`),
     check('documents_status_chk', sql`${t.status} in ('draft','posted','cancelled')`),
     check('documents_marking_retire_reason_chk', sql`${t.markingRetireReason} is null or ${t.markingRetireReason} in ('defect','spoilage','samples','own_needs','loss')`),
     check('documents_state_chk', sql`${t.state} is null or ${t.state} ~ '^[a-z][a-z0-9_]*$'`),
-    check('documents_operation_chk', sql`${t.operation} is null or ${t.operation} in ('transfer','in_transit','to_operation','from_operation','assembly','disassembly','processing','from_customer','supplier_refund','from_accountable','other_income','to_supplier','customer_refund','to_accountable','other_expense','money_transfer','salary_payment')`),
+    check('documents_operation_chk', sql`${t.operation} is null or ${t.operation} in ('transfer','in_transit','to_operation','from_operation','assembly','disassembly','processing','from_customer','supplier_refund','from_accountable','other_income','to_supplier','customer_refund','to_accountable','other_expense','money_transfer','salary_payment','intercompany_payment')`),
     // ручное переопределение долей прибыли: проценты 0..100, сумма не больше 100
     check('documents_profit_split_override_chk', sql`${t.profitSplitOverride} is null or (
       (${t.profitSplitOverride}->>'managerPct')::numeric between 0 and 100

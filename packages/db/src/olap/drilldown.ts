@@ -18,7 +18,7 @@ function pushNullableUuid(where: SQL[], col: SQL, val: string | undefined, empty
   else if (isUuid(val)) where.push(sql`${col} = ${val}::uuid`);
 }
 
-async function drillSales(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean): Promise<OlapDrilldownResult> {
+async function drillSales(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean, allowedDepartmentIds?: string[]): Promise<OlapDrilldownResult> {
   const d = input.dims;
   const where: SQL[] = [
     sql`doc.workspace_id = ${ws}::uuid`,
@@ -34,6 +34,13 @@ async function drillSales(db: Db, ws: string, input: OlapDrilldownInput, seeCost
   pushNullableUuid(where, sql`doc.responsible_id`, d.responsible, 'unassigned');
   pushNullableUuid(where, sql`doc.warehouse_id`, d.warehouse, 'unassigned');
   if (d.organization && isUuid(d.organization)) where.push(sql`doc.organization_id = ${d.organization}::uuid`);
+  if (d.head_organization && isUuid(d.head_organization)) {
+    where.push(sql`exists (select 1 from organizations o where o.workspace_id = doc.workspace_id and o.id = doc.organization_id and coalesce(o.parent_organization_id, o.id) = ${d.head_organization}::uuid)`);
+  }
+  pushNullableUuid(where, sql`doc.department_id`, d.department, 'unassigned');
+  if (allowedDepartmentIds) {
+    where.push(allowedDepartmentIds.length ? sql`doc.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   if (d.doc_type) where.push(sql`doc.type = ${d.doc_type}`);
 
   const cogsCte = seeCost
@@ -67,7 +74,7 @@ async function drillSales(db: Db, ws: string, input: OlapDrilldownInput, seeCost
   return mapResult('sales', rows, input.limit);
 }
 
-async function drillFinance(db: Db, ws: string, input: OlapDrilldownInput): Promise<OlapDrilldownResult> {
+async function drillFinance(db: Db, ws: string, input: OlapDrilldownInput, allowedDepartmentIds?: string[]): Promise<OlapDrilldownResult> {
   const d = input.dims;
   const where: SQL[] = [sql`cm.workspace_id = ${ws}::uuid`];
   if (input.dateFrom) where.push(sql`cm.date >= ${input.dateFrom}::date`);
@@ -83,6 +90,13 @@ async function drillFinance(db: Db, ws: string, input: OlapDrilldownInput): Prom
   }
   pushNullableUuid(where, sql`coalesce(pl.counterparty_id, doc.counterparty_id)`, d.company, 'unassigned');
   pushNullableUuid(where, sql`doc.organization_id`, d.organization, 'unassigned');
+  if (d.head_organization && isUuid(d.head_organization)) {
+    where.push(sql`exists (select 1 from organizations o where o.workspace_id = doc.workspace_id and o.id = doc.organization_id and coalesce(o.parent_organization_id, o.id) = ${d.head_organization}::uuid)`);
+  }
+  pushNullableUuid(where, sql`cm.department_id`, d.department, 'unassigned');
+  if (allowedDepartmentIds) {
+    where.push(allowedDepartmentIds.length ? sql`cm.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   pushNullableUuid(where, sql`pl.object_id`, d.object, 'unassigned');
   pushNullableUuid(where, sql`cm.investment_project_id`, d.investment_project, 'unassigned');
 
@@ -108,7 +122,7 @@ async function drillFinance(db: Db, ws: string, input: OlapDrilldownInput): Prom
   return mapResult('finance', rows, input.limit);
 }
 
-async function drillProduction(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean): Promise<OlapDrilldownResult> {
+async function drillProduction(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean, allowedDepartmentIds?: string[]): Promise<OlapDrilldownResult> {
   const d = input.dims;
   const where: SQL[] = [
     sql`pi.workspace_id = ${ws}::uuid`,
@@ -122,6 +136,13 @@ async function drillProduction(db: Db, ws: string, input: OlapDrilldownInput, se
   pushNullableUuid(where, sql`ph.work_center_id`, d.work_center, 'unassigned');
   pushNullableUuid(where, sql`ph.stage_id`, d.stage, 'final');
   if (d.organization && isUuid(d.organization)) where.push(sql`doc.organization_id = ${d.organization}::uuid`);
+  if (d.head_organization && isUuid(d.head_organization)) {
+    where.push(sql`exists (select 1 from organizations o where o.workspace_id = doc.workspace_id and o.id = doc.organization_id and coalesce(o.parent_organization_id, o.id) = ${d.head_organization}::uuid)`);
+  }
+  pushNullableUuid(where, sql`doc.department_id`, d.department, 'unassigned');
+  if (allowedDepartmentIds) {
+    where.push(allowedDepartmentIds.length ? sql`doc.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   pushNullableUuid(where, sql`doc.warehouse_id`, d.warehouse, 'unassigned');
   pushNullableUuid(where, sql`doc.responsible_id`, d.responsible, 'unassigned');
   if (d.defect_mode === 'none') where.push(sql`pi.defect_mode is null`);
@@ -167,13 +188,13 @@ function mapResult(cube: OlapDrilldownResult['cube'], rows: Record<string, unkno
   return { cube, items, truncated };
 }
 
-export async function runOlapDrilldown(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean): Promise<OlapDrilldownResult> {
+export async function runOlapDrilldown(db: Db, ws: string, input: OlapDrilldownInput, seeCost: boolean, allowedDepartmentIds?: string[]): Promise<OlapDrilldownResult> {
   switch (input.cube) {
     case 'sales':
-      return drillSales(db, ws, input, seeCost);
+      return drillSales(db, ws, input, seeCost, allowedDepartmentIds);
     case 'finance':
-      return drillFinance(db, ws, input);
+      return drillFinance(db, ws, input, allowedDepartmentIds);
     case 'production':
-      return drillProduction(db, ws, input, seeCost);
+      return drillProduction(db, ws, input, seeCost, allowedDepartmentIds);
   }
 }

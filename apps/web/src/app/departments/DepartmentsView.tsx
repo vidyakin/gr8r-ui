@@ -14,6 +14,9 @@ const NONE = '__none';
 
 export interface DepartmentBody {
   name: string;
+  code?: string;
+  isBranch?: boolean;
+  defaultOrganizationId?: string | null;
   parentId: string | null;
   headMemberId: string | null;
 }
@@ -23,6 +26,8 @@ export interface DepartmentsViewProps {
   departments: readonly DepartmentItem[];
   /** Активные участники воркспейса */
   members: readonly { id: string; name: string }[];
+  /** Организации воркспейса (для привязки организации по умолчанию филиалу) */
+  organizations?: readonly { id: string; name: string }[];
   isAdmin: boolean;
   pending?: boolean;
   /** id null — создать; true при успехе */
@@ -34,11 +39,14 @@ export interface DepartmentsViewProps {
 interface Draft {
   id: string | null;
   name: string;
+  code: string;
+  isBranch: boolean;
+  defaultOrganizationId: string;
   parentId: string;
   headMemberId: string;
 }
 
-export function DepartmentsView({ title, departments, members, isAdmin, pending, onSave, onDelete, onSetMember }: DepartmentsViewProps) {
+export function DepartmentsView({ title, departments, members, organizations = [], isAdmin, pending, onSave, onDelete, onSetMember }: DepartmentsViewProps) {
   const t = useT();
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [del, setDel] = React.useState<DepartmentItem | null>(null);
@@ -53,8 +61,16 @@ export function DepartmentsView({ title, departments, members, isAdmin, pending,
   const open = (d: DepartmentItem | null, defaultParentId?: string) =>
     setDraft(
       d
-        ? { id: d.id, name: d.name, parentId: d.parentId ?? NONE, headMemberId: d.headMemberId ?? NONE }
-        : { id: null, name: '', parentId: defaultParentId ?? NONE, headMemberId: NONE },
+        ? {
+            id: d.id,
+            name: d.name,
+            code: d.code ?? '',
+            isBranch: d.isBranch ?? false,
+            defaultOrganizationId: d.defaultOrganizationId ?? NONE,
+            parentId: d.parentId ?? NONE,
+            headMemberId: d.headMemberId ?? NONE,
+          }
+        : { id: null, name: '', code: '', isBranch: false, defaultOrganizationId: NONE, parentId: defaultParentId ?? NONE, headMemberId: NONE },
     );
   const run = async (fn: () => Promise<boolean>, done: string) => {
     setBusy(true);
@@ -68,7 +84,14 @@ export function DepartmentsView({ title, departments, members, isAdmin, pending,
   };
   const save = async () => {
     if (!draft) return;
-    const body: DepartmentBody = { name: draft.name.trim(), parentId: draft.parentId === NONE ? null : draft.parentId, headMemberId: draft.headMemberId === NONE ? null : draft.headMemberId };
+    const body: DepartmentBody = {
+      name: draft.name.trim(),
+      code: draft.code.trim(),
+      isBranch: draft.isBranch,
+      defaultOrganizationId: draft.defaultOrganizationId === NONE ? null : draft.defaultOrganizationId,
+      parentId: draft.parentId === NONE ? null : draft.parentId,
+      headMemberId: draft.headMemberId === NONE ? null : draft.headMemberId,
+    };
     if (await run(() => onSave(draft.id, body), t('departments.settings.saved'))) setDraft(null);
   };
 
@@ -76,6 +99,7 @@ export function DepartmentsView({ title, departments, members, isAdmin, pending,
   const blocked = draft?.id ? selfAndDescendants(departments, draft.id) : new Set<string>();
   const parentOptions = [{ value: NONE, label: t('departments.settings.noParent') }, ...tree.filter(n => !blocked.has(n.d.id)).map(n => ({ value: n.d.id, label: `${'\u00a0\u00a0'.repeat(n.depth)}${n.d.name}` }))];
   const headOptions = [{ value: NONE, label: t('departments.settings.noHead') }, ...members.map(m => ({ value: m.id, label: m.name }))];
+  const orgOptions = [{ value: NONE, label: 'Не задана' }, ...organizations.map(o => ({ value: o.id, label: o.name }))];
   const addOptions = editing
     ? members
         .filter(m => !editing.memberIds.includes(m.id))
@@ -136,7 +160,14 @@ export function DepartmentsView({ title, departments, members, isAdmin, pending,
             {tree.map(({ d, depth }) => (
               <div key={d.id} data-depth={depth} style={{ paddingLeft: depth * 24 }}>
                 <SRow
-                  t={<>{d.name} <Badge>{t('departments.settings.members', { count: d.memberIds.length })}</Badge></>}
+                  t={
+                    <>
+                      {d.name}
+                      {d.code ? <> <Badge tone="neutral">{d.code}</Badge></> : null}
+                      {d.isBranch ? <> <Badge tone="accent">Филиал</Badge></> : null}
+                      {' '}<Badge>{t('departments.settings.members', { count: d.memberIds.length })}</Badge>
+                    </>
+                  }
                   d={d.headMemberId ? t('departments.settings.headOf', { name: nameOf.get(d.headMemberId) ?? t('departments.settings.unknown') }) : t('departments.settings.noHead')}
                 >
                   {isAdmin && (
@@ -167,8 +198,17 @@ export function DepartmentsView({ title, departments, members, isAdmin, pending,
           >
             <div className="stack" style={{ gap: 12 }}>
               <Field label={t('departments.settings.name')}>{p => <Input {...p} maxLength={120} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />}</Field>
+              <Field label="Код">{p => <Input {...p} maxLength={32} placeholder="Например, MSK или SPB" value={draft.code} onChange={e => setDraft({ ...draft, code: e.target.value })} />}</Field>
+              <SRow t="Филиал / ЦФО" d="Отметьте, если это отдельный филиал, точка продаж или центр финансовой ответственности">
+                <Switch checked={draft.isBranch} onChange={e => setDraft({ ...draft, isBranch: e.target.checked })} aria-label="Филиал / ЦФО" />
+              </SRow>
               <Field label={t('departments.settings.parent')}>{p => <Select {...p} options={parentOptions} value={draft.parentId} onValueChange={v => setDraft({ ...draft, parentId: v })} />}</Field>
               <Field label={t('departments.settings.head')}>{p => <Select {...p} options={headOptions} value={draft.headMemberId} onValueChange={v => setDraft({ ...draft, headMemberId: v })} />}</Field>
+              {organizations.length > 0 && (
+                <Field label="Организация по умолчанию">
+                  {p => <Select {...p} options={orgOptions} value={draft.defaultOrganizationId} onValueChange={v => setDraft({ ...draft, defaultOrganizationId: v })} />}
+                </Field>
+              )}
               <div>
                 <div className="label" style={{ marginBottom: 4 }}>{t('departments.settings.composition')}</div>
                 {!editing ? (

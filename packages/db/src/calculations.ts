@@ -112,7 +112,9 @@ export async function recalculateOrderCalculation(db: Db, workspaceId: string, i
     ...lines.rows.map((l, n) => ({ workspaceId, calculationId: calc.id, documentLineId: l.documentLineId, kind: l.kind, productId: l.productId, name: l.name, unitCode: l.unitCode, qty: l.qty, price: l.price, amount: l.amount, unitCost: l.unitCost, note: l.note, sortOrder: n })),
     ...extra.map((e, n) => ({ workspaceId, calculationId: calc.id, documentLineId: null, kind: 'extra' as const, productId: null, name: e.name, unitCode: e.unitCode, qty: e.qty, price: e.price, amount: fmt(mul(dec(e.qty), dec(e.price)), 2), unitCost: null, note: e.note, sortOrder: lines.rows.length + n })),
   ];
-  if (rows.length) await db.insert(orderCalculationLines).values(rows);
+  for (let i = 0; i < rows.length; i += 500) {
+    await db.insert(orderCalculationLines).values(rows.slice(i, i + 500));
+  }
   return calc.id;
 }
 
@@ -183,7 +185,9 @@ export async function setCalculationExtra(db: Db, workspaceId: string, calculati
   if (!calc) throw new DomainError(404, 'not_found', 'calculation not found');
   await db.delete(orderCalculationLines).where(and(eq(orderCalculationLines.calculationId, calc.id), eq(orderCalculationLines.kind, 'extra')));
   const rows: (typeof orderCalculationLines.$inferInsert)[] = extra.map((e, n) => ({ workspaceId, calculationId: calc.id, documentLineId: null, kind: 'extra' as const, productId: null, name: e.name, unitCode: '796', qty: e.qty, price: e.price, amount: fmt(mul(dec(e.qty), dec(e.price)), 2), unitCost: null, note: e.note, sortOrder: 1000 + n }));
-  if (rows.length) await db.insert(orderCalculationLines).values(rows);
+  for (let i = 0; i < rows.length; i += 500) {
+    await db.insert(orderCalculationLines).values(rows.slice(i, i + 500));
+  }
   await db.update(orderCalculations).set({ updatedAt: new Date() }).where(eq(orderCalculations.id, calc.id));
 }
 

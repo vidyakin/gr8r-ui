@@ -45,6 +45,7 @@ import {
   loadAvgCosts,
   loadInventorySettings,
   organizations,
+  departments,
   postDocument,
   assertApproved,
   products,
@@ -135,7 +136,7 @@ import {
   uuid,
 } from '@erp/shared';
 import { crud, ctxOf, validationHook, type Ctx } from '../crud';
-import { allowDocumentProjection, assertDocumentFieldWrite, assertDocumentPrintAccess, assertFieldFilters, hiddenFieldsOf, readOnlyFieldsOf, requireVisibleFields, visibleSearchColumns } from '../field-access';
+import { allowDocumentProjection, assertDocumentFieldWrite, assertDocumentPrintAccess, assertFieldFilters, hiddenFieldsOf, readOnlyFieldsOf, recordScopeOf, requireVisibleFields, visibleSearchColumns } from '../field-access';
 import { AppError, notFound } from '../errors';
 import { aiAgentForecastQuery } from '@erp/shared';
 import { stockDepletionForecast } from '@erp/db';
@@ -178,18 +179,37 @@ export const organizationRoutes = crud({
   writeRole: 'admin',
   prepareCreate: async (ctx, body) => {
     await assertLimit(ctx.db, 'organizations');
-    assertRequisites(body);
+    let inherited: Partial<typeof organizations.$inferInsert> = {};
+    if (body.parentOrganizationId) {
+      if (body.kind === 'individual') throw new AppError(422, 'invalid_parent_org', 'An individual cannot be a separate unit');
+      const [parent] = await ctx.db.select().from(organizations).where(eq(organizations.id, body.parentOrganizationId)).limit(1);
+      if (!parent || parent.archivedAt) throw new AppError(422, 'invalid_parent_org', 'The head organization does not exist or is archived');
+      if (parent.parentOrganizationId) throw new AppError(422, 'invalid_parent_org', 'A separate unit cannot be nested under another separate unit');
+      inherited = { country: parent.country, kind: parent.kind, inn: parent.inn, ogrn: parent.ogrn, taxSystem: parent.taxSystem };
+    }
+    assertRequisites({ ...body, ...inherited });
     const [any] = await ctx.db.select({ id: organizations.id }).from(organizations).where(isNull(organizations.archivedAt)).limit(1);
     const isDefault = body.isDefault ?? !any;
     if (isDefault) await clearDefault(ctx, organizations);
-    return { isDefault };
+    return { ...inherited, isDefault };
   },
   prepareUpdate: async (ctx, existing, body) => {
-    const next = { ...existing, ...body };
+    let inherited: Partial<typeof organizations.$inferInsert> = {};
+    const parentId = body.parentOrganizationId !== undefined ? body.parentOrganizationId : existing.parentOrganizationId;
+    if (parentId) {
+      if (parentId === existing.id) throw new AppError(422, 'invalid_parent_org', 'An organization cannot be its own head organization');
+      const [hasChildren] = await ctx.db.select({ id: organizations.id }).from(organizations).where(eq(organizations.parentOrganizationId, existing.id)).limit(1);
+      if (hasChildren) throw new AppError(422, 'invalid_parent_org', 'An organization with separate units cannot become a separate unit itself');
+      const [parent] = await ctx.db.select().from(organizations).where(eq(organizations.id, parentId)).limit(1);
+      if (!parent || parent.archivedAt) throw new AppError(422, 'invalid_parent_org', 'The head organization does not exist or is archived');
+      if (parent.parentOrganizationId) throw new AppError(422, 'invalid_parent_org', 'A separate unit cannot be nested under another separate unit');
+      inherited = { country: parent.country, kind: parent.kind, inn: parent.inn, ogrn: parent.ogrn, taxSystem: parent.taxSystem };
+    }
+    const next = { ...existing, ...body, ...inherited };
     assertRequisites(next);
     const pack = getCountryPack(next.country);
     const countryChanged = next.country !== existing.country;
-    const taxSystem = body.taxSystem ?? (countryChanged ? pack.taxSystems[0]! : existing.taxSystem);
+    const taxSystem = inherited.taxSystem ?? body.taxSystem ?? (countryChanged ? pack.taxSystems[0]! : existing.taxSystem);
     const defaultVatRate = body.defaultVatRate ?? (countryChanged ? pack.defaultVatRate : existing.defaultVatRate);
     const issues: { path: string; message: string }[] = [];
     if (!pack.taxSystems.includes(taxSystem)) issues.push({ path: 'taxSystem', message: 'Tax system is unavailable for this country' });
@@ -197,9 +217,18 @@ export const organizationRoutes = crud({
     if (issues[0]) throw new AppError(400, 'validation_error', `${issues[0].path}: ${issues[0].message}`, { issues });
     if (body.isDefault === true) await clearDefault(ctx, organizations, existing.id);
     if (body.isDefault === false && existing.isDefault) throw new AppError(422, 'default_required', 'Make another organization the default instead');
-    return countryChanged ? { taxSystem, defaultVatRate } : {};
+    // если это головная организация — синхронизируем общие юр. реквизиты на её обособленные подразделения
+    if (!parentId && (next.country !== existing.country || next.inn !== existing.inn || next.ogrn !== existing.ogrn || taxSystem !== existing.taxSystem || next.kind !== existing.kind)) {
+      await ctx.db
+        .update(organizations)
+        .set({ country: next.country, kind: next.kind, inn: next.inn, ogrn: next.ogrn, taxSystem: taxSystem as typeof existing.taxSystem, updatedAt: new Date() })
+        .where(eq(organizations.parentOrganizationId, existing.id));
+    }
+    return { ...inherited, ...(countryChanged ? { taxSystem, defaultVatRate } : {}) };
   },
   beforeDelete: async (ctx, row) => {
+    const [child] = await ctx.db.select({ id: organizations.id }).from(organizations).where(and(eq(organizations.parentOrganizationId, row.id), isNull(organizations.archivedAt))).limit(1);
+    if (child) throw new AppError(422, 'has_separate_units', 'Archive or detach the separate units of this organization first');
     if (row.isDefault) {
       const [other] = await ctx.db.select({ id: organizations.id }).from(organizations).where(and(ne(organizations.id, row.id), isNull(organizations.archivedAt))).limit(1);
       if (other) throw new AppError(422, 'default_required', 'Make another organization the default before archiving this one');
@@ -494,12 +523,19 @@ export const documentRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
     const hidden = await hiddenFieldsOf(ctx);
+    const scope = await recordScopeOf(ctx);
     const search = q.q ? await visibleSearchColumns(ctx, 'document', [documents.number, documents.comment]) : [];
     const conds: (SQL | undefined)[] = [
       q.type?.length ? inArray(documents.type, q.type) : undefined,
       q.group ? inArray(documents.type, documentTypesOf(q.group)) : undefined,
       q.status?.length ? inArray(documents.status, q.status) : undefined,
       q.organizationId ? eq(documents.organizationId, q.organizationId) : undefined,
+      q.departmentId ? eq(documents.departmentId, q.departmentId) : undefined,
+      scope.recordScope === 'department'
+        ? (scope.allowedDepartmentIds?.length ? or(inArray(documents.departmentId, scope.allowedDepartmentIds), eq(documents.responsibleId, ctx.memberId)) : eq(documents.responsibleId, ctx.memberId))
+        : scope.recordScope === 'own'
+          ? eq(documents.responsibleId, ctx.memberId)
+          : undefined,
       q.counterpartyId ? eq(documents.counterpartyId, q.counterpartyId) : undefined,
       q.contractId ? eq(documents.contractId, q.contractId) : undefined,
       q.dealId ? eq(documents.dealId, q.dealId) : undefined,
@@ -530,10 +566,11 @@ export const documentRoutes = new Hono<AppEnv>()
       .from(documents);
     const [{ n, ...sum }] = await (q.q ? totalsQuery.leftJoin(companies, eq(companies.id, documents.counterpartyId)) : totalsQuery).where(where);
     const rows = await ctx.db
-      .select({ doc: documents, counterpartyName: companies.name, organizationName: organizations.name, warehouseName: warehouses.name, targetWarehouseName: targetWh.name })
+      .select({ doc: documents, counterpartyName: companies.name, organizationName: organizations.name, departmentName: departments.name, warehouseName: warehouses.name, targetWarehouseName: targetWh.name })
       .from(documents)
       .leftJoin(companies, eq(companies.id, documents.counterpartyId))
       .innerJoin(organizations, eq(organizations.id, documents.organizationId))
+      .leftJoin(departments, eq(departments.id, documents.departmentId))
       .leftJoin(warehouses, eq(warehouses.id, documents.warehouseId))
       .leftJoin(targetWh, eq(targetWh.id, documents.targetWarehouseId))
       .where(where)

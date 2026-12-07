@@ -23,29 +23,41 @@ const uniqueKeys = (keys: StockKey[]): StockKey[] => [...new Map(keys.map(k => [
 
 export async function loadInventorySettings(db: Db, workspaceId: string): Promise<InventorySettings> {
   const [ws] = await db.select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
-  return { allowNegativeStock: ws?.settings?.allowNegativeStock === true, valuationMethod: parseValuationMethod(ws?.settings?.valuationMethod) };
+  return {
+    allowNegativeStock: ws?.settings?.allowNegativeStock === true,
+    valuationMethod: parseValuationMethod(ws?.settings?.valuationMethod),
+    useDepartmentsInAccounting: ws?.settings?.useDepartmentsInAccounting === true,
+    useIntercompany: ws?.settings?.useIntercompany === true,
+  };
 }
 
 /** Создаёт недостающие строки остатков и блокирует все нужные; возвращает состояния */
 async function lockBalances(db: Db, workspaceId: string, keys: StockKey[]): Promise<Map<string, StockState>> {
-  const uniq = uniqueKeys(keys);
+  const uniq = uniqueKeys(keys).sort((a, b) => a.warehouseId.localeCompare(b.warehouseId) || a.productId.localeCompare(b.productId));
   const out = new Map<string, StockState>();
   if (!uniq.length) return out;
-  await db.insert(stockBalances).values(uniq.map(k => ({ workspaceId, ...k }))).onConflictDoNothing();
-  const rows = await db
-    .select()
-    .from(stockBalances)
-    .where(or(...uniq.map(k => and(eq(stockBalances.warehouseId, k.warehouseId), eq(stockBalances.productId, k.productId))))!)
-    .orderBy(asc(stockBalances.warehouseId), asc(stockBalances.productId))
-    .for('update');
-  for (const r of rows) out.set(keyOf(r), { qty: dec(r.qty), avg: dec(r.avgCost) });
+  for (let i = 0; i < uniq.length; i += 1000) {
+    const part = uniq.slice(i, i + 1000);
+    await db.insert(stockBalances).values(part.map(k => ({ workspaceId, ...k }))).onConflictDoNothing();
+    const rows = await db
+      .select()
+      .from(stockBalances)
+      .where(or(...part.map(k => and(eq(stockBalances.warehouseId, k.warehouseId), eq(stockBalances.productId, k.productId))))!)
+      .orderBy(asc(stockBalances.warehouseId), asc(stockBalances.productId))
+      .for('update');
+    for (const r of rows) out.set(keyOf(r), { qty: dec(r.qty), avg: dec(r.avgCost) });
+  }
   return out;
 }
 
 async function productNames(db: Db, ids: string[]): Promise<Map<string, string>> {
-  if (!ids.length) return new Map();
-  const rows = await db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, ids));
-  return new Map(rows.map(r => [r.id, r.name]));
+  const uniq = [...new Set(ids)];
+  const out = new Map<string, string>();
+  for (let i = 0; i < uniq.length; i += 5000) {
+    const rows = await db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, uniq.slice(i, i + 5000)));
+    for (const r of rows) out.set(r.id, r.name);
+  }
+  return out;
 }
 
 /** FIFO-слои пар (склад, товар) по уже записанным движениям: приходы образуют партии, расходы их снимают.
@@ -230,13 +242,22 @@ export async function applyStockMoves(db: Db, workspaceId: string, doc: { id: st
   }
   for (const r of reqs) if (r.direction === 'in') apply(r);
   await applyBinBalances(db, workspaceId, rows.flatMap(r => r.binId ? [{ warehouseId: r.warehouseId, binId: r.binId, productId: r.productId, qty: r.qty }] : []), settings.allowNegativeStock);
-  await db.insert(stockMoves).values(rows);
+  for (let i = 0; i < rows.length; i += 1000) {
+    await db.insert(stockMoves).values(rows.slice(i, i + 1000));
+  }
   // серийные номера товаров с учётом по номерам: проверка и события (задача 1099).
   // Серийные номера принадлежат целой строке, а не каждой порции FEFO.
   await applySerialMoves(db, workspaceId, doc, serialReqs);
-  for (const [k, s] of state) {
+  const balanceUpdates = [...state.entries()].map(([k, s]) => {
     const [warehouseId, productId] = k.split(':') as [string, string];
-    await db.update(stockBalances).set({ qty: fmt(s.qty, 3), avgCost: fmt(s.avg, 4), updatedAt: new Date() }).where(and(eq(stockBalances.warehouseId, warehouseId), eq(stockBalances.productId, productId)));
+    return { warehouseId, productId, qty: fmt(s.qty, 3), avg: fmt(s.avg, 4) };
+  });
+  for (let i = 0; i < balanceUpdates.length; i += 1000) {
+    const part = balanceUpdates.slice(i, i + 1000);
+    await db.execute(sql`
+      update stock_balances sb set qty = v.qty::numeric, avg_cost = v.avg::numeric, updated_at = now()
+      from (values ${sql.join(part.map(u => sql`(${u.warehouseId}::uuid, ${u.productId}::uuid, ${u.qty}::text, ${u.avg}::text)`), sql`, `)}) as v(wid, pid, qty, avg)
+      where sb.workspace_id = ${workspaceId} and sb.warehouse_id = v.wid and sb.product_id = v.pid`);
   }
   // FIFO и средняя за месяц: цены уже проведённых движений тех же пар зависят от нового — пересчитываем корректировки
   if (method !== DEFAULT_VALUATION_METHOD) await recomputeStockCosts(db, workspaceId);

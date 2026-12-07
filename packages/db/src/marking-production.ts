@@ -299,12 +299,15 @@ function shortCodeOf(input: string): string {
 
 async function attachCodes(db: Db, ctx: DocCtx, doc: DocumentRow, line: ProductionMarkedLine, rows: CodeRow[], eventType: 'attach' | 'detach') {
   if (!rows.length) return;
-  await db.update(markingCodes).set({
-    productionDocId: eventType === 'attach' ? doc.id : null,
-    productionLineId: eventType === 'attach' ? line.line.id : null,
-    updatedAt: new Date(),
-  }).where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, rows.map(row => row.id))));
-  await db.insert(markingEvents).values(rows.map(row => ({
+  const rowIds = rows.map(row => row.id);
+  for (let i = 0; i < rowIds.length; i += 5000) {
+    await db.update(markingCodes).set({
+      productionDocId: eventType === 'attach' ? doc.id : null,
+      productionLineId: eventType === 'attach' ? line.line.id : null,
+      updatedAt: new Date(),
+    }).where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, rowIds.slice(i, i + 5000))));
+  }
+  const eventRows = rows.map(row => ({
     workspaceId: ctx.workspaceId,
     codeId: row.id,
     eventType,
@@ -313,10 +316,13 @@ async function attachCodes(db: Db, ctx: DocCtx, doc: DocumentRow, line: Producti
     documentId: doc.id,
     actorId: ctx.memberId,
     payload: { lineId: line.line.id },
-  })));
+  }));
+  for (let i = 0; i < eventRows.length; i += 500) {
+    await db.insert(markingEvents).values(eventRows.slice(i, i + 500));
+  }
   await recordEvents(db, rows.map(row => ({
     workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_code.updated', entity: 'marking_code', recordId: row.id,
-  })));
+  })), { notify: rows.length <= 50 });
 }
 
 /**
@@ -850,9 +856,12 @@ export async function releaseProductionMarking(db: Db, ctx: DocCtx, docId: strin
     .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), eq(markingCodes.productionDocId, docId)))
     .for('update');
   if (!codes.length) return 0;
-  await db.update(markingCodes).set({ productionDocId: null, productionLineId: null, updatedAt: new Date() })
-    .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, codes.map(code => code.id))));
-  await db.insert(markingEvents).values(codes.map(code => ({
+  const codeIds = codes.map(code => code.id);
+  for (let i = 0; i < codeIds.length; i += 5000) {
+    await db.update(markingCodes).set({ productionDocId: null, productionLineId: null, updatedAt: new Date() })
+      .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, codeIds.slice(i, i + 5000))));
+  }
+  const eventRows = codes.map(code => ({
     workspaceId: ctx.workspaceId,
     codeId: code.id,
     eventType: 'detach',
@@ -861,10 +870,13 @@ export async function releaseProductionMarking(db: Db, ctx: DocCtx, docId: strin
     documentId: docId,
     actorId: ctx.memberId,
     payload: { reason: 'unpost' },
-  })));
+  }));
+  for (let i = 0; i < eventRows.length; i += 500) {
+    await db.insert(markingEvents).values(eventRows.slice(i, i + 500));
+  }
   await recordEvents(db, codes.map(code => ({
     workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_code.updated', entity: 'marking_code', recordId: code.id,
-  })));
+  })), { notify: codes.length <= 50 });
   return codes.length;
 }
 

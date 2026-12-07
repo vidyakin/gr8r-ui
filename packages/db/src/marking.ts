@@ -206,15 +206,20 @@ export function assertMarkableProduct(kind: string, isKit: boolean) {
 async function recordProductUpdates(db: Db, ctx: DocCtx, productIds: string[]) {
   await recordEvents(db, productIds.map(recordId => ({
     workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'product.updated', entity: 'product', recordId,
-  })));
+  })), { notify: productIds.length <= 50 });
 }
 
 export async function bulkUpdateProductMarking(db: Db, ctx: DocCtx, input: MarkingProductsBulk) {
-  const productIds = [...new Set(input.productIds.map(id => id.toLowerCase()))];
+  const productIds = [...new Set(input.productIds.map(id => id.toLowerCase()))].sort();
   const group = input.markingEnabled ? await requireEnabledMarkingGroup(db, ctx.workspaceId, input.markingGroup) : null;
-  const rows = await db.select().from(products)
-    .where(and(eq(products.workspaceId, ctx.workspaceId), inArray(products.id, productIds), isNull(products.archivedAt)))
-    .orderBy(products.id).for('update');
+  const rows: { id: string; kind: string; isKit: boolean }[] = [];
+  for (let i = 0; i < productIds.length; i += 5000) {
+    rows.push(
+      ...(await db.select({ id: products.id, kind: products.kind, isKit: products.isKit }).from(products)
+        .where(and(eq(products.workspaceId, ctx.workspaceId), inArray(products.id, productIds.slice(i, i + 5000)), isNull(products.archivedAt)))
+        .orderBy(products.id).for('update')),
+    );
+  }
   if (rows.length !== productIds.length) throw new DomainError(404, 'not_found', 'Some products were not found');
   if (group) for (const product of rows) assertMarkableProduct(product.kind, product.isKit);
   const patch = {
@@ -222,8 +227,11 @@ export async function bulkUpdateProductMarking(db: Db, ctx: DocCtx, input: Marki
     ...(group ? { markingGroup: group, markingKind: input.markingKind } : {}),
     ...(group && MARKING_GROUPS[group].requiresBatch ? { trackBatches: true } : {}),
   };
-  await db.update(products).set({ ...patch, updatedAt: new Date() })
-    .where(and(eq(products.workspaceId, ctx.workspaceId), inArray(products.id, productIds)));
+  const now = new Date();
+  for (let i = 0; i < productIds.length; i += 5000) {
+    await db.update(products).set({ ...patch, updatedAt: now })
+      .where(and(eq(products.workspaceId, ctx.workspaceId), inArray(products.id, productIds.slice(i, i + 5000))));
+  }
   await recordProductUpdates(db, ctx, productIds);
   return { updated: rows.length };
 }

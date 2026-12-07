@@ -362,19 +362,23 @@ export async function createActFromAcceptedUnits(
       .insert(objectActs)
       .values({ workspaceId: ctx.workspaceId, objectId, number, actDate, periodFrom, periodTo, kind: 'volumes', status: 'draft', note: body.note ?? '' })
       .returning({ id: objectActs.id, number: objectActs.number });
-    await db.insert(objectActLines).values(
-      lines.map((l, idx) => ({
-        workspaceId: ctx.workspaceId,
-        actId: act!.id,
-        sortOrder: idx,
-        name: l.name,
-        unitCode: l.unitCode,
-        qty: l.qty,
-        price: l.price,
-        amount: l.amount,
-      })),
-    );
-    await db.update(unitStageProgress).set({ actId: act!.id, updatedAt: new Date() }).where(inArray(unitStageProgress.id, acceptedRows.map(r => r.id)));
+    const actLineRows = lines.map((l, idx) => ({
+      workspaceId: ctx.workspaceId,
+      actId: act!.id,
+      sortOrder: idx,
+      name: l.name,
+      unitCode: l.unitCode,
+      qty: l.qty,
+      price: l.price,
+      amount: l.amount,
+    }));
+    for (let i = 0; i < actLineRows.length; i += 500) {
+      await db.insert(objectActLines).values(actLineRows.slice(i, i + 500));
+    }
+    const acceptedIds = acceptedRows.map(r => r.id);
+    for (let i = 0; i < acceptedIds.length; i += 5000) {
+      await db.update(unitStageProgress).set({ actId: act!.id, updatedAt: new Date() }).where(inArray(unitStageProgress.id, acceptedIds.slice(i, i + 5000)));
+    }
     return { id: act!.id, number: act!.number, target: 'customer_act', lineCount: lines.length, stageRecordsClosed: acceptedRows.length };
   }
 
@@ -395,20 +399,24 @@ export async function createActFromAcceptedUnits(
       createdBy: ctx.memberId,
     })
     .returning({ id: objectSubActs.id, number: objectSubActs.number });
-  await db.insert(objectSubActLines).values(
-    lines.map((l, idx) => ({
-      workspaceId: ctx.workspaceId,
-      actId: subAct!.id,
-      sortOrder: idx,
-      name: l.name,
-      unitCode: l.unitCode,
-      qty: l.qty,
-      acceptedQty: l.qty,
-      rejectedQty: '0',
-      price: l.price,
-      amount: l.amount,
-    })),
-  );
-  await db.update(unitStageProgress).set({ subActId: subAct!.id, updatedAt: new Date() }).where(inArray(unitStageProgress.id, acceptedRows.map(r => r.id)));
+  const subActLineRows = lines.map((l, idx) => ({
+    workspaceId: ctx.workspaceId,
+    actId: subAct!.id,
+    sortOrder: idx,
+    name: l.name,
+    unitCode: l.unitCode,
+    qty: l.qty,
+    acceptedQty: l.qty,
+    rejectedQty: '0',
+    price: l.price,
+    amount: l.amount,
+  }));
+  for (let i = 0; i < subActLineRows.length; i += 500) {
+    await db.insert(objectSubActLines).values(subActLineRows.slice(i, i + 500));
+  }
+  const acceptedIds = acceptedRows.map(r => r.id);
+  for (let i = 0; i < acceptedIds.length; i += 5000) {
+    await db.update(unitStageProgress).set({ subActId: subAct!.id, updatedAt: new Date() }).where(inArray(unitStageProgress.id, acceptedIds.slice(i, i + 5000)));
+  }
   return { id: subAct!.id, number: subAct!.number, target: 'sub_act', lineCount: lines.length, stageRecordsClosed: acceptedRows.length };
 }

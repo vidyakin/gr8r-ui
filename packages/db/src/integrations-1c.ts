@@ -26,14 +26,30 @@ export async function lockIcLinks(db: Db, workspaceId: string, source: IcSource)
 
 /** GUID 1С для наших объектов: используется при выгрузке — у каких объектов ссылка уже есть */
 export async function linksOf(db: Db, wsId: string, source: IcSource, entityType: IcEntityType, entityIds?: string[]) {
-  return db
-    .select()
-    .from(integrations1cLinks)
-    .where(
-      entityIds?.length
-        ? and(eq(integrations1cLinks.workspaceId, wsId), eq(integrations1cLinks.source, source), eq(integrations1cLinks.entityType, entityType), inArray(integrations1cLinks.entityId, entityIds))
-        : and(eq(integrations1cLinks.workspaceId, wsId), eq(integrations1cLinks.source, source), eq(integrations1cLinks.entityType, entityType)),
+  if (!entityIds?.length) {
+    return db
+      .select()
+      .from(integrations1cLinks)
+      .where(and(eq(integrations1cLinks.workspaceId, wsId), eq(integrations1cLinks.source, source), eq(integrations1cLinks.entityType, entityType)));
+  }
+  const uniq = [...new Set(entityIds)];
+  const out: (typeof integrations1cLinks.$inferSelect)[] = [];
+  for (let i = 0; i < uniq.length; i += 5000) {
+    out.push(
+      ...(await db
+        .select()
+        .from(integrations1cLinks)
+        .where(
+          and(
+            eq(integrations1cLinks.workspaceId, wsId),
+            eq(integrations1cLinks.source, source),
+            eq(integrations1cLinks.entityType, entityType),
+            inArray(integrations1cLinks.entityId, uniq.slice(i, i + 5000)),
+          ),
+        )),
     );
+  }
+  return out;
 }
 
 /** Поставить связь (руками или автопоиском). Ручная перезаписывает автоматическую; автопоиск ручную не трогает. */
