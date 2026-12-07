@@ -21,6 +21,7 @@ export const licensing: Widen<typeof L> = {
     integrations: { name: 'Integraciones', description: 'Conexiones bancarias y pagos en línea. Requiere «Dinero».' },
     docflow: { name: 'Gestión documental', description: 'Documentos internos, aprobaciones y archivos.' },
     ai_employees: { name: "Empleados de IA", description: "Empleados de IA con bases de conocimiento y presupuestos por modelo." },
+    analytics: { name: 'Analítica (OLAP)', description: 'Constructor de tablas dinámicas con filas, columnas y métricas al vuelo.' },
     transport: { name: 'Transporte', description: 'Flota: vehículos, conductores, hojas de ruta, combustible, mantenimiento y multas. Requiere «Comercio».' },
   },
   disabled: {
@@ -87,6 +88,7 @@ export const licensing: Widen<typeof L> = {
     integrations: { a: 'Extractos bancarios por API', b: 'Pagos en línea con YooKassa', c: 'Enlaces de pago en facturas' },
     docflow: { a: 'Documentos internos y aprobaciones', b: 'Archivos y versiones', c: 'Rutas de documentos' },
     ai_employees: { a: "Proveedores compatibles con OpenAI", b: "Perfiles y límites de gasto", c: "Asistentes con bases de conocimiento" },
+    analytics: { a: 'Tablas dinámicas OLAP con filas y columnas configurables', b: 'Análisis de ventas, margen y costes por cualquier dimensión', c: 'Exportación a Excel (XLSX) y vistas predefinidas' },
     transport: { a: 'Vehículos, conductores y vigencia de documentos', b: 'Hojas de ruta y combustible frente a la norma', c: 'Mantenimiento, reparaciones y multas' },
   },
   upgrade: {

@@ -2,7 +2,7 @@
    у модуля есть корневые пути API, разделы меню, пункты настроек, типы задач воркера и узлы автоматизаций. Какие модули
    включены у арендатора, решает оператор (тариф + докупленные модули); здесь — только чистые правила без БД. */
 
-export const MODULE_IDS = ['core', 'crm', 'trade', 'wms', 'production', 'marking', 'construction', 'development', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees'] as const;
+export const MODULE_IDS = ['core', 'crm', 'trade', 'wms', 'production', 'marking', 'construction', 'development', 'plm', 'mining', 'services', 'money', 'payroll', 'automations', 'integrations', 'docflow', 'transport', 'ai_employees', 'analytics'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 /** Модуль, который включён всегда */
@@ -181,6 +181,12 @@ export const MODULES: readonly ModuleDef[] = [
     sections: ['approvals'],
     settings: ['approval-routes'],
     nodes: ['trigger.approval_completed', 'trigger.approval_step_overdue', 'action.submit_approval'],
+  }),
+  // Аналитика (OLAP-конструктор сводных отчётов, docs/plans/2026-12-07-olap-analytics.md)
+  def({
+    id: 'analytics',
+    paths: ['/analytics'],
+    sections: ['analytics'],
   }),
 ];
 

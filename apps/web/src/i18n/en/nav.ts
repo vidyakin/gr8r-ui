@@ -11,6 +11,7 @@ export const sections = {
   tasks: 'Tasks',
   whiteboards: 'Whiteboards',
   ai_employees: "AI employees",
+  analytics: "Analytics",
   documents: 'Documents',
   chats: 'Chats',
   calendar: 'Calendar',

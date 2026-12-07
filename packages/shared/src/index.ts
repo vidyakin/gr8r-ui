@@ -73,6 +73,7 @@ export * from './agent-tokens';
 export * from './agent-tokens';
 export * from './approvals';
 export * from './sales-profit';
+export * from './olap';
 export * from './barcode';
 
 export * from './enterprise-data';

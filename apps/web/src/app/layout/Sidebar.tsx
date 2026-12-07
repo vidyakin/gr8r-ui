@@ -327,9 +327,10 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           </div>
         )}
 
-        {!!customEntities.length && (
+        {(access.id('analytics') || !!customEntities.length) && (
           <div className="sgroup">
             <div className="sgroup-h">{t('nav.groups.data')}</div>
+            {item('analytics', t('sections.analytics'))}
             {customEntities.map(e => {
               const I = entityIcon(e.icon);
               return <Item key={e.key} to={`/data/${e.key}`} label={e.name} icon={<I size={16} />} collapsed={collapsed} />;
