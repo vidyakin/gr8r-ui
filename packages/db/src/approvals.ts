@@ -374,9 +374,9 @@ export async function cancelRequestApproval(db: Db, ctx: DocCtx, documentId: str
 /** Просроченные задачи: уведомление согласующему и автору один раз (overdue_notified_at) и событие approval.step_overdue.
     Работает под app_worker (видит все воркспейсы) или под app_user одного арендатора. Возвращает число задач */
 export async function scanOverdue(db: Db, now: Date = new Date()): Promise<number> {
-  const claimed = await db
-    .update(approvalTasks)
-    .set({ overdueNotifiedAt: now })
+  const candidates = await db
+    .select({ id: approvalTasks.id })
+    .from(approvalTasks)
     .where(
       and(
         eq(approvalTasks.state, 'pending'),
@@ -385,9 +385,18 @@ export async function scanOverdue(db: Db, now: Date = new Date()): Promise<numbe
         inArray(approvalTasks.approvalId, db.select({ id: approvals.id }).from(approvals).where(eq(approvals.state, 'in_progress'))),
       ),
     )
+    .limit(500)
+    .for('update', { skipLocked: true });
+  if (!candidates.length) return 0;
+  const claimed = await db
+    .update(approvalTasks)
+    .set({ overdueNotifiedAt: now })
+    .where(inArray(approvalTasks.id, candidates.map(c => c.id)))
     .returning();
+  const apIds = [...new Set(claimed.map(t => t.approvalId))];
+  const apById = new Map((await db.select().from(approvals).where(inArray(approvals.id, apIds))).map(a => [a.id, a]));
   for (const t of claimed) {
-    const [ap] = await db.select().from(approvals).where(eq(approvals.id, t.approvalId)).limit(1);
+    const ap = apById.get(t.approvalId);
     if (!ap) continue;
     const ctx: DocCtx = { workspaceId: t.workspaceId, memberId: null };
     const label = (await loadTarget(db, objectOf(ap))).label;

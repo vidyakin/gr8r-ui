@@ -121,18 +121,34 @@ export async function previewBankImport(db: Db, statement: BankStatement, opts: 
   const bin = sql<string | null>`${companies.requisites}->>'bin'`;
   const iin = sql<string | null>`${companies.requisites}->>'iin'`;
   const iik = sql<string>`${companies.requisites}->>'iik'`;
-  const byInn = inns.length
-    ? await db.select({ id: companies.id, name: companies.name, inn: companies.inn, kpp: companies.kpp, binIin, bin, iin })
-      .from(companies).where(and(isNull(companies.archivedAt), kz
-        ? or(inArray(companies.inn, inns), inArray(binIin, inns), inArray(bin, inns), inArray(iin, inns))
-        : inArray(companies.inn, inns)))
-    : [];
-  const byAccount = partyAccounts.length
-    ? await db.select({ id: companies.id, name: companies.name, account: bankAccounts.account }).from(bankAccounts).innerJoin(companies, eq(companies.id, bankAccounts.companyId)).where(and(inArray(bankAccounts.account, partyAccounts), isNull(companies.archivedAt)))
-    : [];
-  if (kz && partyAccounts.length) {
-    byAccount.push(...await db.select({ id: companies.id, name: companies.name, account: iik })
-      .from(companies).where(and(inArray(iik, partyAccounts), isNull(companies.archivedAt))));
+  const byInn: { id: string; name: string; inn: string; kpp: string; binIin: string | null; bin: string | null; iin: string | null }[] = [];
+  for (let i = 0; i < inns.length; i += 1000) {
+    const part = inns.slice(i, i + 1000);
+    byInn.push(
+      ...(await db
+        .select({ id: companies.id, name: companies.name, inn: companies.inn, kpp: companies.kpp, binIin, bin, iin })
+        .from(companies)
+        .where(and(isNull(companies.archivedAt), kz ? or(inArray(companies.inn, part), inArray(binIin, part), inArray(bin, part), inArray(iin, part)) : inArray(companies.inn, part)))),
+    );
+  }
+  const byAccount: { id: string; name: string; account: string }[] = [];
+  for (let i = 0; i < partyAccounts.length; i += 5000) {
+    const part = partyAccounts.slice(i, i + 5000);
+    byAccount.push(
+      ...(await db
+        .select({ id: companies.id, name: companies.name, account: bankAccounts.account })
+        .from(bankAccounts)
+        .innerJoin(companies, eq(companies.id, bankAccounts.companyId))
+        .where(and(inArray(bankAccounts.account, part), isNull(companies.archivedAt)))),
+    );
+    if (kz) {
+      byAccount.push(
+        ...(await db
+          .select({ id: companies.id, name: companies.name, account: iik })
+          .from(companies)
+          .where(and(inArray(iik, part), isNull(companies.archivedAt)))),
+      );
+    }
   }
   const matchCompany = (p: BankTransaction['payer']): { hit: { id: string; name: string } | null; candidates: { id: string; name: string }[] } => {
     let list = p.inn ? byInn.filter(c => kz ? [c.binIin, c.bin, c.iin, c.inn].includes(p.inn) : c.inn === p.inn) : [];
@@ -154,11 +170,14 @@ export async function previewBankImport(db: Db, statement: BankStatement, opts: 
 
   // дубли
   const keys = stRows.map(r => (r.dir && r.dir !== 'internal' ? bankImportKey(chosen.account, r.dir, r.tx) : null));
-  const known = new Set(
-    keys.filter((k): k is string => !!k).length
-      ? (await db.select({ key: documents.bankImportKey }).from(documents).where(inArray(documents.bankImportKey, keys.filter((k): k is string => !!k)))).map(d => d.key)
-      : [],
-  );
+  const nonNullKeys = [...new Set(keys.filter((k): k is string => !!k))];
+  const known = new Set<string | null>();
+  for (let i = 0; i < nonNullKeys.length; i += 5000) {
+    const part = nonNullKeys.slice(i, i + 5000);
+    for (const d of await db.select({ key: documents.bankImportKey }).from(documents).where(inArray(documents.bankImportKey, part))) {
+      known.add(d.key);
+    }
+  }
 
   // документы по номерам из назначения
   const refs = stRows.map(r => extractDocumentRefs(r.tx.purpose).numbers);
@@ -325,16 +344,26 @@ export async function commitBankImport(db: Db, ctx: DocCtx, input: { bankAccount
   const [acc] = await db.select({ id: bankAccounts.id, account: bankAccounts.account, organizationId: bankAccounts.organizationId }).from(bankAccounts).where(eq(bankAccounts.id, input.bankAccountId)).limit(1);
   if (!acc || !acc.organizationId) throw new DomainError(422, 'invalid_reference', 'Select a bank account of your organization');
   const result: BankImportResult = { created: [], skipped: [], failed: [] };
-  const seen = new Set<string>();
-  for (const raw of input.rows) {
+  // предзагрузка существующих ключей импорта одним чанкированным запросом вместо N+1 SELECT в цикле
+  const normalized = input.rows.map(raw => {
     const r = { ...raw, amount: parseBankAmount(raw.amount) ?? raw.amount };
-    const key = bankImportKey(acc.account, r.direction, { date: r.docDate, number: r.number, amount: r.amount });
+    return { r, key: bankImportKey(acc.account, r.direction, { date: r.docDate, number: r.number, amount: r.amount }) };
+  });
+  const checkKeys = [...new Set(normalized.filter(x => !x.r.skip).map(x => x.key))];
+  const existingKeys = new Set<string>();
+  for (let i = 0; i < checkKeys.length; i += 5000) {
+    const part = checkKeys.slice(i, i + 5000);
+    for (const d of await db.select({ key: documents.bankImportKey }).from(documents).where(inArray(documents.bankImportKey, part))) {
+      if (d.key) existingKeys.add(d.key);
+    }
+  }
+  const seen = new Set<string>();
+  for (const { r, key } of normalized) {
     if (r.skip) {
       result.skipped.push({ key, reason: 'skipped' });
       continue;
     }
-    const [dup] = seen.has(key) ? [{}] : await db.select({ id: documents.id }).from(documents).where(eq(documents.bankImportKey, key)).limit(1);
-    if (dup) {
+    if (seen.has(key) || existingKeys.has(key)) {
       result.skipped.push({ key, reason: 'duplicate' });
       continue;
     }

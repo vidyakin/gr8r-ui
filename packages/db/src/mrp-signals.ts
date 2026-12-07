@@ -139,27 +139,24 @@ export async function runMrpSignals(
   // Заменяем открытые сигналы свежим прогоном, сохраняя историю applied/dismissed
   await db.delete(mrpSignals).where(and(eq(mrpSignals.workspaceId, ctx.workspaceId), eq(mrpSignals.status, 'open')));
 
-  const inserted = computed.length
-    ? await db
-        .insert(mrpSignals)
-        .values(
-          computed.map(s => ({
-            id: uuidv7(),
-            workspaceId: ctx.workspaceId,
-            runId,
-            kind: s.kind,
-            severity: s.severity,
-            productId: s.productId,
-            warehouseId: s.warehouseId,
-            documentId: s.documentId,
-            suggestedDate: s.suggestedDate,
-            qty: s.qty,
-            status: 'open' as const,
-            payload: s.payload,
-          })),
-        )
-        .returning()
-    : [];
+  const toInsert = computed.map(s => ({
+    id: uuidv7(),
+    workspaceId: ctx.workspaceId,
+    runId,
+    kind: s.kind,
+    severity: s.severity,
+    productId: s.productId,
+    warehouseId: s.warehouseId,
+    documentId: s.documentId,
+    suggestedDate: s.suggestedDate,
+    qty: s.qty,
+    status: 'open' as const,
+    payload: s.payload,
+  }));
+  for (let i = 0; i < toInsert.length; i += 500) {
+    await db.insert(mrpSignals).values(toInsert.slice(i, i + 500));
+  }
+  const inserted = toInsert;
 
   const critical = inserted.filter(s => s.severity === 'critical' || s.kind === 'shortage' || s.kind === 'late_order' || s.kind === 'expedite');
   if (critical.length) {

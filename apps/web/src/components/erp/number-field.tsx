@@ -4,7 +4,7 @@
    Режим `decimal` — для дробных значений: поле текстовое (запятая и точка как разделитель,
    промежуточное «1,» не теряется при вводе), наружу отдаётся число. */
 import * as React from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function NumberField({
@@ -20,6 +20,7 @@ export function NumberField({
   className,
   style,
   decimal,
+  compact,
   onBlur,
 }: {
   value: number | string;
@@ -35,6 +36,8 @@ export function NumberField({
   style?: React.CSSProperties;
   /** текстовый ввод с запятой как разделителем — для дробных значений */
   decimal?: boolean;
+  /** компактный степпер: кнопки ↑/↓ друг над другом справа */
+  compact?: boolean;
   onBlur?: () => void;
 }) {
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
@@ -61,7 +64,7 @@ export function NumberField({
   }, [decimal, incoming]);
 
   return (
-    <div className={cn('numfield', className)} style={style}>
+    <div className={cn('numfield', compact && 'numfield-compact', className)} style={style}>
       <input
         type={decimal ? 'text' : 'number'}
         id={id}
@@ -73,6 +76,15 @@ export function NumberField({
         placeholder={placeholder}
         aria-label={ariaLabel}
         value={decimal ? text : (Number.isFinite(Number(value)) ? Number(value) : '')}
+        onKeyDown={e => {
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!canPlus) bump(1);
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!canMinus) bump(-1);
+          }
+        }}
         onChange={e => {
           if (!decimal) {
             onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber);
@@ -90,12 +102,25 @@ export function NumberField({
           onBlur?.();
         }}
       />
-      <button type="button" tabIndex={-1} aria-hidden="true" className="ibtn ibtn-xs" disabled={canMinus} onClick={() => bump(-1)}>
-        <Minus size={14} />
-      </button>
-      <button type="button" tabIndex={-1} aria-hidden="true" className="ibtn ibtn-xs" disabled={canPlus} onClick={() => bump(1)}>
-        <Plus size={14} />
-      </button>
+      {compact ? (
+        <div className="numfield-spin" aria-hidden="true">
+          <button type="button" tabIndex={-1} disabled={canPlus} onClick={() => bump(1)}>
+            <ChevronUp size={11} />
+          </button>
+          <button type="button" tabIndex={-1} disabled={canMinus} onClick={() => bump(-1)}>
+            <ChevronDown size={11} />
+          </button>
+        </div>
+      ) : (
+        <>
+          <button type="button" tabIndex={-1} aria-hidden="true" className="ibtn ibtn-xs" disabled={canMinus} onClick={() => bump(-1)}>
+            <Minus size={14} />
+          </button>
+          <button type="button" tabIndex={-1} aria-hidden="true" className="ibtn ibtn-xs" disabled={canPlus} onClick={() => bump(1)}>
+            <Plus size={14} />
+          </button>
+        </>
+      )}
     </div>
   );
 }

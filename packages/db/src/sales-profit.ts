@@ -123,12 +123,15 @@ async function loadEntries(db: Db, workspaceId: string, f: SalesProfitFilter): P
   const wh = f.warehouseId ? sql`and d.warehouse_id = ${f.warehouseId}::uuid` : sql``;
   const org = f.organizationId ? sql`and d.organization_id = ${f.organizationId}::uuid` : sql``;
 
+  const mFrom = f.dateFrom ? sql`and m.date >= ${f.dateFrom}::date` : sql``;
+  const mTo = f.dateTo ? sql`and m.date <= ${f.dateTo}::date` : sql``;
+
   const rows = (await db.execute(sql`
     with line_cogs as (
       select m.document_line_id,
              round(sum(abs(m.qty) * m.cost), 2)::numeric(18,2) as cogs
       from stock_moves m
-      where m.workspace_id = ${workspaceId}::uuid and m.document_line_id is not null
+      where m.workspace_id = ${workspaceId}::uuid and m.document_line_id is not null ${mFrom} ${mTo}
       group by m.document_line_id
     )
     select ${g.id} as group_id,

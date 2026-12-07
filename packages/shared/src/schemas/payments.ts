@@ -11,6 +11,8 @@ export const cashRegisterCreate = z.object({
   name: shortText,
   /** Пусто — организация по умолчанию */
   organizationId: uuid.nullish(),
+  /** Подразделение / филиал кассы */
+  departmentId: uuid.nullish(),
   responsibleId: uuid.nullish(),
 });
 export const cashRegisterUpdate = toPatch(cashRegisterCreate.omit({ id: true }));
@@ -46,6 +48,8 @@ export const paymentLineInput = z.object({
   investmentProjectId: uuid.nullish(),
   /** Объект объектного учёта (задача 1268) */
   objectId: uuid.nullish(),
+  /** Подразделение / филиал строки платежа */
+  departmentId: uuid.nullish(),
   comment: z.string().trim().max(500).default(''),
 });
 export type PaymentLineInput = z.infer<typeof paymentLineInput>;
@@ -57,6 +61,10 @@ export const paymentCreate = z.object({
   type: z.enum([...PAYMENT_DOC_TYPES, 'advance_report']),
   operation: operationAny.optional(),
   organizationId: uuid.nullish(),
+  /** Организация-получатель для внутренней оплаты Intercompany */
+  targetOrganizationId: uuid.nullish(),
+  /** Подразделение / филиал (ЦФО) */
+  departmentId: uuid.nullish(),
   date: isoDate.optional(),
   /** Касса (кассовые документы) */
   cashRegisterId: uuid.nullish(),
@@ -81,6 +89,7 @@ export const paymentQuery = listQuery.extend({
   type: z.string().optional(),
   status: z.string().optional(),
   counterpartyId: uuid.optional(),
+  departmentId: uuid.optional(),
   cashRegisterId: uuid.optional(),
   bankAccountId: uuid.optional(),
   from: isoDate.optional(),
@@ -100,8 +109,11 @@ export const balancesQuery = z.object({ asOf: isoDate.optional() });
 export const cashFlowReportQuery = z.object({
   from: isoDate,
   to: isoDate,
-  groupBy: z.enum(['item', 'account', 'month']).default('item'),
+  groupBy: z.enum(['item', 'account', 'month', 'department']).default('item'),
   organizationId: uuid.optional(),
+  departmentId: uuid.optional(),
+  /** Исключать внутригрупповые обороты (ВГО) в сводном ДДС */
+  consolidate: z.coerce.boolean().optional(),
 });
 export const debtReportQuery = z.object({ asOf: isoDate.optional(), companyId: uuid.optional() });
 export const settlementQuery = z.object({ from: isoDate.optional(), to: isoDate.optional(), contractId: uuid.optional() });
@@ -122,6 +134,10 @@ export const requestCreate = z.object({
   id: clientId,
   operation: z.enum(REQUEST_OPERATIONS).optional(),
   organizationId: uuid.nullish(),
+  /** Организация-получатель для внутренней оплаты Intercompany */
+  targetOrganizationId: uuid.nullish(),
+  /** Подразделение / филиал (ЦФО) */
+  departmentId: uuid.nullish(),
   date: isoDate.optional(),
   /** Желаемая дата оплаты */
   dueDate: isoDate.nullish(),
@@ -180,6 +196,10 @@ export type OpeningLineInput = z.infer<typeof openingLineInput>;
 export const openingCreate = z.object({
   id: clientId,
   organizationId: uuid.nullish(),
+  /** Организация-получатель для внутренней оплаты Intercompany */
+  targetOrganizationId: uuid.nullish(),
+  /** Подразделение / филиал (ЦФО) */
+  departmentId: uuid.nullish(),
   date: isoDate.optional(),
   comment: z.string().trim().max(2000).default(''),
   lines: z.array(openingLineInput).max(500).default([]),

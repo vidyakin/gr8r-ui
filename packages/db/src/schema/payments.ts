@@ -2,9 +2,10 @@
    Документы оплат лежат в общей таблице documents (группа «cash»), здесь — их строки и регистры.
    Таблицы арендатора (workspace_id + RLS), связи — составные FK. Правила — docs/architecture/payments.md. */
 import { sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, integer, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { archivedAt, createdAt, money, pk, updatedAt } from './columns';
 import { companies } from './crm';
+import { departments } from './departments';
 import { bankAccounts, costItems, documents, organizations } from './documents';
 import { investmentProjects } from './investments';
 import { contracts } from './billing';
@@ -19,6 +20,8 @@ export const cashRegisters = pgTable(
     workspaceId: wsCol(),
     name: text('name').notNull(),
     organizationId: uuid('organization_id').notNull(),
+    /** Подразделение / филиал, за которым закреплена касса (миграция 0194) */
+    departmentId: uuid('department_id'),
     currency: text('currency').notNull().default('RUB'),
     responsibleId: uuid('responsible_id'),
     createdAt: createdAt(),
@@ -28,6 +31,7 @@ export const cashRegisters = pgTable(
   t => [
     unique('cash_registers_ws_id_uq').on(t.workspaceId, t.id),
     foreignKey({ columns: [t.workspaceId, t.organizationId], foreignColumns: [organizations.workspaceId, organizations.id], name: 'cash_registers_org_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'cash_registers_department_fk' }).onDelete('set null'),
     foreignKey({ columns: [t.workspaceId, t.responsibleId], foreignColumns: [members.workspaceId, members.id], name: 'cash_registers_responsible_fk' }),
     uniqueIndex('cash_registers_ws_name_uq').on(t.workspaceId, sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`),
   ],
@@ -82,6 +86,8 @@ export const paymentLines = pgTable(
     investmentProjectId: uuid('investment_project_id'),
     /** Объект объектного учёта (задача 1268): аналитика платежа */
     objectId: uuid('object_id'),
+    /** Подразделение / филиал (ЦФО, миграция 0194): аналитика строки платежа */
+    departmentId: uuid('department_id'),
     comment: text('comment').notNull().default(''),
     createdAt: createdAt(),
   },
@@ -97,9 +103,11 @@ export const paymentLines = pgTable(
     foreignKey({ columns: [t.workspaceId, t.costItemId], foreignColumns: [costItems.workspaceId, costItems.id], name: 'payment_lines_cost_item_fk' }),
     foreignKey({ columns: [t.workspaceId, t.investmentProjectId], foreignColumns: [investmentProjects.workspaceId, investmentProjects.id], name: 'payment_lines_investment_fk' }),
     foreignKey({ columns: [t.workspaceId, t.objectId], foreignColumns: [objects.workspaceId, objects.id], name: 'payment_lines_object_fk' }).onDelete('set null'),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'payment_lines_department_fk' }).onDelete('set null'),
     index('payment_lines_doc_idx').on(t.documentId, t.sortOrder),
     index('payment_lines_settlement_idx').on(t.settlementDocumentId),
     index('payment_lines_object_idx').on(t.workspaceId, t.objectId),
+    index('payment_lines_department_idx').on(t.workspaceId, t.departmentId),
   ],
 );
 
@@ -155,6 +163,10 @@ export const cashMoves = pgTable(
     amount: money('amount').notNull(),
     investmentProjectId: uuid('investment_project_id'),
     costItemId: uuid('cost_item_id'),
+    /** Подразделение / филиал (ЦФО, миграция 0194): денормализация из строки/документа для быстрого ДДС/OLAP */
+    departmentId: uuid('department_id'),
+    /** Внутригрупповой оборот (ВГО, миграция 0196): исключается в консолидированном ДДС/OLAP */
+    isIntercompany: boolean('is_intercompany').notNull().default(false),
     createdAt: createdAt(),
   },
   t => [
@@ -174,10 +186,12 @@ export const cashMoves = pgTable(
     foreignKey({ columns: [t.workspaceId, t.cashFlowItemId], foreignColumns: [cashFlowItems.workspaceId, cashFlowItems.id], name: 'cash_moves_cash_flow_item_fk' }),
     foreignKey({ columns: [t.workspaceId, t.investmentProjectId], foreignColumns: [investmentProjects.workspaceId, investmentProjects.id], name: 'cash_moves_investment_fk' }),
     foreignKey({ columns: [t.workspaceId, t.costItemId], foreignColumns: [costItems.workspaceId, costItems.id], name: 'cash_moves_cost_item_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'cash_moves_department_fk' }).onDelete('set null'),
     index('cash_moves_document_idx').on(t.documentId),
     index('cash_moves_cash_idx').on(t.workspaceId, t.cashRegisterId, t.date),
     index('cash_moves_bank_idx').on(t.workspaceId, t.bankAccountId, t.date),
     index('cash_moves_date_idx').on(t.workspaceId, t.date),
+    index('cash_moves_department_idx').on(t.workspaceId, t.departmentId, t.date),
   ],
 );
 

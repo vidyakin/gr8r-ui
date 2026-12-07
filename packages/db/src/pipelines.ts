@@ -344,7 +344,17 @@ export async function dealFunnel(db: Db, q: { pipelineId: string; from: string; 
     .from(deals)
     .where(and(eq(deals.pipelineId, q.pipelineId), isNull(deals.archivedAt), sql`${deals.createdAt}::date >= ${q.from}::date`, sql`${deals.createdAt}::date <= ${q.to}::date`));
   const ids = cohort.map(d => d.id);
-  const history = ids.length ? await db.select().from(dealStageHistory).where(and(inArray(dealStageHistory.dealId, ids), eq(dealStageHistory.toPipelineId, q.pipelineId))).orderBy(asc(dealStageHistory.createdAt), asc(dealStageHistory.id)) : [];
+  const history: (typeof dealStageHistory.$inferSelect)[] = [];
+  for (let i = 0; i < ids.length; i += 5000) {
+    history.push(
+      ...(await db
+        .select()
+        .from(dealStageHistory)
+        .where(and(inArray(dealStageHistory.dealId, ids.slice(i, i + 5000)), eq(dealStageHistory.toPipelineId, q.pipelineId)))
+        .orderBy(asc(dealStageHistory.createdAt), asc(dealStageHistory.id))),
+    );
+  }
+  history.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
 
   const order = new Map(stages.map((s, i) => [s.id, i] as const));
   const byDeal = new Map<string, typeof history>();

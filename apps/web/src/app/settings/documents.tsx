@@ -7,9 +7,12 @@ import { Alert, Badge, Button, ConfirmDialog, Dialog, DialogClose, DialogContent
 import { useCompanies, useIsAdmin } from '../catalog/data';
 import { BankAccountsEditor, CountryField, CountryRequisiteFields, RequisitesFields, checkCountryRequisiteFields, checkRequisites, type RequisitesValue } from '../docs/requisites';
 import { useCostItems, useDocsApi, useInventorySettings, useOrganizations, useWarehouses, type CostItem, type Organization, type Warehouse } from '../docs/data';
+import { useDepartments } from '../departments/data';
+import { departmentTree } from '../departments/tree';
 import { vatLabel } from '../docs/vat';
 import { useIndustry } from '../industry/data';
 import { WarehouseBinsDialog } from './warehouse-bins';
+import { IntercompanyPanel } from './IntercompanyPanel';
 import { SettingsHead, SRow, Toggle } from './parts';
 import { t as tFn, hasKey, useT, type TKey } from '@/i18n';
 
@@ -26,9 +29,28 @@ export function OrganizationsSection({ title }: { title: string }) {
   const isAdmin = useIsAdmin();
   const list = useOrganizations();
   const api = useDocsApi();
-  const [dialog, setDialog] = React.useState<{ org?: Organization } | null>(null);
+  const [dialog, setDialog] = React.useState<{ org?: Organization; parentOrg?: Organization } | null>(null);
   const [archiving, setArchiving] = React.useState<Organization | null>(null);
   const orgs = (list.data ?? []).filter(o => !o.archivedAt);
+  // Сортируем в дерево: головная организация, сразу под ней её обособленные подразделения
+  const orderedOrgs = React.useMemo(() => {
+    const byId = new Map(orgs.map(o => [o.id, o]));
+    const heads = orgs.filter(o => !o.parentOrganizationId || !byId.has(o.parentOrganizationId));
+    const childrenOf = new Map<string, Organization[]>();
+    for (const o of orgs) {
+      if (o.parentOrganizationId && byId.has(o.parentOrganizationId)) {
+        const arr = childrenOf.get(o.parentOrganizationId) ?? [];
+        arr.push(o);
+        childrenOf.set(o.parentOrganizationId, arr);
+      }
+    }
+    const out: { org: Organization; isBranch: boolean }[] = [];
+    for (const h of heads) {
+      out.push({ org: h, isBranch: false });
+      for (const ch of childrenOf.get(h.id) ?? []) out.push({ org: ch, isBranch: true });
+    }
+    return out;
+  }, [orgs]);
 
   return (
     <>
@@ -56,11 +78,14 @@ export function OrganizationsSection({ title }: { title: string }) {
           </EmptyState>
         ) : (
           <div className="srows-tight">
-            {orgs.map(o => (
-              <div key={o.id} className="srow org-row">
+            {orderedOrgs.map(({ org: o, isBranch }) => (
+              <div key={o.id} className="srow org-row" style={isBranch ? { paddingLeft: 28 } : undefined}>
                 <div style={{ minWidth: 0 }}>
                   <div className="t">
-                    <OpenTitle name={o.name} label={t('settings.organizations.edit', { name: o.name })} onOpen={isAdmin ? () => setDialog({ org: o }) : undefined} /> {o.isDefault && <Badge tone="accent">{t('settings.organizations.default')}</Badge>}
+                    <OpenTitle name={o.name} label={t('settings.organizations.edit', { name: o.name })} onOpen={isAdmin ? () => setDialog({ org: o }) : undefined} />{' '}
+                    {isBranch && <Badge tone="neutral">ОП</Badge>}{' '}
+                    {o.docPrefix && <Badge tone="neutral">{o.docPrefix}-</Badge>}{' '}
+                    {o.isDefault && <Badge tone="accent">{t('settings.organizations.default')}</Badge>}
                   </div>
                   <div className="d">
                     {o.country === 'RU' ? <>
@@ -71,7 +96,13 @@ export function OrganizationsSection({ title }: { title: string }) {
                   </div>
                 </div>
                 {isAdmin && (
-                  <div className="row" style={{ gap: 2 }}>
+                  <div className="row" style={{ gap: 4 }}>
+                    {!isBranch && o.kind !== 'individual' && (
+                      <Button size="sm" variant="ghost" onClick={() => setDialog({ parentOrg: o })}>
+                        <Plus size={12} />
+                        ОП
+                      </Button>
+                    )}
                     {!o.isDefault && (
                       <IconButton size="xs" label={t('settings.organizations.makeDefault', { name: o.name })} onClick={() => void api('PATCH', `/organizations/${o.id}`, { isDefault: true })}>
                         <Star size={14} />
@@ -89,7 +120,8 @@ export function OrganizationsSection({ title }: { title: string }) {
           </div>
         )}
       </div>
-      {dialog && <OrganizationDialog org={dialog.org} onClose={() => setDialog(null)} />}
+      <IntercompanyPanel orgs={orgs} isAdmin={isAdmin} />
+      {dialog && <OrganizationDialog org={dialog.org} parentOrg={dialog.parentOrg} allOrgs={orgs} onClose={() => setDialog(null)} />}
       <ConfirmDialog
         open={!!archiving}
         onOpenChange={o => !o && setArchiving(null)}
@@ -120,10 +152,13 @@ function FileLink({ label, value, onChange, error }: { label: string; value: { n
   );
 }
 
-function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () => void }) {
+function OrganizationDialog({ org, parentOrg, allOrgs, onClose }: { org?: Organization; parentOrg?: Organization; allOrgs: Organization[]; onClose: () => void }) {
   const t = useT();
   const api = useDocsApi();
-  const [country, setCountry] = React.useState<CountryCode>(org?.country ?? 'RU');
+  const initialParentId = org?.parentOrganizationId ?? parentOrg?.id ?? '';
+  const [parentOrganizationId, setParentOrganizationId] = React.useState(initialParentId);
+  const selectedParent = allOrgs.find(o => o.id === parentOrganizationId) ?? parentOrg ?? null;
+  const [country, setCountry] = React.useState<CountryCode>(org?.country ?? selectedParent?.country ?? 'RU');
   const pack = getCountryPack(country);
   const [requisitesByCountry, setRequisitesByCountry] = React.useState<Partial<Record<CountryCode, CountryRequisites>>>(() =>
     org ? { [org.country]: org.requisites } : {},
@@ -132,18 +167,29 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
   const [f, setF] = React.useState({
     name: org?.name ?? '',
     fullName: org?.fullName ?? '',
+    docPrefix: org?.docPrefix ?? '',
+    oktmo: org?.oktmo ?? '',
     phone: org?.phone ?? '',
     email: org?.email ?? '',
     directorName: org?.directorName ?? '',
     directorTitle: org?.directorTitle ?? '',
     accountantName: org?.accountantName ?? '',
-    taxSystem: org?.taxSystem ?? pack.taxSystems[0]!,
-    defaultVatRate: org?.defaultVatRate ?? pack.defaultVatRate,
+    taxSystem: org?.taxSystem ?? selectedParent?.taxSystem ?? pack.taxSystems[0]!,
+    defaultVatRate: org?.defaultVatRate ?? selectedParent?.defaultVatRate ?? pack.defaultVatRate,
     /** Пустая строка — «как в настройках компании» (в запрос уходит null) */
     valuationMethod: (org?.valuationMethod ?? '') as ValuationMethod | '',
     isDefault: org?.isDefault ?? false,
   });
-  const [req, setReq] = React.useState<RequisitesValue>({ kind: org?.kind ?? 'legal', inn: org?.inn ?? '', kpp: org?.kpp ?? '', ogrn: org?.ogrn ?? '', legalAddress: org?.legalAddress ?? '', actualAddress: org?.actualAddress ?? '' });
+  const [req, setReq] = React.useState<RequisitesValue>({
+    kind: org?.kind ?? selectedParent?.kind ?? 'legal',
+    inn: org?.inn ?? selectedParent?.inn ?? '',
+    kpp: org?.kpp ?? '',
+    ogrn: org?.ogrn ?? selectedParent?.ogrn ?? '',
+    legalAddress: org?.legalAddress ?? selectedParent?.legalAddress ?? '',
+    actualAddress: org?.actualAddress ?? '',
+  });
+  const headCandidates = allOrgs.filter(o => !o.parentOrganizationId && o.id !== org?.id && o.kind !== 'individual');
+  const hasChildren = !!org && allOrgs.some(o => o.parentOrganizationId === org.id);
   const [stamp, setStamp] = React.useState(fileOf(org?.stampFile ?? null));
   const [dirSig, setDirSig] = React.useState(fileOf(org?.directorSignatureFile ?? null));
   const [accSig, setAccSig] = React.useState(fileOf(org?.accountantSignatureFile ?? null));
@@ -171,7 +217,21 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
     // ошибки только в полях «Основного» — показать вкладку с ними
     if (Object.keys(errs).length) return setTab('main');
     setBusy(true);
-    const body = { ...f, country, requisites, name: f.name.trim(), fullName: f.fullName.trim() || f.name.trim(), valuationMethod: f.valuationMethod || null, ...req, stampFile: fileBody(stamp), directorSignatureFile: fileBody(dirSig), accountantSignatureFile: fileBody(accSig) };
+    const body = {
+      ...f,
+      parentOrganizationId: parentOrganizationId || null,
+      docPrefix: f.docPrefix.trim(),
+      oktmo: f.oktmo.trim(),
+      country,
+      requisites,
+      name: f.name.trim(),
+      fullName: f.fullName.trim() || f.name.trim(),
+      valuationMethod: f.valuationMethod || null,
+      ...req,
+      stampFile: fileBody(stamp),
+      directorSignatureFile: fileBody(dirSig),
+      accountantSignatureFile: fileBody(accSig),
+    };
     const r = org ? await api('PATCH', `/organizations/${org.id}`, body) : await api('POST', '/organizations', body);
     setBusy(false);
     if (!r) return;
@@ -217,6 +277,37 @@ function OrganizationDialog({ org, onClose }: { org?: Organization; onClose: () 
               <Field label={t('settings.organizations.fields.fullName')} hint={t('settings.organizations.fields.fullNameHint')}>
                 {p => <Input {...p} value={f.fullName} placeholder={f.name} onChange={e => setF({ ...f, fullName: e.target.value })} />}
               </Field>
+              {!hasChildren && headCandidates.length > 0 && (
+                <Field label="Головная организация (если это обособленное подразделение)" hint="ИНН, ОГРН и система налогообложения наследуются от головной; КПП, адрес и префикс нумерации — собственные.">
+                  {p => (
+                    <Select
+                      id={p.id}
+                      value={parentOrganizationId || '__none'}
+                      onValueChange={v => {
+                        const nextId = v === '__none' ? '' : v;
+                        setParentOrganizationId(nextId);
+                        const pOrg = allOrgs.find(o => o.id === nextId);
+                        if (pOrg) {
+                          setCountry(pOrg.country);
+                          setReq(r => ({ ...r, kind: pOrg.kind, inn: pOrg.inn, ogrn: pOrg.ogrn }));
+                          setF(cur => ({ ...cur, taxSystem: pOrg.taxSystem, defaultVatRate: pOrg.defaultVatRate }));
+                        }
+                      }}
+                      options={[{ value: '__none', label: 'Самостоятельное юрлицо / ИП' }, ...headCandidates.map(o => ({ value: o.id, label: o.name }))]}
+                    />
+                  )}
+                </Field>
+              )}
+              <div className="row req-row">
+                <Field label="Префикс нумерации" className="grow" hint="Например, СПБ → СПБ-РЛ-2026-00001">
+                  {p => <Input {...p} maxLength={10} placeholder="СПБ" value={f.docPrefix} onChange={e => setF({ ...f, docPrefix: e.target.value })} />}
+                </Field>
+                {country === 'RU' && (
+                  <Field label="ОКТМО" className="grow" hint="8 или 11 цифр (для ОП)">
+                    {p => <Input {...p} maxLength={11} value={f.oktmo} onChange={e => setF({ ...f, oktmo: e.target.value })} />}
+                  </Field>
+                )}
+              </div>
               <CountryField value={country} onChange={changeCountry} />
               <RequisitesFields country={country} value={req} errors={err} onChange={patch => (setReq(r => ({ ...r, ...patch })), setErr({}))} />
               {country !== 'RU' && <CountryRequisiteFields country={country} value={requisites} errors={err} onChange={value => {
@@ -563,6 +654,9 @@ function WarehouseDialog({ wh, onClose }: { wh?: Warehouse; onClose: () => void 
   const t = useT();
   const api = useDocsApi();
   const companies = useCompanies();
+  const settings = useInventorySettings();
+  const departments = useDepartments();
+  const deptTree = React.useMemo(() => departmentTree(departments.data ?? []), [departments.data]);
   // Карантин — вид склада для входного контроля, он есть только у пищевого производства (задача 1258).
   // Уже созданный карантинный склад показываем как есть — выключение опции ничего не меняет в данных
   const food = useIndustry('food');
@@ -574,12 +668,14 @@ function WarehouseDialog({ wh, onClose }: { wh?: Warehouse; onClose: () => void 
   const quarantine = food || kind === 'quarantine';
   // склад контрагента: на стороне переработчика хранятся наши материалы, отданные ему в переработку
   const [counterpartyId, setCounterpartyId] = React.useState(wh?.counterpartyId ?? '');
+  const [departmentId, setDepartmentId] = React.useState(wh?.departmentId ?? '');
+  const showDepartments = (settings.data?.useDepartmentsInAccounting ?? false) || !!wh?.departmentId;
   const [err, setErr] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const submit = async () => {
     if (!name.trim()) return setErr(t('settings.warehouses.dialog.fields.nameRequired'));
     setBusy(true);
-    const body = { name: name.trim(), code: code.trim(), address: address.trim(), kind, useBins, counterpartyId: counterpartyId || null };
+    const body = { name: name.trim(), code: code.trim(), address: address.trim(), kind, useBins, counterpartyId: counterpartyId || null, departmentId: departmentId || null };
     const r = wh ? await api('PATCH', `/warehouses/${wh.id}`, body) : await api('POST', '/warehouses', body);
     setBusy(false);
     if (!r) return;
@@ -637,6 +733,20 @@ function WarehouseDialog({ wh, onClose }: { wh?: Warehouse; onClose: () => void 
               </select>
             )}
           </Field>
+          {showDepartments && deptTree.length > 0 && (
+            <Field label="Подразделение / филиал">
+              {p => (
+                <select className="select" id={p.id} value={departmentId} onChange={e => setDepartmentId(e.target.value)}>
+                  <option value="">Не задано</option>
+                  {deptTree.map(({ d, depth }) => (
+                    <option key={d.id} value={d.id}>
+                      {`${'\u00a0\u00a0'.repeat(depth)}${d.name}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
           <SRow t={t('settings.warehouses.bins.enable')}>
             <Switch checked={useBins} onChange={e => setUseBins(e.target.checked)} aria-label={t('settings.warehouses.bins.enable')} />
           </SRow>

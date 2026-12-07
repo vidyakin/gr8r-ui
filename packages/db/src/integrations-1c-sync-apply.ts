@@ -227,6 +227,19 @@ export async function applyIcPackage(db: Db, channel: IcChannel, parsed: ParsedE
     return decision === 'apply';
   };
 
+  // кэш связей по типу: не вычитывать таблицу integrations_1c_links целиком на каждой итерации цикла
+  type LinkEntityType = Parameters<typeof linksOf>[3];
+  const linksByType = new Map<LinkEntityType, Map<string, { entityId: string; refUuid: string }>>();
+  const findLinkByRef = async (entityType: LinkEntityType, refUuid: string) => {
+    let byRef = linksByType.get(entityType);
+    if (!byRef) {
+      const rows = await linksOf(db, workspaceId, channel.source, entityType);
+      byRef = new Map(rows.map(r => [r.refUuid, r]));
+      linksByType.set(entityType, byRef);
+    }
+    return byRef.get(refUuid);
+  };
+
   for (const entry of plan.rows) {
     const { row } = entry;
     const info = { type: row.type, refUuid: row.refUuid, name: row.name.slice(0, 500) };
@@ -234,7 +247,7 @@ export async function applyIcPackage(db: Db, channel: IcChannel, parsed: ParsedE
       let match = entry.match;
       const table = catalogs[row.type];
       if (match.status === 'unmatched' && match.reason === 'link_conflict' && 'archivedAt' in table && row.type !== 'contract' && row.type !== 'cash_register') {
-        const link = (await linksOf(db, workspaceId, channel.source, row.type)).find(link => link.refUuid === row.refUuid);
+        const link = await findLinkByRef(row.type, row.refUuid);
         if (link) {
           const [archived] = await db.select({ id: table.id, archivedAt: table.archivedAt }).from(table)
             .where(eq(table.id, link.entityId)).for('update');
@@ -330,7 +343,7 @@ export async function applyIcPackage(db: Db, channel: IcChannel, parsed: ParsedE
         });
       }
       if (type === 'bank_account' || type === 'contract' || type === 'cash_register') throw new IcObjectError('unsupported');
-      const link = (await linksOf(db, workspaceId, channel.source, type)).find(row => row.refUuid === refUuid);
+      const link = await findLinkByRef(type, refUuid);
       if (!link) return false;
       const table = catalogs[type];
       await db.select({ id: table.id }).from(table).where(eq(table.id, link.entityId)).for('update');

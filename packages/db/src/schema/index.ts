@@ -8,6 +8,7 @@ export * from './catalog';
 export * from './production';
 export * from './plm';
 export * from './documents';
+export * from './intercompany';
 export * from './traceability';
 export * from './landed-costs';
 export * from './cost-allocations';

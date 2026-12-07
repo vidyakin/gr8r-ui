@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, Select, Skeleton } from '@/com
 import { fmtAmount, useT } from '@/i18n';
 import { fmtDate } from '../lib/dates';
 import { useCanSeeAmounts as useCanManage } from '../finance/data';
-import { typeLabel, useOrganizations } from '../docs/data';
+import { typeLabel, useInventorySettings, useOrganizations } from '../docs/data';
 import { useBalances, useCashFlowItems, useCashFlowReport, useCashRegisters, useDebtReport, useRefsApi } from './data';
 import { DateInput } from '@/components/erp/date-picker';
 
@@ -113,11 +113,13 @@ export function BalancesPage() {
 
 export function CashFlowPage() {
   const tt = useT();
+  const invSettings = useInventorySettings();
   const [from, setFrom] = React.useState(yearStart());
   const [to, setTo] = React.useState(today());
   const [groupBy, setGroupBy] = React.useState('item');
   const q = useCashFlowReport({ from, to, groupBy });
   const d = q.data;
+  const showDeptGroup = (invSettings.data?.useDepartmentsInAccounting ?? false) || groupBy === 'department';
   return (
     <div className="page flush">
       <Head title={tt('money.cashFlow.title')} lead={tt('money.cashFlow.subtitle')}>
@@ -133,6 +135,7 @@ export function CashFlowPage() {
                 { value: 'item', label: tt('money.cashFlow.item') },
                 { value: 'account', label: tt('money.cashFlow.account') },
                 { value: 'month', label: tt('money.cashFlow.month') },
+                ...(showDeptGroup ? [{ value: 'department', label: 'Подразделение' }] : []),
               ]}
               aria-label={tt('money.cashFlow.groupBy')}
             />
@@ -147,7 +150,7 @@ export function CashFlowPage() {
           <table className="dtbl" aria-label={tt('money.cashFlow.title')}>
             <thead>
               <tr>
-                <th>{groupBy === 'item' ? tt('money.cashFlow.item') : groupBy === 'month' ? tt('money.cashFlow.month') : tt('money.cashFlow.account')}</th>
+                <th>{groupBy === 'item' ? tt('money.cashFlow.item') : groupBy === 'month' ? tt('money.cashFlow.month') : groupBy === 'department' ? 'Подразделение' : tt('money.cashFlow.account')}</th>
                 {groupBy === 'account' && <th className="r">{tt('money.cashFlow.opening')}</th>}
                 <th className="r">{tt('money.cashFlow.income')}</th>
                 <th className="r">{tt('money.cashFlow.expense')}</th>

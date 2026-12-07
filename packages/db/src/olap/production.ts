@@ -15,6 +15,8 @@ export const PRODUCTION_CUBE_META: OlapCubeMeta = {
     { key: 'work_center', group: 'entity' },
     { key: 'stage', group: 'entity' },
     { key: 'organization', group: 'entity' },
+    { key: 'head_organization', group: 'entity' },
+    { key: 'department', group: 'entity' },
     { key: 'warehouse', group: 'entity' },
     { key: 'responsible', group: 'entity' },
     { key: 'defect_mode', group: 'doc' },
@@ -52,6 +54,8 @@ const PROD_DIMS: Record<string, DimSpec> = {
   work_center: { idExpr: sql`coalesce(ph.work_center_id::text, 'unassigned')`, labelExpr: sql`coalesce(wc.name, '')`, joins: ['ph', 'wc'] },
   stage: { idExpr: sql`coalesce(ph.stage_id::text, 'final')`, labelExpr: sql`coalesce(ps.name, '')`, joins: ['ph', 'ps'] },
   organization: { idExpr: sql`d.organization_id::text`, labelExpr: sql`coalesce(o.name, '')`, joins: ['org'] },
+  head_organization: { idExpr: sql`coalesce(o.parent_organization_id, o.id)::text`, labelExpr: sql`coalesce(ho.name, o.name, '')`, joins: ['org', 'head_org'] },
+  department: { idExpr: sql`coalesce(d.department_id::text, 'unassigned')`, labelExpr: sql`coalesce(dep.name, '')`, joins: ['dep'] },
   warehouse: { idExpr: sql`coalesce(d.warehouse_id::text, 'unassigned')`, labelExpr: sql`coalesce(w.name, '')`, joins: ['wh'] },
   responsible: { idExpr: sql`coalesce(d.responsible_id::text, 'unassigned')`, labelExpr: sql`coalesce(mb.name, '')`, joins: ['mb'] },
   defect_mode: { idExpr: sql`coalesce(pi.defect_mode::text, 'none')`, labelExpr: sql`coalesce(pi.defect_mode::text, 'none')`, joins: [] },
@@ -82,13 +86,15 @@ function buildJoins(needed: Set<string>): SQL {
   if (needed.has('wc')) parts.push(sql`left join work_centers wc on wc.workspace_id = ph.workspace_id and wc.id = ph.work_center_id`);
   if (needed.has('ps')) parts.push(sql`left join production_stages ps on ps.workspace_id = ph.workspace_id and ps.id = ph.stage_id`);
   if (needed.has('org')) parts.push(sql`join organizations o on o.workspace_id = d.workspace_id and o.id = d.organization_id`);
+  if (needed.has('head_org')) parts.push(sql`left join organizations ho on ho.workspace_id = o.workspace_id and ho.id = coalesce(o.parent_organization_id, o.id)`);
+  if (needed.has('dep')) parts.push(sql`left join departments dep on dep.workspace_id = d.workspace_id and dep.id = d.department_id`);
   if (needed.has('wh')) parts.push(sql`left join warehouses w on w.workspace_id = d.workspace_id and w.id = d.warehouse_id`);
   if (needed.has('mb')) parts.push(sql`left join members mb on mb.workspace_id = d.workspace_id and mb.id = d.responsible_id`);
   if (needed.has('cost')) parts.push(sql`left join line_cost lc on lc.document_line_id = pi.document_line_id`);
   return parts.length ? sql.join(parts, sql` `) : sql``;
 }
 
-export async function queryProductionCube(db: Db, workspaceId: string, input: OlapQueryInput, seeCost: boolean): Promise<OlapQueryResult> {
+export async function queryProductionCube(db: Db, workspaceId: string, input: OlapQueryInput, seeCost: boolean, allowedDepartmentIds?: string[]): Promise<OlapQueryResult> {
   const validRows = input.rows.filter(k => k in PROD_DIMS);
   const validCols = input.cols.filter(k => k in PROD_DIMS && !validRows.includes(k));
   const allDims = [...validRows, ...validCols];
@@ -99,11 +105,18 @@ export async function queryProductionCube(db: Db, workspaceId: string, input: Ol
   for (const d of allDims) PROD_DIMS[d]!.joins.forEach(j => neededJoins.add(j));
   if (measures.includes('total_cost') || measures.includes('unit_cost')) neededJoins.add('cost');
 
+  const cteParts: SQL[] = [
+    sql`m.workspace_id = ${workspaceId}::uuid`,
+    sql`m.document_line_id is not null`,
+  ];
+  if (input.dateFrom) cteParts.push(sql`m.date >= ${input.dateFrom}::date`);
+  if (input.dateTo) cteParts.push(sql`m.date <= ${input.dateTo}::date`);
+
   const cte = neededJoins.has('cost')
     ? sql`with line_cost as (
         select m.document_line_id, round(sum(abs(m.qty) * m.cost), 2)::numeric(18,2) as cost
         from stock_moves m
-        where m.workspace_id = ${workspaceId}::uuid and m.document_line_id is not null
+        where ${sql.join(cteParts, sql` and `)}
         group by m.document_line_id
       )`
     : sql``;
@@ -117,6 +130,10 @@ export async function queryProductionCube(db: Db, workspaceId: string, input: Ol
   if (input.dateTo) whereParts.push(sql`d.date <= ${input.dateTo}::date`);
   if (input.warehouseId) whereParts.push(sql`d.warehouse_id = ${input.warehouseId}::uuid`);
   if (input.organizationId) whereParts.push(sql`d.organization_id = ${input.organizationId}::uuid`);
+  if (input.departmentId) whereParts.push(sql`d.department_id = ${input.departmentId}::uuid`);
+  if (allowedDepartmentIds) {
+    whereParts.push(allowedDepartmentIds.length ? sql`d.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   if (input.responsibleId) whereParts.push(sql`d.responsible_id = ${input.responsibleId}::uuid`);
 
   const joinsSql = buildJoins(neededJoins);

@@ -40,9 +40,12 @@ export const olapQuerySchema = z.object({
   dateTo: isoDate.optional(),
   warehouseId: uuidStr.optional(),
   organizationId: uuidStr.optional(),
+  departmentId: uuidStr.optional(),
   companyId: uuidStr.optional(),
   responsibleId: uuidStr.optional(),
   categoryId: uuidStr.optional(),
+  /** Исключать внутригрупповые обороты (ВГО) в консолидированном отчёте (по умолчанию true) */
+  consolidate: z.boolean().default(true),
   limit: z.number().int().min(10).max(5000).default(2000),
 });
 

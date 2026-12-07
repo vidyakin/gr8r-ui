@@ -48,7 +48,7 @@ import {
 } from '@erp/shared';
 import { z } from 'zod';
 import { crud, ctxOf, validationHook, type Ctx } from '../crud';
-import { assertDocumentPrintAccess } from '../field-access';
+import { assertDocumentPrintAccess, recordScopeOf } from '../field-access';
 import { AppError } from '../errors';
 import { hasRole, requireRole } from '../middleware';
 import type { AppEnv } from '../types';
@@ -66,7 +66,8 @@ export const paymentRoutes = new Hono<AppEnv>()
   .get('/', zValidator('query', paymentQuery, validationHook), async c => {
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
-    const res = await listPayments(ctx.db, ctx.workspaceId, { ...q, types: csv(q.type), status: csv(q.status) });
+    const scope = await recordScopeOf(ctx);
+    const res = await listPayments(ctx.db, ctx.workspaceId, { ...q, types: csv(q.type), status: csv(q.status), allowedDepartmentIds: scope.allowedDepartmentIds });
     // выплаты зарплаты видят только admin и owner
     return c.json(hasRole(c, 'admin') ? res : { ...res, items: res.items.filter(i => i.operation !== 'salary_payment') });
   })
@@ -81,8 +82,9 @@ export const paymentRoutes = new Hono<AppEnv>()
   })
   .get('/reports/cash-flow', zValidator('query', cashFlowReportQuery, validationHook), async c => {
     const ctx = ctxOf(c);
+    const scope = await recordScopeOf(ctx);
     await ensureCashFlowItems(ctx.db, ctx.workspaceId);
-    return c.json(await cashFlowReport(ctx.db, ctx.workspaceId, c.req.valid('query')));
+    return c.json(await cashFlowReport(ctx.db, ctx.workspaceId, { ...c.req.valid('query'), allowedDepartmentIds: scope.allowedDepartmentIds }));
   })
   .get('/reports/receivables', zValidator('query', debtReportQuery, validationHook), async c => {
     const ctx = ctxOf(c);

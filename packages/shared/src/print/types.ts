@@ -30,6 +30,8 @@ export interface PrintOrganization extends PrintParty {
   stampFile: FileRef;
   directorSignatureFile: FileRef;
   accountantSignatureFile: FileRef;
+  /** Грузоотправитель (обособленное подразделение): если задан, в УПД и ТОРГ-12 выводится отдельно от головной организации-продавца */
+  shipper?: PrintParty | null;
 }
 
 export interface PrintLine {

@@ -638,15 +638,22 @@ export async function receiveInwardMaterials(db: Db, ctx: InwardOrderCtx, orderI
       const units = Number(qty / UNIT);
       if (serials.length !== units) throw new DomainError(422, 'inward_serials_required', `Enter ${units} serial number(s) for “${line.name}”`);
       if (new Set(serials.map(s => s.toLowerCase())).size !== serials.length) throw new DomainError(422, 'inward_serial_duplicate', 'The same serial number is listed twice');
-      const existing = await db
-        .select({ serial: inwardStockSerials.serial })
-        .from(inwardStockSerials)
-        .where(and(eq(inwardStockSerials.workspaceId, ctx.workspaceId), eq(inwardStockSerials.productId, line.productId), inArray(sql`lower(${inwardStockSerials.serial})`, serials.map(s => s.toLowerCase()))));
+      const lowerSerials = serials.map(s => s.toLowerCase());
+      const existing: { serial: string }[] = [];
+      for (let i = 0; i < lowerSerials.length; i += 5000) {
+        existing.push(
+          ...(await db
+            .select({ serial: inwardStockSerials.serial })
+            .from(inwardStockSerials)
+            .where(and(eq(inwardStockSerials.workspaceId, ctx.workspaceId), eq(inwardStockSerials.productId, line.productId), inArray(sql`lower(${inwardStockSerials.serial})`, lowerSerials.slice(i, i + 5000))))),
+        );
+      }
       if (existing.length) throw new DomainError(422, 'inward_serial_duplicate', `The serial number(s) ${existing.map(e => e.serial).join(', ')} already exist for this product`);
-      const created = await db
-        .insert(inwardStockSerials)
-        .values(serials.map(serial => ({ workspaceId: ctx.workspaceId, orderId, lineId: line.id, batchId, warehouseId: order.warehouseId, productId: line.productId, ownerCompanyId: order.companyId, serial })))
-        .returning({ id: inwardStockSerials.id });
+      const serialRows = serials.map(serial => ({ workspaceId: ctx.workspaceId, orderId, lineId: line.id, batchId, warehouseId: order.warehouseId, productId: line.productId, ownerCompanyId: order.companyId, serial }));
+      const created: { id: string }[] = [];
+      for (let i = 0; i < serialRows.length; i += 500) {
+        created.push(...(await db.insert(inwardStockSerials).values(serialRows.slice(i, i + 500)).returning({ id: inwardStockSerials.id })));
+      }
       for (const sr of created) moves.push({ line, warehouseId: order.warehouseId, ownerCompanyId: order.companyId, batchId, serialId: sr.id, kind: 'receipt', qty: UNIT });
     } else {
       moves.push({ line, warehouseId: order.warehouseId, ownerCompanyId: order.companyId, batchId, serialId: null, kind: 'receipt', qty });

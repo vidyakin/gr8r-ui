@@ -48,6 +48,14 @@
       "uiRoute": "/documents",
       "status": "live",
       "task": "1387"
+    },
+    {
+      "id": "olap-analytics",
+      "title": "Конструктор OLAP-аналитики (Продажи, ДДС, Производство)",
+      "summary": "Интерактивные сводные отчёты (pivot-таблицы) с многоуровневой иерархией строк/колонок, транспонированием, drill-down до первичных документов в модальном окне, экспортом в Excel и поддержкой филиалов, головных организаций и консолидации ВГО.",
+      "aiSummary": "Interactive OLAP Pivot Analytics (premium tariff module 'analytics'): live pivot tables over Sales & Margin, Finance & Cash Flow (DDS), and Production & Cost cubes with collapsible multi-level hierarchy, transpose, one-click modal drill-down to source documents, XLSX export, branch/head-organization rollups, and consolidated reporting excluding intercompany turnover (VGO).",
+      "uiRoute": "/analytics",
+      "status": "live"
     }
   ],
   "architecture": {

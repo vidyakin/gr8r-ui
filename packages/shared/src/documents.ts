@@ -8,7 +8,7 @@ export const PRINT_FORMS = COUNTRY_PRINT_FORMS;
 
 /* ---------------- типы и статусы ---------------- */
 
-export const DOCUMENT_TYPES = ['quote', 'customer_order', 'invoice', 'realization', 'act', 'customer_return', 'supplier_order', 'receipt', 'supplier_return', 'stock_transfer', 'write_off', 'stock_posting', 'opening_stock', 'inventory_count', 'production_order', 'production', 'work_order', 'piecework_order', 'other_costs', 'material_allocation', 'tolling_receipt', 'tolling_report', 'tolling_return', 'sales_plan', 'service_day', 'cash_receipt', 'cash_payment', 'bank_receipt', 'bank_payment', 'advance_report', 'payment_request', 'opening_balance', 'payroll', 'payroll_statement', 'price_setting', 'landed_cost', 'cost_allocation'] as const;
+export const DOCUMENT_TYPES = ['quote', 'customer_order', 'invoice', 'realization', 'act', 'customer_return', 'supplier_order', 'receipt', 'supplier_return', 'stock_transfer', 'write_off', 'stock_posting', 'opening_stock', 'inventory_count', 'production_order', 'production', 'work_order', 'piecework_order', 'other_costs', 'material_allocation', 'tolling_receipt', 'tolling_report', 'tolling_return', 'sales_plan', 'service_day', 'cash_receipt', 'cash_payment', 'bank_receipt', 'bank_payment', 'advance_report', 'payment_request', 'opening_balance', 'payroll', 'payroll_statement', 'price_setting', 'landed_cost', 'cost_allocation', 'intercompany_transfer'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export const DOCUMENT_STATUSES = ['draft', 'posted', 'cancelled'] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
@@ -46,7 +46,7 @@ export type WarehouseKind = (typeof WAREHOUSE_KINDS)[number];
 export const COST_ITEM_KINDS = ['expense', 'income'] as const;
 export type CostItemKind = (typeof COST_ITEM_KINDS)[number];
 /** Вид операции внутреннего документа */
-export const DOCUMENT_OPERATIONS = ['transfer', 'in_transit', 'to_operation', 'from_operation', 'assembly', 'disassembly', 'processing', 'from_customer', 'supplier_refund', 'from_accountable', 'other_income', 'to_supplier', 'customer_refund', 'to_accountable', 'other_expense', 'money_transfer', 'salary_payment'] as const;
+export const DOCUMENT_OPERATIONS = ['transfer', 'in_transit', 'to_operation', 'from_operation', 'assembly', 'disassembly', 'processing', 'from_customer', 'supplier_refund', 'from_accountable', 'other_income', 'to_supplier', 'customer_refund', 'to_accountable', 'other_expense', 'money_transfer', 'salary_payment', 'intercompany_payment'] as const;
 export type DocumentOperation = (typeof DOCUMENT_OPERATIONS)[number];
 /** Виды операции производственных документов: сборка и разборка */
 export const PRODUCTION_OPERATIONS = ['assembly', 'disassembly'] as const;
@@ -222,6 +222,8 @@ export const DOCUMENT_META: Record<DocumentType, DocumentTypeMeta> = {
   tolling_receipt: { label: 'Receipt for processing', group: 'tolling', prefix: 'ППР', stock: null, party: 'customer', basedOn: ['customer_order'], fulfils: false, forms: [], tolling: 'receipt', noPrice: true },
   tolling_report: { label: 'Processing report', group: 'tolling', prefix: 'ОРП', stock: null, party: 'customer', basedOn: ['customer_order'], fulfils: false, forms: ['act'], tolling: 'report' },
   tolling_return: { label: 'Return of unused materials', group: 'tolling', prefix: 'ВПР', stock: null, party: 'customer', basedOn: ['customer_order'], fulfils: false, forms: [], tolling: 'return', noPrice: true },
+  // передача товаров между своими организациями (Intercompany, миграция 0196)
+  intercompany_transfer: { label: 'Intercompany transfer', group: 'stock', prefix: 'ИК', stock: null, party: null, basedOn: [], fulfils: false, forms: ['upd', 'torg12'] },
 };
 
 /** Виды операции, которые выбирает пользователь (у остальных типов вид задают метаданные).
@@ -289,6 +291,7 @@ export const DOCUMENT_LABELS_RU: Record<DocumentType, string> = {
   price_setting: 'Установка цен номенклатуры',
   landed_cost: 'Дополнительные расходы',
   cost_allocation: 'Распределение затрат',
+  intercompany_transfer: 'Передача между организациями',
 };
 
 export const documentTypesOf = (group: DocumentGroup): DocumentType[] => DOCUMENT_TYPES.filter(t => DOCUMENT_META[t].group === group && !DOCUMENT_META[t].section);
@@ -296,7 +299,11 @@ export const documentTypesOf = (group: DocumentGroup): DocumentType[] => DOCUMEN
 export const basedOnTargets = (from: DocumentType): DocumentType[] => DOCUMENT_TYPES.filter(t => DOCUMENT_META[t].basedOn.includes(from));
 
 /** Номер документа: префикс-год-порядковый номер из пяти цифр */
-export const formatDocumentNumber = (type: DocumentType, year: number, seq: number) => `${DOCUMENT_META[type].prefix}-${year}-${String(seq).padStart(5, '0')}`;
+export const formatDocumentNumber = (type: DocumentType, year: number, seq: number, docPrefix?: string) => {
+  const pref = docPrefix?.trim();
+  const base = `${DOCUMENT_META[type].prefix}-${year}-${String(seq).padStart(5, '0')}`;
+  return pref ? `${pref}-${base}` : base;
+};
 
 /* ---------------- состояние документа ---------------- */
 

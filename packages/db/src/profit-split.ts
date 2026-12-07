@@ -404,10 +404,14 @@ export async function computePeriodProfitShares(
   if (!docs.length) return [];
 
   // Исключаем документы, по которым доля прибыли уже начислена в другом документе зарплаты
-  const allocConds = [eq(profitShareAllocations.workspaceId, workspaceId), inArray(profitShareAllocations.sourceDocumentId, docs.map(d => d.id))];
-  if (excludePayrollDocumentId) allocConds.push(ne(profitShareAllocations.payrollDocumentId, excludePayrollDocumentId));
-  const alreadyAllocated = await db.select({ sourceDocumentId: profitShareAllocations.sourceDocumentId }).from(profitShareAllocations).where(and(...allocConds));
-  const skipDocs = new Set(alreadyAllocated.map(a => a.sourceDocumentId));
+  const docIds = docs.map(d => d.id);
+  const skipDocs = new Set<string>();
+  for (let i = 0; i < docIds.length; i += 5000) {
+    const allocConds = [eq(profitShareAllocations.workspaceId, workspaceId), inArray(profitShareAllocations.sourceDocumentId, docIds.slice(i, i + 5000))];
+    if (excludePayrollDocumentId) allocConds.push(ne(profitShareAllocations.payrollDocumentId, excludePayrollDocumentId));
+    const alreadyAllocated = await db.select({ sourceDocumentId: profitShareAllocations.sourceDocumentId }).from(profitShareAllocations).where(and(...allocConds));
+    for (const a of alreadyAllocated) skipDocs.add(a.sourceDocumentId);
+  }
 
   const out: PeriodProfitAllocation[] = [];
   for (const d of docs) {

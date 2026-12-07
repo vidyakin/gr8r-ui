@@ -43,6 +43,12 @@ const organizationFields = z.object({
   /** Полное наименование для печатных форм */
   fullName: z.string().trim().max(500).default(''),
   kind: z.enum(COMPANY_KINDS).default('legal'),
+  /** Головная организация (если заполнено — обособленное подразделение / филиал) */
+  parentOrganizationId: uuid.nullish(),
+  /** Префикс нумерации документов филиала (например СПБ) */
+  docPrefix: z.string().trim().max(10).default(''),
+  /** ОКТМО организации / обособленного подразделения */
+  oktmo: z.string().trim().regex(/^(\d{8}|\d{11})?$/, 'OKTMO: 8 or 11 digits').default(''),
   inn: z.string().trim().regex(/^(\d{10}|\d{12})?$/, 'INN: 10 or 12 digits').default(''),
   kpp: z.string().trim().regex(/^([0-9]{4}[0-9A-Z]{2}[0-9]{3})?$/, 'KPP: 9 characters').default(''),
   ogrn: z.string().trim().regex(/^(\d{13}|\d{15})?$/, 'OGRN: 13 digits, OGRNIP: 15 digits').default(''),
@@ -119,6 +125,8 @@ export const warehouseCreate = z.object({
   kind: z.enum(WAREHOUSE_KINDS).default('warehouse'),
   /** Склад контрагента: место хранения на стороне контрагента (склад переработчика) */
   counterpartyId: uuid.nullish(),
+  /** Подразделение / филиал, за которым закреплён склад */
+  departmentId: uuid.nullish(),
   isDefault: z.boolean().optional(),
   useBins: z.boolean().default(false),
 });
@@ -260,6 +268,12 @@ export const documentCreate = z.object({
   type: z.enum(DOCUMENT_TYPES),
   /** Пусто — организация по умолчанию */
   organizationId: uuid.nullish(),
+  /** Организация-получатель (покупатель) для передачи Intercompany */
+  targetOrganizationId: uuid.nullish(),
+  /** Флаг внутригрупповой операции (ВГО) */
+  isIntercompany: z.boolean().optional(),
+  /** Подразделение / филиал (ЦФО) */
+  departmentId: uuid.nullish(),
   /** Пусто — валюта страны организации. */
   currency: z.string().trim().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code').optional(),
   counterpartyId: uuid.nullish(),
@@ -321,6 +335,7 @@ export const documentQuery = listQuery.extend({
   group: z.enum(DOCUMENT_GROUPS).optional(),
   status: csv(z.enum(DOCUMENT_STATUSES)).optional(),
   organizationId: uuid.optional(),
+  departmentId: uuid.optional(),
   counterpartyId: uuid.optional(),
   /** Договор документа */
   contractId: uuid.optional(),
@@ -461,10 +476,16 @@ export const inventorySettingsUpdate = z.object({
   allowNegativeStock: z.boolean().optional(),
   /** Метод оценки запасов по умолчанию: его берут организации без своего метода (задача 1389); null — сбросить */
   valuationMethod: valuationMethodSchema.nullable().optional(),
+  /** Учёт по подразделениям и филиалам (ЦФО) в документах, складах, кассах и отчётах */
+  useDepartmentsInAccounting: z.boolean().optional(),
+  /** Учёт Intercompany (передачи и взаиморасчёты между своими организациями + консолидация ВГО) */
+  useIntercompany: z.boolean().optional(),
 });
 export interface InventorySettings {
   allowNegativeStock: boolean;
   valuationMethod: ValuationMethod;
+  useDepartmentsInAccounting: boolean;
+  useIntercompany: boolean;
 }
 
 /* ---------------- коды и номенклатура контрагентов (docs/architecture/counterparties.md) ---------------- */

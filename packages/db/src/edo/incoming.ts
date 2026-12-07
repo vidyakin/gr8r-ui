@@ -1,5 +1,5 @@
 /* Входящие документы ЭДО: предпросмотр УПД 5.03, 2-й титул, подписание/отказ и создание «Поступления» (задача #1530). */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   buildUpdBuyerTitleXml, parseUpdXml,
   type EdoIncomingCreatePurchase, type EdoIncomingReject, type EdoIncomingSign, type ParsedUpdXml, type VatRate,
@@ -66,10 +66,34 @@ export async function previewIncomingEdo(db: Db, ctx: DocCtx, edoDocId: string, 
 
   if (edoDoc.docType === 'upd') {
     parsedUpd = parseUpdXml(bytes);
-    const catalog = await db
-      .select({ id: products.id, name: products.name, sku: products.sku, gtin: products.gtin })
-      .from(products)
-      .where(and(eq(products.workspaceId, ctx.workspaceId), isNull(products.archivedAt)));
+    const gtins = [...new Set(parsedUpd.lines.map(l => l.gtin).filter((x): x is string => !!x))];
+    const skus = [...new Set(parsedUpd.lines.map(l => l.code?.toLowerCase()).filter((x): x is string => !!x))];
+    const names = [...new Set(parsedUpd.lines.map(l => l.name.toLowerCase()).filter(Boolean))];
+    const catalog: { id: string; name: string; sku: string; gtin: string | null }[] = [];
+    const seen = new Set<string>();
+    const addRows = (rows: typeof catalog) => {
+      for (const r of rows) {
+        if (!seen.has(r.id)) {
+          seen.add(r.id);
+          catalog.push(r);
+        }
+      }
+    };
+    const matchers = [
+      ...(gtins.length ? [{ list: gtins, build: (p: string[]) => inArray(products.gtin, p) }] : []),
+      ...(skus.length ? [{ list: skus, build: (p: string[]) => inArray(sql`lower(${products.sku})`, p) }] : []),
+      ...(names.length ? [{ list: names, build: (p: string[]) => inArray(sql`lower(${products.name})`, p) }] : []),
+    ];
+    for (const m of matchers) {
+      for (let i = 0; i < m.list.length; i += 2000) {
+        addRows(
+          await db
+            .select({ id: products.id, name: products.name, sku: products.sku, gtin: products.gtin })
+            .from(products)
+            .where(and(eq(products.workspaceId, ctx.workspaceId), isNull(products.archivedAt), or(m.build(m.list.slice(i, i + 2000))))),
+        );
+      }
+    }
 
     const byGtin = new Map(catalog.filter(p => p.gtin).map(p => [p.gtin!, p]));
     const bySku = new Map(catalog.filter(p => p.sku).map(p => [p.sku.toLowerCase(), p]));

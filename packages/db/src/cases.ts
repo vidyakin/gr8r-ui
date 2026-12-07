@@ -382,6 +382,7 @@ export async function scanCaseSla(db: Db, workspaceId: string, at: Date = new Da
     .from(cases)
     .where(and(eq(cases.workspaceId, workspaceId), open, isNull(cases.firstRespondedAt), isNull(cases.firstResponseBreachedAt), lt(cases.firstResponseDueAt, at)))
     .orderBy(asc(cases.createdAt))
+    .limit(500)
     .for('update', { skipLocked: true });
   for (const c of first) {
     await db.update(cases).set({ firstResponseBreachedAt: at }).where(eq(cases.id, c.id));
@@ -394,6 +395,7 @@ export async function scanCaseSla(db: Db, workspaceId: string, at: Date = new Da
     .from(cases)
     .where(and(eq(cases.workspaceId, workspaceId), open, isNull(cases.resolvedAt), isNull(cases.resolveBreachedAt), lt(cases.resolveDueAt, at)))
     .orderBy(asc(cases.createdAt))
+    .limit(500)
     .for('update', { skipLocked: true });
   for (const c of resolve) {
     await db.update(cases).set({ resolveBreachedAt: at }).where(eq(cases.id, c.id));

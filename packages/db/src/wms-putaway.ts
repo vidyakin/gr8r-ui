@@ -490,20 +490,21 @@ export async function applyWarehouseAbcXyz(
     .where(and(eq(wmsProductClasses.workspaceId, workspaceId), eq(wmsProductClasses.warehouseId, opts.warehouseId)));
 
   if (analysis.items.length) {
-    await db.insert(wmsProductClasses).values(
-      analysis.items.map(item => ({
-        workspaceId,
-        warehouseId: opts.warehouseId,
-        productId: item.productId,
-        abcClass: item.abcClass,
-        xyzClass: item.xyzClass,
-        demandQty: item.demandQty,
-        demandAmount: item.demandAmount,
-        cv: item.cv,
-        recommendedZoneKind: item.recommendedZoneKind,
-        calculatedAt: now,
-      })),
-    );
+    const rows = analysis.items.map(item => ({
+      workspaceId,
+      warehouseId: opts.warehouseId,
+      productId: item.productId,
+      abcClass: item.abcClass,
+      xyzClass: item.xyzClass,
+      demandQty: item.demandQty,
+      demandAmount: item.demandAmount,
+      cv: item.cv,
+      recommendedZoneKind: item.recommendedZoneKind,
+      calculatedAt: now,
+    }));
+    for (let i = 0; i < rows.length; i += 1000) {
+      await db.insert(wmsProductClasses).values(rows.slice(i, i + 1000));
+    }
   }
 
   await recordEvent(db, {

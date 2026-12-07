@@ -287,9 +287,12 @@ export async function attachShipmentCodes(db: Db, ctx: DocCtx, docId: string, in
   await unbindCodes(db, ctx, docId, released.map(code => code.id), { lineId: line.id });
   const fresh = target.filter(code => !ownIds.has(code.id) && !(code.shipmentDocId === docId && code.shipmentLineId === line.id));
   if (fresh.length) {
-    await db.update(markingCodes).set({ shipmentDocId: docId, shipmentLineId: line.id, updatedAt: new Date() })
-      .where(inArray(markingCodes.id, fresh.map(code => code.id)));
-    await db.insert(markingEvents).values(fresh.map(code => ({
+    const freshIds = fresh.map(code => code.id);
+    for (let i = 0; i < freshIds.length; i += 5000) {
+      await db.update(markingCodes).set({ shipmentDocId: docId, shipmentLineId: line.id, updatedAt: new Date() })
+        .where(inArray(markingCodes.id, freshIds.slice(i, i + 5000)));
+    }
+    const eventRows = fresh.map(code => ({
       workspaceId: ctx.workspaceId,
       codeId: code.id,
       eventType: 'shipment_attached',
@@ -298,7 +301,10 @@ export async function attachShipmentCodes(db: Db, ctx: DocCtx, docId: string, in
       documentId: docId,
       actorId: ctx.memberId,
       payload: { lineId: line.id, documentNumber: doc.number },
-    })));
+    }));
+    for (let i = 0; i < eventRows.length; i += 500) {
+      await db.insert(markingEvents).values(eventRows.slice(i, i + 500));
+    }
   }
   if (fresh.length || released.length) {
     await recordEvent(db, {
@@ -312,12 +318,20 @@ export async function attachShipmentCodes(db: Db, ctx: DocCtx, docId: string, in
 /** Снятие привязки: код снова свободен, в журнале — событие shipment_detached */
 async function unbindCodes(db: Db, ctx: DocCtx, docId: string, codeIds: string[], extra: { lineId?: string } = {}) {
   if (!codeIds.length) return;
-  const rows = await db.select({ id: markingCodes.id, status: markingCodes.status }).from(markingCodes)
-    .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, codeIds)));
+  const rows: { id: string; status: (typeof markingCodes.$inferSelect)['status'] }[] = [];
+  for (let i = 0; i < codeIds.length; i += 5000) {
+    rows.push(
+      ...(await db.select({ id: markingCodes.id, status: markingCodes.status }).from(markingCodes)
+        .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, codeIds.slice(i, i + 5000))))),
+    );
+  }
   if (!rows.length) return;
-  await db.update(markingCodes).set({ shipmentDocId: null, shipmentLineId: null, updatedAt: new Date() })
-    .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, rows.map(row => row.id))));
-  await db.insert(markingEvents).values(rows.map(row => ({
+  const rowIds = rows.map(row => row.id);
+  for (let i = 0; i < rowIds.length; i += 5000) {
+    await db.update(markingCodes).set({ shipmentDocId: null, shipmentLineId: null, updatedAt: new Date() })
+      .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), inArray(markingCodes.id, rowIds.slice(i, i + 5000))));
+  }
+  const eventRows = rows.map(row => ({
     workspaceId: ctx.workspaceId,
     codeId: row.id,
     eventType: 'shipment_detached',
@@ -326,7 +340,10 @@ async function unbindCodes(db: Db, ctx: DocCtx, docId: string, codeIds: string[]
     documentId: docId,
     actorId: ctx.memberId,
     payload: { lineId: extra.lineId ?? null },
-  })));
+  }));
+  for (let i = 0; i < eventRows.length; i += 500) {
+    await db.insert(markingEvents).values(eventRows.slice(i, i + 500));
+  }
 }
 
 /** Отмена проведения реализации: привязки документа освобождаются, коды возвращаются в свободный остаток реестра */

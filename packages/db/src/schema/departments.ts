@@ -1,18 +1,24 @@
 /* Подразделения (оргструктура, docs/architecture/departments.md): дерево с руководителями и состав сотрудников.
    Таблицы арендатора: workspace_id + RLS. У участника не больше одного подразделения (уникальный индекс по member_id). */
 import { sql } from 'drizzle-orm';
-import { foreignKey, index, integer, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, foreignKey, index, integer, pgTable, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { archivedAt, createdAt, pk, updatedAt } from './columns';
 import { members } from './people';
 import { wsCol } from './tenant';
 
-/** Подразделение: название (уникально без учёта регистра), родительское подразделение и руководитель-участник */
+/** Подразделение: название (уникально без учёта регистра), родительское подразделение, руководитель и аналитика ЦФО/филиала */
 export const departments = pgTable(
   'departments',
   {
     id: pk(),
     workspaceId: wsCol(),
     name: text('name').notNull(),
+    /** Короткий код подразделения / филиала (например MSK, SPB) */
+    code: text('code').notNull().default(''),
+    /** Пометка «филиал / ЦФО» для сводной аналитики и фильтров */
+    isBranch: boolean('is_branch').notNull().default(false),
+    /** Организация по умолчанию для документов этого филиала (FK в миграции 0194) */
+    defaultOrganizationId: uuid('default_organization_id'),
     parentId: uuid('parent_id'),
     headMemberId: uuid('head_member_id'),
     sortOrder: integer('sort_order').notNull().default(0),

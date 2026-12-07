@@ -6,6 +6,7 @@ import type { SpecParamDef } from '@erp/shared';
 import { archivedAt, createdAt, money, pk, ts, updatedAt } from './columns';
 import { products, units } from './catalog';
 import { costItems, documentLines, documents, stockBatches, stockMoves, warehouses } from './documents';
+import { departments } from './departments';
 import { members, wsCol } from './people';
 import { tasks } from './work';
 import { workCalendars } from './calendars';
@@ -24,6 +25,8 @@ export const workCenters = pgTable(
     capacityHoursPerDay: numeric('capacity_hours_per_day', { precision: 10, scale: 3 }),
     /** Рабочий график участка (пусто — график воркспейса по умолчанию) */
     calendarId: uuid('calendar_id'),
+    /** Подразделение / филиал участка (миграция 0194) */
+    departmentId: uuid('department_id'),
     /** Склад-цех участка: материалы передаются на него обычным перемещением */
     warehouseId: uuid('warehouse_id'),
     /** Склад готовой продукции: куда участок выпускает продукцию */
@@ -47,6 +50,7 @@ export const workCenters = pgTable(
     check('work_centers_material_mode_chk', sql`${t.materialMode} in ('on_release','shift')`),
     check('work_centers_rate_chk', sql`${t.hourlyRate} >= 0`),
     foreignKey({ columns: [t.workspaceId, t.warehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'work_centers_warehouse_fk' }),
+    foreignKey({ columns: [t.workspaceId, t.departmentId], foreignColumns: [departments.workspaceId, departments.id], name: 'work_centers_department_fk' }).onDelete('set null'),
     foreignKey({ columns: [t.workspaceId, t.outputWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'work_centers_output_warehouse_fk' }),
     foreignKey({ columns: [t.workspaceId, t.wasteWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'work_centers_waste_warehouse_fk' }),
     foreignKey({ columns: [t.workspaceId, t.defectWarehouseId], foreignColumns: [warehouses.workspaceId, warehouses.id], name: 'work_centers_defect_warehouse_fk' }).onDelete('set null'),

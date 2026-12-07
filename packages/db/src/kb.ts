@@ -67,7 +67,9 @@ export interface KbChunkInput {
   embeddingModel?: string | null | undefined;
 }
 
-export async function listKbTree(db: Db, wsId: string): Promise<{ folders: KbFolderRow[]; items: KbItemRow[] }> {
+export type KbTreeItemRow = Omit<KbItemRow, 'plainText' | 'searchTsv'>;
+
+export async function listKbTree(db: Db, wsId: string): Promise<{ folders: KbFolderRow[]; items: KbTreeItemRow[] }> {
   const [folders, items] = await Promise.all([
     db
       .select()
@@ -75,7 +77,27 @@ export async function listKbTree(db: Db, wsId: string): Promise<{ folders: KbFol
       .where(and(eq(kbFolders.workspaceId, wsId), isNull(kbFolders.archivedAt)))
       .orderBy(asc(kbFolders.position), asc(kbFolders.name)),
     db
-      .select()
+      .select({
+        id: kbItems.id,
+        workspaceId: kbItems.workspaceId,
+        folderId: kbItems.folderId,
+        title: kbItems.title,
+        kind: kbItems.kind,
+        description: kbItems.description,
+        mimeType: kbItems.mimeType,
+        sizeBytes: kbItems.sizeBytes,
+        s3Key: kbItems.s3Key,
+        version: kbItems.version,
+        visibility: kbItems.visibility,
+        departmentIds: kbItems.departmentIds,
+        indexStatus: kbItems.indexStatus,
+        indexError: kbItems.indexError,
+        indexedAt: kbItems.indexedAt,
+        ownerId: kbItems.ownerId,
+        createdAt: kbItems.createdAt,
+        updatedAt: kbItems.updatedAt,
+        archivedAt: kbItems.archivedAt,
+      })
       .from(kbItems)
       .where(and(eq(kbItems.workspaceId, wsId), isNull(kbItems.archivedAt)))
       .orderBy(desc(kbItems.updatedAt), asc(kbItems.title)),

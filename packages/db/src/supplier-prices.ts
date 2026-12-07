@@ -452,7 +452,12 @@ export async function createProductsForSupplierLines(db: Db, actor: Actor, price
   const lines = await unmatchedLines(db, ws, priceId, lineIds);
   const [org] = await db.select({ vat: organizations.defaultVatRate }).from(organizations).where(and(eq(organizations.workspaceId, ws), isNull(organizations.archivedAt))).orderBy(desc(organizations.isDefault), asc(organizations.createdAt)).limit(1);
   const vatRate = org?.vat ?? '20';
+  // предзаполняем уже известные артикулы поставщика — при пакетном создании по lineIds одинаковый артикул в разных пачках не создаст дубль
+  const existingIdx = await articleIndex(db, ws, price.companyId);
   const byArticle = new Map<string, string>();
+  for (const [k, ids] of existingIdx) {
+    if (ids.length === 1) byArticle.set(k, ids[0]!);
+  }
   const res = { created: 0, skipped: 0 };
   const newRows: (typeof products.$inferInsert)[] = [];
   const binds: { line: SupplierPriceLine; productId: string }[] = [];
@@ -604,7 +609,15 @@ export async function supplierPriceDetail(db: Db, workspaceId: string, id: strin
   const price = await getSupplierPrice(db, workspaceId, id);
   const lines = await listSupplierPriceLines(db, workspaceId, id, status);
   const ids = [...new Set(lines.flatMap(l => [...(l.productId ? [l.productId] : []), ...l.candidates]))];
-  const prods = ids.length ? await db.select({ id: products.id, name: products.name, sku: products.sku }).from(products).where(and(eq(products.workspaceId, workspaceId), inArray(products.id, ids))) : [];
+  const prods: SupplierPriceProductRef[] = [];
+  for (let i = 0; i < ids.length; i += 5000) {
+    prods.push(
+      ...(await db
+        .select({ id: products.id, name: products.name, sku: products.sku })
+        .from(products)
+        .where(and(eq(products.workspaceId, workspaceId), inArray(products.id, ids.slice(i, i + 5000))))),
+    );
+  }
   return { price, lines, products: prods };
 }
 

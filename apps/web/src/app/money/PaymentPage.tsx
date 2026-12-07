@@ -10,7 +10,9 @@ import { errorMessage } from '../data/api';
 import { warningText } from '../data/warnings';
 import { useWorkspace } from '../data/store';
 import { useCanWrite } from '../meta/custom-fields';
-import { useCostItems, useDocuments, useOrganizations, typeLabel } from '../docs/data';
+import { useCostItems, useDocuments, useInventorySettings, useOrganizations, typeLabel } from '../docs/data';
+import { useDepartments } from '../departments/data';
+import { departmentTree } from '../departments/tree';
 import { CounterpartyPicker } from '../docs/pickers';
 import { useBankAccounts } from '../docs/data';
 import { useCashFlowItems, useCashRegisters, usePayment, usePaymentApi, type PaymentBody } from './data';
@@ -53,10 +55,14 @@ export function PaymentPage() {
   const registers = useCashRegisters();
   const items = useCashFlowItems();
   const costItems = useCostItems('expense');
+  const invSettings = useInventorySettings();
+  const departments = useDepartments();
+  const deptTree = React.useMemo(() => departmentTree(departments.data ?? []), [departments.data]);
   const members = useWorkspace().data.members;
 
   const [operation, setOperation] = React.useState<string>(isAdvance ? '' : (operations[0] ?? ''));
   const [organizationId, setOrganizationId] = React.useState('');
+  const [departmentId, setDepartmentId] = React.useState<string | null>(null);
   const [date, setDate] = React.useState(today());
   const [cashRegisterId, setCashRegisterId] = React.useState('');
   const [bankAccountId, setBankAccountId] = React.useState('');
@@ -80,6 +86,7 @@ export function PaymentPage() {
     loadedFor.current = detail.id + detail.status;
     setOperation(detail.operation ?? '');
     setOrganizationId(detail.organizationId);
+    setDepartmentId(detail.departmentId ?? null);
     setDate(detail.date);
     setCashRegisterId(detail.cashRegisterId ?? '');
     setBankAccountId(detail.bankAccountId ?? '');
@@ -117,6 +124,7 @@ export function PaymentPage() {
     ...(isNew ? { type } : {}),
     operation: isAdvance ? undefined : operation,
     organizationId,
+    departmentId,
     date,
     cashRegisterId: isBank || isAdvance ? null : cashRegisterId || null,
     bankAccountId: isBank ? bankAccountId || null : null,
@@ -248,6 +256,23 @@ export function PaymentPage() {
             <Select id={p.id} disabled={!editable || !!detail?.number} value={organizationId} onValueChange={setOrganizationId} options={(orgs.data ?? []).map(o => ({ value: o.id, label: o.name }))} aria-label={tt('money.form.organization')} />
           )}
         </Field>
+        {((invSettings.data?.useDepartmentsInAccounting ?? false) || !!departmentId) && deptTree.length > 0 && (
+          <Field label="Подразделение / филиал">
+            {p => (
+              <Select
+                id={p.id}
+                disabled={!editable}
+                value={departmentId ?? '__none'}
+                onValueChange={v => setDepartmentId(v === '__none' ? null : v)}
+                options={[
+                  { value: '__none', label: 'Без подразделения' },
+                  ...deptTree.map(({ d, depth }) => ({ value: d.id, label: `${'\u00a0\u00a0'.repeat(depth)}${d.name}` })),
+                ]}
+                aria-label="Подразделение / филиал"
+              />
+            )}
+          </Field>
+        )}
         {!isAdvance && !isBank && (
           <Field label={tt('money.form.cashRegister')}>
             {p => <Select id={p.id} disabled={!editable} value={cashRegisterId} onValueChange={setCashRegisterId} options={orgRegisters.map(r => ({ value: r.id, label: r.name }))} aria-label={tt('money.form.cashRegister')} />}

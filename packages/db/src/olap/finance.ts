@@ -19,6 +19,8 @@ export const FINANCE_CUBE_META: OlapCubeMeta = {
     { key: 'account', group: 'entity' },
     { key: 'company', group: 'entity' },
     { key: 'organization', group: 'entity' },
+    { key: 'head_organization', group: 'entity' },
+    { key: 'department', group: 'entity' },
     { key: 'object', group: 'entity' },
     { key: 'investment_project', group: 'entity' },
   ],
@@ -60,6 +62,8 @@ const FIN_DIMS: Record<string, DimSpec> = {
     joins: ['doc', 'pl', 'company'],
   },
   organization: { idExpr: sql`coalesce(d.organization_id::text, 'unassigned')`, labelExpr: sql`coalesce(o.name, '')`, joins: ['doc', 'org'] },
+  head_organization: { idExpr: sql`coalesce(o.parent_organization_id::text, o.id::text, 'unassigned')`, labelExpr: sql`coalesce(ho.name, o.name, '')`, joins: ['doc', 'org', 'head_org'] },
+  department: { idExpr: sql`coalesce(cm.department_id::text, 'unassigned')`, labelExpr: sql`coalesce(dep.name, '')`, joins: ['dep'] },
   object: { idExpr: sql`coalesce(pl.object_id::text, 'unassigned')`, labelExpr: sql`coalesce(obj.name, '')`, joins: ['pl', 'obj'] },
   investment_project: { idExpr: sql`coalesce(cm.investment_project_id::text, 'unassigned')`, labelExpr: sql`coalesce(ip.name, '')`, joins: ['ip'] },
 };
@@ -79,6 +83,8 @@ function buildJoins(needed: Set<string>): SQL {
   if (needed.has('pl')) parts.push(sql`left join payment_lines pl on pl.workspace_id = cm.workspace_id and pl.id = cm.line_id`);
   if (needed.has('company')) parts.push(sql`left join companies c on c.workspace_id = cm.workspace_id and c.id = coalesce(pl.counterparty_id, d.counterparty_id)`);
   if (needed.has('org')) parts.push(sql`left join organizations o on o.workspace_id = d.workspace_id and o.id = d.organization_id`);
+  if (needed.has('head_org')) parts.push(sql`left join organizations ho on ho.workspace_id = o.workspace_id and ho.id = coalesce(o.parent_organization_id, o.id)`);
+  if (needed.has('dep')) parts.push(sql`left join departments dep on dep.workspace_id = cm.workspace_id and dep.id = cm.department_id`);
   if (needed.has('obj')) parts.push(sql`left join objects obj on obj.workspace_id = cm.workspace_id and obj.id = pl.object_id`);
   if (needed.has('ip')) parts.push(sql`left join investment_projects ip on ip.workspace_id = cm.workspace_id and ip.id = cm.investment_project_id`);
   if (needed.has('accounts')) {
@@ -89,7 +95,7 @@ function buildJoins(needed: Set<string>): SQL {
   return parts.length ? sql.join(parts, sql` `) : sql``;
 }
 
-export async function queryFinanceCube(db: Db, workspaceId: string, input: OlapQueryInput): Promise<OlapQueryResult> {
+export async function queryFinanceCube(db: Db, workspaceId: string, input: OlapQueryInput, allowedDepartmentIds?: string[]): Promise<OlapQueryResult> {
   const validRows = input.rows.filter(k => k in FIN_DIMS);
   const validCols = input.cols.filter(k => k in FIN_DIMS && !validRows.includes(k));
   const allDims = [...validRows, ...validCols];
@@ -108,6 +114,11 @@ export async function queryFinanceCube(db: Db, workspaceId: string, input: OlapQ
   if (input.dateFrom) whereParts.push(sql`cm.date >= ${input.dateFrom}::date`);
   if (input.dateTo) whereParts.push(sql`cm.date <= ${input.dateTo}::date`);
   if (input.organizationId) whereParts.push(sql`d.organization_id = ${input.organizationId}::uuid`);
+  if (input.consolidate !== false && !input.organizationId) whereParts.push(sql`cm.is_intercompany = false`);
+  if (input.departmentId) whereParts.push(sql`cm.department_id = ${input.departmentId}::uuid`);
+  if (allowedDepartmentIds) {
+    whereParts.push(allowedDepartmentIds.length ? sql`cm.department_id in (${sql.join(allowedDepartmentIds.map(id => sql`${id}::uuid`), sql`, `)})` : sql`false`);
+  }
   if (input.companyId) whereParts.push(sql`coalesce(pl.counterparty_id, d.counterparty_id) = ${input.companyId}::uuid`);
 
   const joinsSql = buildJoins(neededJoins);

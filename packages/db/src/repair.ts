@@ -1,7 +1,7 @@
 /* Ремонт и гарантия в заказ-наряде (задача 1099, docs/architecture/serials-repair.md): тип вида, изделие клиента,
    материалы заказчика, список изделий в ремонте, гарантийный вид без выручки. Изделие клиента склад не трогает:
    у него нет движений и строк документа, поэтому остатки при приёме в ремонт не меняются. */
-import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { addMonthsISO, isRepairKind, WARRANTY_COST_ITEM_KEY, type PrintRepair, type WorkOrderKindType } from '@erp/shared';
 import type { Db } from './client';
 import { DomainError } from './errors';
@@ -218,7 +218,13 @@ export async function listRepairItems(db: Db, q: RepairItemsQuery) {
   const rows = await base.where(where).orderBy(desc(workOrderRepairItems.receivedAt), desc(workOrderRepairItems.createdAt)).limit(q.limit).offset(q.offset);
   const partners = new Map<string, string>();
   const ids = [...new Set(rows.map(r => r.r.outsourceCompanyId).filter((x): x is string => !!x))];
-  if (ids.length) for (const c of await db.select({ id: companies.id, name: companies.name }).from(companies)) if (ids.includes(c.id)) partners.set(c.id, c.name);
+  if (ids.length) {
+    for (let i = 0; i < ids.length; i += 5000) {
+      for (const c of await db.select({ id: companies.id, name: companies.name }).from(companies).where(inArray(companies.id, ids.slice(i, i + 5000)))) {
+        partners.set(c.id, c.name);
+      }
+    }
+  }
   return {
     items: rows.map(x => ({
       ...x.r,

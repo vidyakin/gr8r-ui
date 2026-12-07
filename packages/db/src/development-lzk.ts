@@ -170,22 +170,16 @@ export async function recalculateObjectLzk(
   let created = 0;
   let updated = 0;
   const toInsert: (typeof objectMaterialLimits.$inferInsert)[] = [];
+  const toUpdate: { id: string; entrance: string; floor: number | null; unitCode: string; limitQty: string }[] = [];
 
   for (const [key, t] of targets) {
     const limitStr = fmt(t.qty, 3);
     const prev = existingByKey.get(key);
     if (prev) {
       existingByKey.delete(key);
-      await db
-        .update(objectMaterialLimits)
-        .set({
-          entrance: t.entrance,
-          floor: t.floor,
-          unitCode: t.unitCode,
-          limitQty: limitStr,
-          updatedAt: new Date(),
-        })
-        .where(eq(objectMaterialLimits.id, prev.id));
+      if (prev.entrance !== t.entrance || prev.floor !== t.floor || prev.unitCode !== t.unitCode || prev.limitQty !== limitStr) {
+        toUpdate.push({ id: prev.id, entrance: t.entrance, floor: t.floor, unitCode: t.unitCode, limitQty: limitStr });
+      }
       updated++;
     } else if (dec(limitStr) > 0n) {
       toInsert.push({
@@ -203,18 +197,35 @@ export async function recalculateObjectLzk(
     }
   }
 
-  if (toInsert.length) {
-    await db.insert(objectMaterialLimits).values(toInsert);
+  for (let i = 0; i < toUpdate.length; i += 1000) {
+    const part = toUpdate.slice(i, i + 1000);
+    await db.execute(sql`
+      update object_material_limits l
+      set entrance = v.entrance, floor = v.floor::int, unit_code = v.unit_code, limit_qty = v.limit_qty::numeric, updated_at = now()
+      from (values ${sql.join(part.map(u => sql`(${u.id}::uuid, ${u.entrance}::text, ${u.floor === null ? null : String(u.floor)}::text, ${u.unitCode}::text, ${u.limitQty}::text)`), sql`, `)}) as v(id, entrance, floor, unit_code, limit_qty)
+      where l.id = v.id`);
+  }
+
+  for (let i = 0; i < toInsert.length; i += 500) {
+    await db.insert(objectMaterialLimits).values(toInsert.slice(i, i + 500));
   }
 
   // Устаревшие строки: без выдачи и доп. лимита удаляем, с историей обнуляем только плановую норму
+  const toDeleteIds: string[] = [];
+  const toZeroIds: string[] = [];
   for (const obsolete of existingByKey.values()) {
     if (dec(obsolete.issuedQty) === 0n && dec(obsolete.extraApprovedQty) === 0n) {
-      await db.delete(objectMaterialLimits).where(eq(objectMaterialLimits.id, obsolete.id));
+      toDeleteIds.push(obsolete.id);
     } else if (dec(obsolete.limitQty) !== 0n) {
-      await db.update(objectMaterialLimits).set({ limitQty: '0.000', updatedAt: new Date() }).where(eq(objectMaterialLimits.id, obsolete.id));
+      toZeroIds.push(obsolete.id);
       updated++;
     }
+  }
+  for (let i = 0; i < toDeleteIds.length; i += 5000) {
+    await db.delete(objectMaterialLimits).where(inArray(objectMaterialLimits.id, toDeleteIds.slice(i, i + 5000)));
+  }
+  for (let i = 0; i < toZeroIds.length; i += 5000) {
+    await db.update(objectMaterialLimits).set({ limitQty: '0.000', updatedAt: new Date() }).where(inArray(objectMaterialLimits.id, toZeroIds.slice(i, i + 5000)));
   }
 
   return { created, updated, totalRows: targets.size };

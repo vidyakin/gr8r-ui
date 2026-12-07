@@ -7,13 +7,13 @@
 
 | Модуль | Зрелость | Фич | Архитектура | Сверен (commit) |
 | --- | --- | ---: | --- | --- |
-| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 6 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `c9fa0bbcf3` |
+| **Ядро и платформа** (`core`) | Enterprise-ready (RLS, FLS, 2FA, AI Agent, RAG) | 7 | [tenancy.md](architecture/tenancy.md), [positions.md](architecture/positions.md), [mcp.md](architecture/mcp.md), [agent-tokens.md](architecture/agent-tokens.md) | `c9fa0bbcf3` |
 | **Проекты и задачи** (`tasks`) | Полный рабочий контур (доска, список, календарь, таймлайн, табель, Whiteboards) | 3 | [work.md](architecture/work.md) | `5ff324a19e` |
 | **CRM и продажи** (`crm`) | Полный B2B/B2C контур (воронки, обращения SLA, ИИ-виджет, RLS + FLS) | 6 | [crm.md](architecture/crm.md), [cases.md](architecture/cases.md), [positions.md](architecture/positions.md), [telephony.md](architecture/telephony.md) | `f4dbd6b3e2` |
 | **Документы и КП** (`docs`) | Уровень 1С:УНФ + мультивалютные Country Packs + кабинет поставщика | 3 | [documents.md](architecture/documents.md), [countries.md](architecture/countries.md) | `5ff324a19e` |
 | **Услуги и сервис** (`services`) | Полный контур сервисной компании (запись, заказ-наряды, ремонты, биллинг) | 3 | [services.md](architecture/services.md) | `5ff324a19e` |
 | **Производство и объекты** (`production`) | MRP I (100%) + Closed-Loop MRP + базовый MRP II / APS + Стройка | 17 | [replenishment.md](architecture/replenishment.md), [resource-planning.md](architecture/resource-planning.md), [production-materials.md](architecture/production-materials.md), [production-stages.md](architecture/production-stages.md), [construction.md](architecture/construction.md), [marking.md](architecture/marking.md) | `3c90c68976` |
-| **Торговля, склад и финансы** (`sales`) | Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства | 5 | [documents.md](architecture/documents.md), [payments.md](architecture/payments.md), [edo.md](architecture/edo.md) | `bbdd07dd89` |
+| **Торговля, склад и финансы** (`sales`) | Полный контур торговли, адресного склада, аналитики P&L/ABC и казначейства | 6 | [documents.md](architecture/documents.md), [payments.md](architecture/payments.md), [edo.md](architecture/edo.md) | `bbdd07dd89` |
 | **Логистика и автопарк** (`logistics`) | Полный контур диспетчера, рейсов, автопарка и маржинальности перевозок | 3 | [fleet.md](architecture/fleet.md), [delivery.md](architecture/delivery.md) | `9425d4a559` |
 | **Автоматизации и интеграции** (`automations`) | Визуальные сценарии + REST API v1 + Webhooks + 1С EnterpriseData | 3 | [automations.md](architecture/automations.md), [integrations-1c.md](architecture/integrations-1c.md) | `f4dbd6b3e2` |
 | **Зарплата и начисления** (`payroll`) | Рабочий контур управленческих начислений (оклад, табель, сдельщина, рейсы, % продаж) | 1 | [payroll.md](architecture/payroll.md) | `5ff324a19e` |
@@ -31,6 +31,7 @@
 | **Country Packs (RU / KZ / AE)** | Модульные пакеты стран на уровне организации: локальные ставки НДС, валюты, проверка ИНН/БИН/TRN, печатные формы и парсеры банковских выписок. | `/settings/organizations` | — |
 | **Документы и база знаний с AI RAG** | Иерархия папок с правами RLS, редактор TipTap, S3-просмотр PDF/DOCX/XLSX/CSV/видео в браузере, FTS и гибридный AI RAG с цитатами. | `/kb` | Сессия 71 |
 | **Мультиязычные чаты, встроенная почта и Whiteboards** | Внутренние и клиентские чаты с автопереводом и созданием задачи из сообщения в 1 клик, SMTP/IMAP почта, интерактивные доски с Yjs-коллаборацией, живыми курсорами, галереей шаблонов, ИИ-генерацией и карточками ERP. | `/chats` | Сессия 68, 70 |
+| **Филиалы (ЦФО), обособленные подразделения и Intercompany** | Опциональный учёт по подразделениям и филиалам (автоподстановка, ДДС/OLAP, права по дереву), обособленные подразделения одного юрлица (отдельные КПП, префиксы нумерации, ОКТМО, УПД/ТОРГ-12 с грузоотправителем-ОП) и полноценный Intercompany (передачи товаров между юрлицами, помощник закрытия дефицитов, взаиморасчёты и консолидация ВГО). Всё отключаемо для простых компаний. | `/settings/organizations` | — |
 
 **Таблицы БД:** `workspaces`, `members`, `positions`, `position_field_rules`, `ai_agent_sessions`, `ai_agent_messages`, `kb_items`, `chats`, `chat_messages`, `secrets` · **Воркеры:** `kb-extract`, `kb-index`, `email-sync`, `approval-overdue`
 
@@ -122,6 +123,7 @@
 | **Финансы, ДДС, платёжный календарь и банки** | Кассы и расчётные счета, ДДС, платёжный календарь, заявки на оплату, взаиморасчёты, импорт банковских выписок, интеграции с Т-Банком, Точкой, Сбером, ЮKassa и инвестпроекты. | `/money` | — |
 | **ЭДО: Контур.Диадок, СБИС и ЭДО Лайт (УПД 5.03, МЧД)** | Отправка УПД XML 5.03 (в т.ч. с кодами «Честного ЗНАКа») и PDF, приём и разбор входящих УПД с созданием «Поступления», подписание 2-го титула УКЭП в браузере (КриптоПро) с МЧД и фоновая синхронизация статусов. | `/edo` | — |
 | **Резерв сырья под заказ переработчику** | Заказ поставщику с видом операции «Переработка» резервирует своё сырьё на складе заказа по свободному остатку — с партиями по FEFO и серийными номерами. Передача в переработку подставляет зарезервированное количество, партии и номера, а проведение снимает резерв (отмена проведения возвращает его). | `/documents` | 1387 |
+| **Конструктор OLAP-аналитики (Продажи, ДДС, Производство)** | Интерактивные сводные отчёты (pivot-таблицы) с многоуровневой иерархией строк/колонок, транспонированием, drill-down до первичных документов в модальном окне, экспортом в Excel и поддержкой филиалов, головных организаций и консолидации ВГО. | `/analytics` | — |
 
 **Таблицы БД:** `products`, `warehouses`, `warehouse_bins`, `stock_balances`, `stock_moves`, `stock_batches`, `payments`, `loyalty_cards`, `edo_connections`, `edo_documents`, `edo_events`, `edo_counterparty_boxes`, `edo_sync_runs`, `stock_reservation_batches`, `stock_reservation_serials` · **Воркеры:** `loyalty-expiration`, `edo-sync`
 

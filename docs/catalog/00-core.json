@@ -59,6 +59,14 @@
       "uiRoute": "/chats",
       "status": "live",
       "task": "Сессия 68, 70"
+    },
+    {
+      "id": "branches-separate-units-intercompany",
+      "title": "Филиалы (ЦФО), обособленные подразделения и Intercompany",
+      "summary": "Опциональный учёт по подразделениям и филиалам (автоподстановка, ДДС/OLAP, права по дереву), обособленные подразделения одного юрлица (отдельные КПП, префиксы нумерации, ОКТМО, УПД/ТОРГ-12 с грузоотправителем-ОП) и полноценный Intercompany (передачи товаров между юрлицами, помощник закрытия дефицитов, взаиморасчёты и консолидация ВГО). Всё отключаемо для простых компаний.",
+      "aiSummary": "Branches (Cost Centers), Separate Legal Units & Intercompany (all opt-in, disabled by default for simple companies): optional department/branch accounting across warehouses, cash desks, documents, cash flow (DDS), OLAP and department-tree RLS visibility; separate units (OP) under a head organization sharing INN/OGRN/tax system with their own KPP, address, OKTMO, numbering prefix, and compliant UPD/TORG-12 Seller vs Shipper printing; and full Intercompany engine with per-organization stock ownership ledger, transfer rules (cost / cost+markup / manual), intercompany transfer documents (UPD/TORG-12), one-click deficit closing assistant, intercompany settlements, and consolidated reporting excluding intercompany turnover (VGO).",
+      "uiRoute": "/settings/organizations",
+      "status": "live"
     }
   ],
   "architecture": {

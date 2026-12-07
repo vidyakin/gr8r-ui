@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Lock, LockOpen, Package, Plus, RefreshCw, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
+import { Calculator, Copy, Ellipsis, Factory, Search, FileSpreadsheet, Handshake, Loader2, Lock, LockOpen, Package, Plus, RefreshCw, Save, Trash2, Truck, Undo2, UploadCloud, Wrench, X } from 'lucide-react';
 import { computeEstimateTotals, dec, ESTIMATE_ITEM_KINDS, fmt, OBJECT_COST_CATEGORIES, priceFromMarkup, type EstimateItemKind, type EstimatePdfRegion, type ObjectCostCategory } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, ConfirmDialog, Dialog, DialogContent, EmptyState, Field, IconButton, Input, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger, Select, Skeleton, Tab, Tabs, TabsContent, TabsList, Textarea, Tooltip, toast } from '@/components/ui';
 import { NumberField } from '@/components/erp/number-field';
@@ -724,7 +724,7 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
           )}
         </td>
         {detail.canSeeCost && (
-          <td>
+          <td style={{ maxWidth: 200 }}>
             {usesCatalog(r.kind) ? (
               editable ? (
                 <EstimateSupplierSelect
@@ -733,7 +733,7 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
                   suppliers={r.supplierId && !supplierList.some(c => c.id === r.supplierId) ? [...supplierList, { id: r.supplierId, name: companies.data?.find(c => c.id === r.supplierId)?.name ?? '' }] : supplierList}
                   onChange={v => setSupplier(r, v)}
                 />
-              ) : <span>{companies.data?.find(c => c.id === r.supplierId)?.name ?? ''}</span>
+              ) : <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{companies.data?.find(c => c.id === r.supplierId)?.name ?? ''}</span>
             ) : null}
           </td>
         )}
@@ -742,11 +742,11 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
             <span>{unit?.symbol || unit?.name || r.unitCode}</span>
           </EstimateCellMenu>
         </td>
-        <td>{editable ? <NumberField decimal min={0} aria-label={tt('estimates.columns.qty')} value={r.qty} onChange={v => patchRow(r.key, { qty: String(v) })} className="cell-num" style={{ width: 100 }} /> : fmtNumber(num(r.qty))}</td>
-        <td>{editable ? <input className="input cell-input r" inputMode="decimal" aria-label={tt('estimates.columns.price')} value={r.price} onChange={e => patchRow(r.key, { price: e.target.value })} /> : fmtAmount(r.price)}</td>
+        <td>{editable ? <NumberField compact decimal min={0} aria-label={tt('estimates.columns.qty')} value={r.qty} onChange={v => patchRow(r.key, { qty: String(v) })} className="cell-num" style={{ width: 84 }} /> : fmtNumber(num(r.qty))}</td>
+        <td>{editable ? <input className="input cell-input r" style={{ minWidth: 84 }} inputMode="decimal" aria-label={tt('estimates.columns.price')} value={r.price} onChange={e => patchRow(r.key, { price: e.target.value })} /> : fmtAmount(r.price)}</td>
         <td className="r num">{fmtAmount(line.revenue)}</td>
         {costColsVisible && (
-          <td>{editable ? <input className="input cell-input r" inputMode="decimal" aria-label={tt('estimates.columns.costPrice')} value={r.costPrice} onChange={e => patchCost(r.key, e.target.value)} /> : fmtAmount(r.costPrice)}</td>
+          <td>{editable ? <input className="input cell-input r" style={{ minWidth: 84 }} inputMode="decimal" aria-label={tt('estimates.columns.costPrice')} value={r.costPrice} onChange={e => patchCost(r.key, e.target.value)} /> : fmtAmount(r.costPrice)}</td>
         )}
         {costColsVisible && <td className="r num">{fmtAmount(line.cost)}</td>}
         {editable && (
@@ -825,14 +825,14 @@ function EstimateEditor({ detail, canWrite, isAdmin, markupHost }: { detail: Est
             <tr>
               <th style={{ width: detail.canSeeCost ? 72 : 40 }}>{tt('estimates.columns.num')}</th>
               <th style={{ width: 52 }}>{tt('estimates.columns.kind')}</th>
-              <th style={{ minWidth: 280 }}>{tt('estimates.columns.name')}</th>
-              {detail.canSeeCost && <th style={{ minWidth: 220 }}>{tt('estimates.columns.supplier')}</th>}
-              <th style={{ width: 80 }}>{tt('estimates.columns.unit')}</th>
-              <th style={{ width: 120 }} className="r">{tt('estimates.columns.qty')}</th>
-              <th style={{ width: 110 }} className="r">{tt('estimates.columns.price')}</th>
-              <th style={{ width: 120 }} className="r">{tt('estimates.columns.amount')}</th>
-              {costColsVisible && <th style={{ width: 110 }} className="r">{tt('estimates.columns.costPrice')}</th>}
-              {costColsVisible && <th style={{ width: 120 }} className="r">{tt('estimates.columns.cost')}</th>}
+              <th style={{ minWidth: 280, width: '100%' }}>{tt('estimates.columns.name')}</th>
+              {detail.canSeeCost && <th style={{ width: 200, maxWidth: 200 }}>{tt('estimates.columns.supplier')}</th>}
+              <th style={{ width: 80, minWidth: 72 }}>{tt('estimates.columns.unit')}</th>
+              <th style={{ width: 96, minWidth: 92 }} className="r">{tt('estimates.columns.qty')}</th>
+              <th style={{ width: 110, minWidth: 96 }} className="r">{tt('estimates.columns.price')}</th>
+              <th style={{ width: 120, minWidth: 96 }} className="r">{tt('estimates.columns.amount')}</th>
+              {costColsVisible && <th style={{ width: 110, minWidth: 96 }} className="r">{tt('estimates.columns.costPrice')}</th>}
+              {costColsVisible && <th style={{ width: 120, minWidth: 96 }} className="r">{tt('estimates.columns.cost')}</th>}
               {editable && <th style={{ width: 40 }} />}
             </tr>
           </thead>
@@ -1127,6 +1127,7 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
   const [keepSections, setKeepSections] = React.useState(false);
   const [aiNote, setAiNote] = React.useState('');
   const [docWaiting, setDocWaiting] = React.useState(false);
+  const [fileParsing, setFileParsing] = React.useState(false);
   type DocStatus = Awaited<ReturnType<typeof api.importDocStatus>>;
   const [docProgress, setDocProgress] = React.useState<Pick<DocStatus, 'status' | 'job' | 'aiError' | 'error'> | null>(null);
   const [retryId, setRetryId] = React.useState<string | null>(null);
@@ -1231,9 +1232,14 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
       setActiveTab('data');
       setDocIsPdf(false);
       if (!/\.(docx|pdf)$/i.test(f.name)) {
-        const p = await api.importPreview(f);
-        setPreview(p);
-        setMap(Object.fromEntries(IMPORT_FIELDS.map(field => [field, guessColumn(p.header, field)])) as Record<ImportField, number | ''>);
+        setFileParsing(true);
+        try {
+          const p = await api.importPreview(f);
+          setPreview(p);
+          setMap(Object.fromEntries(IMPORT_FIELDS.map(field => [field, guessColumn(p.header, field)])) as Record<ImportField, number | ''>);
+        } finally {
+          setFileParsing(false);
+        }
         return;
       }
       setDocWaiting(true);
@@ -1397,18 +1403,28 @@ function ImportDialog({ estimateId, onClose }: { estimateId: string; onClose: ()
             </>
           )}
           {importError && <Alert tone="danger">{importError}</Alert>}
-          {docWaiting && !docProgress && <p role="status" className="faint">{tt('estimates.importAiWaiting')}</p>}
-          {docProgress?.status === 'pending' && (
-            <p role="status" className="faint">
-              {docProgress.job?.status === 'queued' && docProgress.job.attempt > 0
-                ? tt('estimates.importAiRetrying', {
-                  attempt: Math.min(docProgress.job.attempt + 1, docProgress.job.maxAttempts),
-                  max: docProgress.job.maxAttempts, time: fmtDateTime(docProgress.job.retryAt),
-                })
-                : docProgress.job?.status === 'running'
-                  ? tt('estimates.importAiProcessing', { attempt: docProgress.job.attempt, max: docProgress.job.maxAttempts })
-                  : tt('estimates.importAiQueued')}
-            </p>
+          {(fileParsing || (docWaiting && !docProgress) || docProgress?.status === 'pending') && (
+            <div
+              role="status"
+              className="row"
+              style={{ gap: 10, padding: '10px 12px', borderRadius: 8, background: 'var(--bg-subtle, rgba(0,0,0,0.03))', color: 'var(--text-muted, inherit)' }}
+            >
+              <Loader2 size={16} className="animate-spin" style={{ flexShrink: 0 }} aria-hidden />
+              <span>
+                {fileParsing
+                  ? tt('estimates.importFileLoading')
+                  : docProgress?.status === 'pending'
+                    ? docProgress.job?.status === 'queued' && docProgress.job.attempt > 0
+                      ? tt('estimates.importAiRetrying', {
+                        attempt: Math.min(docProgress.job.attempt + 1, docProgress.job.maxAttempts),
+                        max: docProgress.job.maxAttempts, time: fmtDateTime(docProgress.job.retryAt),
+                      })
+                      : docProgress.job?.status === 'running'
+                        ? tt('estimates.importAiProcessing', { attempt: docProgress.job.attempt, max: docProgress.job.maxAttempts })
+                        : tt('estimates.importAiQueued')
+                    : tt('estimates.importAiWaiting')}
+              </span>
+            </div>
           )}
           {(recognitionFailed || recognitionError) && (
             <Alert tone="danger" title={recognitionFailed ? tt('estimates.importAiRequestFailed') : undefined}>

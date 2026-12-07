@@ -183,14 +183,17 @@ export async function loadReleaseTargets(db: Db, workspaceId: string, month: str
     .where(and(eq(productionComponents.workspaceId, workspaceId), eq(documents.type, 'production'), eq(documents.status, 'posted'), eq(documents.operation, 'disassembly'), eq(productionComponents.kind, 'output'), gte(documents.date, start), lte(documents.date, end)))
     .orderBy(asc(productionComponents.sortOrder));
   // прямые затраты — с удорожанием по цепочке (материалы и полуфабрикаты, подорожавшие при закрытии), без своей части
-  const lineIds = rows.map(r => r.documentLineId).filter((x): x is string => !!x);
-  const chain = lineIds.length
-    ? await db
+  const lineIds = [...new Set(rows.map(r => r.documentLineId).filter((x): x is string => !!x))];
+  const chain: { lineId: string | null; qty: string; chain: string }[] = [];
+  for (let i = 0; i < lineIds.length; i += 5000) {
+    chain.push(
+      ...(await db
         .select({ lineId: stockMoves.documentLineId, qty: stockMoves.qty, chain: sql<string>`(${stockCostAdjustments.deltaCost} - ${stockCostAdjustments.ownDelta})::text` })
         .from(stockCostAdjustments)
         .innerJoin(stockMoves, eq(stockMoves.id, stockCostAdjustments.moveId))
-        .where(and(eq(stockCostAdjustments.workspaceId, workspaceId), inArray(stockMoves.documentLineId, lineIds), sql`${stockMoves.qty} > 0`))
-    : [];
+        .where(and(eq(stockCostAdjustments.workspaceId, workspaceId), inArray(stockMoves.documentLineId, lineIds.slice(i, i + 5000)), sql`${stockMoves.qty} > 0`))),
+    );
+  }
   const chainByLine = new Map<string, Dec>();
   // у выпуска с браком «на расходы» приходов по строке два (годное и брак): удорожание складывается
   for (const c of chain) chainByLine.set(c.lineId!, (chainByLine.get(c.lineId!) ?? 0n) + mul(dec(c.chain), dec(c.qty)));

@@ -94,6 +94,7 @@ export const estimates = {
   importKbLoading: 'Загрузка списка файлов…',
   importKbEmpty: 'В базе знаний нет подходящих файлов (XLSX, CSV, DOCX, PDF)',
   importKbLoadError: 'Не удалось загрузить файл из базы знаний',
+  importFileLoading: 'Загрузка и разбор документа…',
   importFileReplace: 'Заменить файл',
   importFileSingle: 'Выберите один файл для импорта.',
   importFile: 'Файл',

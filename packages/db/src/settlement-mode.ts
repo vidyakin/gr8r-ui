@@ -1,6 +1,6 @@
 /* Смена режима взаиморасчётов контрагента (`companies.settlement_mode`) с уже проведёнными документами: зачёты пересчитываются по новому режиму.
    Правила — docs/architecture/payments.md, «Смена режима расчётов». Вызывается из PATCH /companies/:id в той же транзакции, что и сама смена. */
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { ACCRUAL_TYPES, dec, type DocumentType, type SettlementMode } from '@erp/shared';
 import type { Db } from './client';
 import { loadPeriodLock } from './cost-closing';
@@ -29,11 +29,21 @@ export async function recalcSettlementMode(db: Db, ctx: DocCtx, companyId: strin
   if (from === to) return 0;
   const ids = (await db.selectDistinct({ id: settlementMoves.documentId }).from(settlementMoves).where(eq(settlementMoves.companyId, companyId))).map(r => r.id);
   if (!ids.length) return 0;
-  const docs = await db
-    .select()
-    .from(documents)
-    .where(and(inArray(documents.id, ids), eq(documents.status, 'posted')))
-    .orderBy(asc(documents.postedAt), asc(documents.createdAt), asc(documents.id));
+  const docs: (typeof documents.$inferSelect)[] = [];
+  for (let i = 0; i < ids.length; i += 5000) {
+    docs.push(
+      ...(await db
+        .select()
+        .from(documents)
+        .where(and(inArray(documents.id, ids.slice(i, i + 5000)), eq(documents.status, 'posted')))),
+    );
+  }
+  docs.sort(
+    (a, b) =>
+      (a.postedAt?.getTime() ?? 0) - (b.postedAt?.getTime() ?? 0) ||
+      a.createdAt.getTime() - b.createdAt.getTime() ||
+      a.id.localeCompare(b.id),
+  );
   const { closedThrough } = await loadPeriodLock(db, ctx.workspaceId);
   const locked = docs.filter(d => closedThrough && d.date <= closedThrough);
   if (locked.length)

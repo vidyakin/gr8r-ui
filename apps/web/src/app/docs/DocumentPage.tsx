@@ -23,7 +23,9 @@ import { PayControls } from '../money/PayControls';
 import { useSnapshot } from '../production/data';
 import { useModuleReady } from '../licensing/data';
 import { MaterialModeField, WasteHeaderFields, WasteTab } from '../production/WasteTab';
-import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArticleMap, useCostItems, useDocsApi, useDocTemplates, useDocument, useOrganizations, useProcessingOrders, useWarehouseBins, useWarehouses, type WarehouseBin, type DocDetail, type DocLink } from './data';
+import { STATUS_LABEL, STATUS_TONE, docTitle, docsKey, typeLabel, useCompanyArticleMap, useCostItems, useDocsApi, useDocTemplates, useDocument, useInventorySettings, useOrganizations, useProcessingOrders, useWarehouseBins, useWarehouses, type WarehouseBin, type DocDetail, type DocLink } from './data';
+import { useDepartments } from '../departments/data';
+import { departmentTree } from '../departments/tree';
 import { QuoteVariants } from './quote-variants';
 import { CalculationDialog, ParamsDialog } from './calculation';
 import { StockMovesDialog } from './stock-moves-dialog';
@@ -107,6 +109,8 @@ interface FormLine {
 
 interface Form {
   organizationId: string;
+  targetOrganizationId: string | null;
+  departmentId: string | null;
   counterpartyId: string | null;
   counterpartyName: string;
   /** Договор документа */
@@ -160,6 +164,8 @@ const groupLabel = (t: TFunc, g: string) => (g === 'sales' ? t('docs.document.gr
 function toForm(d: DocDetail): Form {
   return {
     organizationId: d.organizationId,
+    targetOrganizationId: d.targetOrganizationId ?? null,
+    departmentId: d.departmentId ?? null,
     counterpartyId: d.counterpartyId,
     counterpartyName: d.counterparty?.name ?? '',
     contractId: d.contractId ?? null,
@@ -203,6 +209,8 @@ const lineOk = (l: FormLine, allowZero = false) => !Object.values(lineErrors(l, 
 function toPayload(f: Form) {
   return {
     organizationId: f.organizationId,
+    targetOrganizationId: f.targetOrganizationId,
+    departmentId: f.departmentId,
     counterpartyId: f.counterpartyId,
     contractId: f.contractId,
     priceKindId: f.priceKindId,
@@ -284,6 +292,9 @@ function DocumentView({ doc }: { doc: DocDetail }) {
   const canWrite = useCanWrite();
   const isAdmin = useIsAdmin();
   const orgs = useOrganizations();
+  const invSettings = useInventorySettings();
+  const departments = useDepartments();
+  const deptTree = React.useMemo(() => departmentTree(departments.data ?? []), [departments.data]);
   const priceKinds = usePriceKinds();
   const resolvePrices = useResolvePrices();
   const warehouses = useWarehouses();
@@ -1500,6 +1511,40 @@ function DocumentView({ doc }: { doc: DocDetail }) {
             />
           )}
         </Field>
+        {doc.type === 'intercompany_transfer' && (
+          <Field label="Организация-получатель (покупатель)">
+            {p => (
+              <Select
+                id={p.id}
+                disabled={!editable}
+                value={form.targetOrganizationId ?? '__none'}
+                onValueChange={v => edit(f => ({ ...f, targetOrganizationId: v === '__none' ? null : v }))}
+                options={[
+                  { value: '__none', label: 'Выберите организацию…' },
+                  ...(orgs.data ?? []).filter(o => (!o.archivedAt || o.id === form.targetOrganizationId) && o.id !== form.organizationId).map(o => ({ value: o.id, label: o.name })),
+                ]}
+                aria-label="Организация-получатель (покупатель)"
+              />
+            )}
+          </Field>
+        )}
+        {((invSettings.data?.useDepartmentsInAccounting ?? false) || !!form.departmentId) && deptTree.length > 0 && (
+          <Field label="Подразделение / филиал">
+            {p => (
+              <Select
+                id={p.id}
+                disabled={!editable}
+                value={form.departmentId ?? '__none'}
+                onValueChange={v => edit(f => ({ ...f, departmentId: v === '__none' ? null : v }))}
+                options={[
+                  { value: '__none', label: 'Без подразделения' },
+                  ...deptTree.map(({ d, depth }) => ({ value: d.id, label: `${'\u00a0\u00a0'.repeat(depth)}${d.name}` })),
+                ]}
+                aria-label="Подразделение / филиал"
+              />
+            )}
+          </Field>
+        )}
         {!internal && (
           <Field className="o5" label={meta.party === 'customer' ? t('docs.document.customer') : t('docs.document.supplier')}>
             {p =>

@@ -149,21 +149,43 @@ function assertDoneQty(qty: string, doneQty: string): void {
 async function assertItemRefs(db: Db, input: EstimateContentInput): Promise<void> {
   const productIds = [...new Set(input.items.map(i => i.productId).filter((x): x is string => !!x))];
   if (productIds.length) {
-    const rows = await db.select({ id: products.id, archivedAt: products.archivedAt }).from(products).where(inArray(products.id, productIds));
-    if (rows.length !== productIds.length || rows.some(r => r.archivedAt)) throw new DomainError(422, 'invalid_reference', 'A product does not exist or is archived');
+    let found = 0;
+    for (let i = 0; i < productIds.length; i += 5000) {
+      const part = productIds.slice(i, i + 5000);
+      const rows = await db.select({ id: products.id, archivedAt: products.archivedAt }).from(products).where(inArray(products.id, part));
+      if (rows.some(r => r.archivedAt)) throw new DomainError(422, 'invalid_reference', 'A product does not exist or is archived');
+      found += rows.length;
+    }
+    if (found !== productIds.length) throw new DomainError(422, 'invalid_reference', 'A product does not exist or is archived');
   }
   const itemIds = [...new Set(input.items.map(i => i.manufacturedItemId).filter((x): x is string => !!x))];
   if (itemIds.length) {
-    const rows = await db.select({ id: manufacturedItems.id, archivedAt: manufacturedItems.archivedAt }).from(manufacturedItems).where(inArray(manufacturedItems.id, itemIds));
-    if (rows.length !== itemIds.length || rows.some(r => r.archivedAt)) throw new DomainError(422, 'invalid_reference', 'A manufactured item does not exist or is archived');
+    let found = 0;
+    for (let i = 0; i < itemIds.length; i += 5000) {
+      const part = itemIds.slice(i, i + 5000);
+      const rows = await db.select({ id: manufacturedItems.id, archivedAt: manufacturedItems.archivedAt }).from(manufacturedItems).where(inArray(manufacturedItems.id, part));
+      if (rows.some(r => r.archivedAt)) throw new DomainError(422, 'invalid_reference', 'A manufactured item does not exist or is archived');
+      found += rows.length;
+    }
+    if (found !== itemIds.length) throw new DomainError(422, 'invalid_reference', 'A manufactured item does not exist or is archived');
   }
   const codes = [...new Set(input.items.map(i => i.unitCode))];
-  const unitRows = await db.select({ code: units.code }).from(units).where(inArray(units.code, codes));
-  if (unitRows.length !== codes.length) throw new DomainError(422, 'invalid_reference', 'The unit is not in the OKЕИ list');
+  if (codes.length) {
+    let found = 0;
+    for (let i = 0; i < codes.length; i += 5000) {
+      const unitRows = await db.select({ code: units.code }).from(units).where(inArray(units.code, codes.slice(i, i + 5000)));
+      found += unitRows.length;
+    }
+    if (found !== codes.length) throw new DomainError(422, 'invalid_reference', 'The unit is not in the OKЕИ list');
+  }
   const supplierIds = [...new Set(input.items.map(i => i.supplierId).filter((x): x is string => !!x))];
   if (supplierIds.length) {
-    const rows = await db.select({ id: companies.id }).from(companies).where(inArray(companies.id, supplierIds));
-    if (rows.length !== supplierIds.length) throw new DomainError(422, 'invalid_reference', 'A supplier does not exist');
+    let found = 0;
+    for (let i = 0; i < supplierIds.length; i += 5000) {
+      const rows = await db.select({ id: companies.id }).from(companies).where(inArray(companies.id, supplierIds.slice(i, i + 5000)));
+      found += rows.length;
+    }
+    if (found !== supplierIds.length) throw new DomainError(422, 'invalid_reference', 'A supplier does not exist');
   }
 }
 
@@ -242,19 +264,27 @@ export async function getEstimate(db: Db, id: string, role: Role | undefined): P
   // подписи товара и изделия производства
   const productIds = [...new Set(itemRows.map(i => i.productId).filter((x): x is string => !!x))];
   const manufacturedIds = [...new Set(itemRows.map(i => i.manufacturedItemId).filter((x): x is string => !!x))];
-  const [prods, manufs] = await Promise.all([
-    productIds.length ? db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, productIds)) : [],
-    manufacturedIds.length ? db.select({ id: manufacturedItems.id, name: manufacturedItems.name }).from(manufacturedItems).where(inArray(manufacturedItems.id, manufacturedIds)) : [],
-  ]);
+  const prods: { id: string; name: string }[] = [];
+  for (let i = 0; i < productIds.length; i += 5000) {
+    prods.push(...(await db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, productIds.slice(i, i + 5000)))));
+  }
+  const manufs: { id: string; name: string }[] = [];
+  for (let i = 0; i < manufacturedIds.length; i += 5000) {
+    manufs.push(...(await db.select({ id: manufacturedItems.id, name: manufacturedItems.name }).from(manufacturedItems).where(inArray(manufacturedItems.id, manufacturedIds.slice(i, i + 5000)))));
+  }
   // заказы на производство по строкам сметы (отменённые не показываем)
-  const orderRows = itemRows.length
-    ? await db
+  const itemIdsAll = itemRows.map(i => i.id);
+  const orderRows: { estimateItemId: string | null; id: string; number: string | null; createdAt: Date }[] = [];
+  for (let i = 0; i < itemIdsAll.length; i += 5000) {
+    orderRows.push(
+      ...(await db
         .select({ estimateItemId: productionItems.estimateItemId, id: documents.id, number: documents.number, createdAt: documents.createdAt })
         .from(productionItems)
         .innerJoin(documents, eq(documents.id, productionItems.documentId))
-        .where(and(inArray(productionItems.estimateItemId, itemRows.map(i => i.id)), eq(documents.type, 'production_order'), ne(documents.status, 'cancelled')))
-        .orderBy(asc(documents.createdAt))
-    : [];
+        .where(and(inArray(productionItems.estimateItemId, itemIdsAll.slice(i, i + 5000)), eq(documents.type, 'production_order'), ne(documents.status, 'cancelled')))
+        .orderBy(asc(documents.createdAt))),
+    );
+  }
   const ordersByItem = new Map<string, { id: string; number: string | null }[]>();
   for (const o of orderRows) {
     const list = ordersByItem.get(o.estimateItemId!) ?? [];
@@ -369,21 +399,39 @@ export async function saveEstimateContent(db: Db, ctx: EstimateCtx, id: string, 
   const showCost = canSeeCost(ctx.role);
 
   const existingSections = await loadSections(db, id);
+  const existingSectionById = new Map(existingSections.map(s => [s.id, s]));
   const keepSections = new Set(input.sections.map(s => s.id).filter((x): x is string => !!x));
   const dropSections = existingSections.filter(s => !keepSections.has(s.id)).map(s => s.id);
-  if (dropSections.length) await db.delete(objectEstimateSections).where(inArray(objectEstimateSections.id, dropSections));
+  for (let i = 0; i < dropSections.length; i += 5000) {
+    await db.delete(objectEstimateSections).where(inArray(objectEstimateSections.id, dropSections.slice(i, i + 5000)));
+  }
+  const newSections: (typeof objectEstimateSections.$inferInsert)[] = [];
   for (const [n, s] of input.sections.entries()) {
-    if (s.id && existingSections.some(e => e.id === s.id)) await db.update(objectEstimateSections).set({ name: s.name.trim(), sortOrder: n }).where(eq(objectEstimateSections.id, s.id));
-    else await db.insert(objectEstimateSections).values({ ...(s.id ? { id: s.id } : {}), workspaceId: ctx.workspaceId, estimateId: id, name: s.name.trim(), sortOrder: n });
+    const prevSec = s.id ? existingSectionById.get(s.id) : undefined;
+    const trimmed = s.name.trim();
+    if (prevSec) {
+      if (prevSec.name !== trimmed || prevSec.sortOrder !== n) {
+        await db.update(objectEstimateSections).set({ name: trimmed, sortOrder: n }).where(eq(objectEstimateSections.id, prevSec.id));
+      }
+    } else {
+      newSections.push({ ...(s.id ? { id: s.id } : {}), workspaceId: ctx.workspaceId, estimateId: id, name: trimmed, sortOrder: n });
+    }
+  }
+  for (let i = 0; i < newSections.length; i += 500) {
+    await db.insert(objectEstimateSections).values(newSections.slice(i, i + 500));
   }
 
   const existingItems = await loadItems(db, id);
+  const existingItemById = new Map(existingItems.map(e => [e.id, e]));
   const { pack, defaultVatRate } = await workspaceVatDefaults(db);
   const keepItems = new Set(input.items.map(i => i.id).filter((x): x is string => !!x));
   const dropItems = existingItems.filter(i => !keepItems.has(i.id)).map(i => i.id);
-  if (dropItems.length) await db.delete(objectEstimateItems).where(inArray(objectEstimateItems.id, dropItems));
+  for (let i = 0; i < dropItems.length; i += 5000) {
+    await db.delete(objectEstimateItems).where(inArray(objectEstimateItems.id, dropItems.slice(i, i + 5000)));
+  }
+  const newItems: (typeof objectEstimateItems.$inferInsert)[] = [];
   for (const [n, i] of input.items.entries()) {
-    const prev = existingItems.find(e => e.id === i.id);
+    const prev = i.id ? existingItemById.get(i.id) : undefined;
     // выполненный объём — факт (задача 1272): не указан — сохраняем прежний, больше объёма — 422
     const doneQty = i.doneQty ?? prev?.doneQty ?? '0';
     assertDoneQty(i.qty, doneQty);
@@ -411,8 +459,32 @@ export async function saveEstimateContent(db: Db, ctx: EstimateCtx, id: string, 
       manufacturedItemId: i.manufacturedItemId ?? null,
       note: i.note,
     };
-    if (i.id && existingItems.some(e => e.id === i.id)) await db.update(objectEstimateItems).set(values).where(eq(objectEstimateItems.id, i.id));
-    else await db.insert(objectEstimateItems).values({ ...(i.id ? { id: i.id } : {}), workspaceId: ctx.workspaceId, estimateId: id, ...values });
+    if (prev) {
+      const changed =
+        prev.sectionId !== values.sectionId ||
+        prev.sortOrder !== values.sortOrder ||
+        prev.kind !== values.kind ||
+        prev.name !== values.name ||
+        prev.productId !== values.productId ||
+        prev.unitCode !== values.unitCode ||
+        prev.qty !== values.qty ||
+        prev.price !== values.price ||
+        prev.vatRate !== values.vatRate ||
+        prev.costPrice !== values.costPrice ||
+        prev.supplierId !== values.supplierId ||
+        prev.locked !== values.locked ||
+        prev.laborHours !== values.laborHours ||
+        prev.equipmentHoursNorm !== values.equipmentHoursNorm ||
+        prev.doneQty !== values.doneQty ||
+        prev.manufacturedItemId !== values.manufacturedItemId ||
+        prev.note !== values.note;
+      if (changed) await db.update(objectEstimateItems).set(values).where(eq(objectEstimateItems.id, prev.id));
+    } else {
+      newItems.push({ ...(i.id ? { id: i.id } : {}), workspaceId: ctx.workspaceId, estimateId: id, ...values });
+    }
+  }
+  for (let i = 0; i < newItems.length; i += 500) {
+    await db.insert(objectEstimateItems).values(newItems.slice(i, i + 500));
   }
   // единая наценка: undefined — не трогать, null — снять; участник её не меняет
   await db.update(objectEstimates).set({ updatedAt: new Date(), ...(showCost && input.markupPct !== undefined ? { markupPct: input.markupPct } : {}) }).where(eq(objectEstimates.id, id));
@@ -426,11 +498,19 @@ export async function saveEstimateDoneQty(db: Db, ctx: EstimateCtx, id: string, 
   const estimate = await loadEstimate(db, id);
   const rows = await loadItems(db, id);
   const byId = new Map(rows.map(r => [r.id, r]));
+  const toUpdate: { id: string; doneQty: string }[] = [];
   for (const i of items) {
     const row = byId.get(i.id);
     if (!row) throw new DomainError(422, 'invalid_reference', 'An estimate line of this estimate does not exist');
     assertDoneQty(row.qty, i.doneQty);
-    if (row.doneQty !== i.doneQty) await db.update(objectEstimateItems).set({ doneQty: i.doneQty }).where(eq(objectEstimateItems.id, i.id));
+    if (row.doneQty !== i.doneQty) toUpdate.push({ id: i.id, doneQty: i.doneQty });
+  }
+  for (let i = 0; i < toUpdate.length; i += 1000) {
+    const part = toUpdate.slice(i, i + 1000);
+    await db.execute(dsql`
+      update object_estimate_items oi set done_qty = v.qty::numeric
+      from (values ${dsql.join(part.map(u => dsql`(${u.id}::uuid, ${u.doneQty}::text)`), dsql`, `)}) as v(id, qty)
+      where oi.id = v.id`);
   }
   await db.update(objectEstimates).set({ updatedAt: new Date() }).where(eq(objectEstimates.id, id));
   await recordEvent(db, { workspaceId: ctx.workspaceId, type: 'object_estimate.updated', entity: 'object_estimate', recordId: id, actorId: ctx.memberId, payload: { doneQty: items.length, objectId: estimate.objectId } });

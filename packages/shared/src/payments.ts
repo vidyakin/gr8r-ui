@@ -15,7 +15,7 @@ export const isCashDocType = (t: string): boolean => isPaymentType(t) || t === '
 
 /** Операции поступлений и выплат (documents.operation) */
 export const RECEIPT_OPERATIONS = ['from_customer', 'supplier_refund', 'from_accountable', 'other_income'] as const;
-export const PAYMENT_OPERATIONS = ['to_supplier', 'customer_refund', 'to_accountable', 'other_expense', 'money_transfer', 'salary_payment'] as const;
+export const PAYMENT_OPERATIONS = ['to_supplier', 'customer_refund', 'to_accountable', 'other_expense', 'money_transfer', 'salary_payment', 'intercompany_payment'] as const;
 export type PaymentOperation = (typeof RECEIPT_OPERATIONS)[number] | (typeof PAYMENT_OPERATIONS)[number];
 export const operationsOfType = (t: PaymentDocType): readonly PaymentOperation[] => (isReceiptType(t) ? RECEIPT_OPERATIONS : PAYMENT_OPERATIONS);
 export const PAYMENT_OPERATION_LABELS: Record<PaymentOperation, string> = {
@@ -29,6 +29,7 @@ export const PAYMENT_OPERATION_LABELS: Record<PaymentOperation, string> = {
   other_expense: 'Other expense',
   money_transfer: 'Money transfer',
   salary_payment: 'Salary payment',
+  intercompany_payment: 'Intercompany payment',
 };
 export const PAYMENT_OPERATION_LABELS_RU: Record<PaymentOperation, string> = {
   from_customer: 'Оплата от покупателя',
@@ -41,6 +42,7 @@ export const PAYMENT_OPERATION_LABELS_RU: Record<PaymentOperation, string> = {
   other_expense: 'Прочий расход',
   money_transfer: 'Перемещение денег',
   salary_payment: 'Выплата зарплаты',
+  intercompany_payment: 'Оплата между организациями',
 };
 
 /** С кем расчёты по операции: сторона и что делает строка — гасит долг документа или возвращается через аванс */
