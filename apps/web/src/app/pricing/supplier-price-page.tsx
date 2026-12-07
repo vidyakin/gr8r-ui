@@ -36,7 +36,7 @@ export function SupplierPricePage() {
   const [filter, setFilter] = React.useState<Filter>('all');
   const [limit, setLimit] = React.useState(PAGE_SIZE);
   const [busy, setBusy] = React.useState(false);
-  const [createProgress, setCreateProgress] = React.useState<{ done: number; total: number } | null>(null);
+  const [createProgress, setCreateProgress] = React.useState<{ done: number; total: number; created: number; matched: number; linesTotal: number } | null>(null);
   const [picking, setPicking] = React.useState<SupplierPriceLine | null>(null);
   // Карточка привязанного товара — боковая панель, как в каталоге и документах
   const [productCard, setProductCard] = React.useState<string | null>(null);
@@ -126,16 +126,23 @@ export function SupplierPricePage() {
       return;
     }
     setBusy(true);
-    setCreateProgress({ done: 0, total: ids.length });
+    setCreateProgress({ done: 0, total: ids.length, created: 0, matched: price.linesMatched, linesTotal: price.linesTotal });
     let created = 0;
     let skipped = 0;
     try {
       for (let i = 0; i < ids.length; i += CREATE_BATCH_SIZE) {
         const chunk = ids.slice(i, i + CREATE_BATCH_SIZE);
-        const r = await api.createProducts(price.id, chunk);
+        const isLast = i + CREATE_BATCH_SIZE >= ids.length;
+        const r = await api.createProducts(price.id, chunk, !isLast);
         created += r.created;
         skipped += r.skipped;
-        setCreateProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
+        setCreateProgress({
+          done: Math.min(i + chunk.length, ids.length),
+          total: ids.length,
+          created,
+          matched: r.price?.linesMatched ?? price.linesMatched + created,
+          linesTotal: r.price?.linesTotal ?? price.linesTotal,
+        });
       }
       toast(t('supplierPrices.page.createResult', { created, skipped }));
     } catch (e) {
@@ -159,7 +166,7 @@ export function SupplierPricePage() {
         <span className="sp" />
         {editable && (
           <>
-            <Button loading={busy} disabled={!counts.unmatched} onClick={() => void matchByName()}>
+            <Button loading={busy && !createProgress} disabled={busy || !counts.unmatched} onClick={() => void matchByName()}>
               <Search size={13} />
               {t('supplierPrices.page.matchByName')}
             </Button>
@@ -187,6 +194,35 @@ export function SupplierPricePage() {
         )}
         {price.appliedAt && <span>{t('supplierPrices.page.appliedOn', { date: fmtDateTime(price.appliedAt) })}</span>}
       </div>
+      {createProgress && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 12,
+            padding: '10px 14px',
+            borderRadius: 8,
+            border: '1px solid var(--border)',
+            background: 'var(--surface)',
+          }}
+        >
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6, fontSize: 13 }}>
+            <strong>{t('supplierPrices.page.createProducts')}</strong>
+            <span className="num muted">
+              {fmtNumber(createProgress.matched)} / {fmtNumber(createProgress.linesTotal)} ({Math.round((createProgress.done / Math.max(1, createProgress.total)) * 100)}%)
+            </span>
+          </div>
+          <div style={{ height: 6, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden' }}>
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.min(100, (createProgress.done / Math.max(1, createProgress.total)) * 100)}%`,
+                background: 'var(--accent)',
+                transition: 'width 150ms ease',
+              }}
+            />
+          </div>
+        </div>
+      )}
       {!draft && (
         <Alert tone="info" className="mb-3">
           {t('supplierPrices.page.readOnly')}
