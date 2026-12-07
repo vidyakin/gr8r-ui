@@ -72,6 +72,7 @@ export * from './traceability';
 export * from './stock-preview';
 export * from './stock-aging';
 export * from './sales-profit';
+export * from './olap';
 export * from './quarantine';
 export * from './quality';
 export * from './repair';

@@ -111,6 +111,7 @@ export const SECTIONS = {
   tasks: { path: '/tasks', name: 'Tasks', icon: ListChecks },
   whiteboards: { path: '/whiteboards', name: 'Whiteboards', icon: PenTool },
   ai_employees: { path: '/ai-employees', name: 'AI employees', icon: Sparkles },
+  analytics: { path: '/analytics', name: 'Analytics', icon: ChartNoAxesCombined },
   documents: { path: '/documents', name: 'Documents', icon: BookOpen },
   chats: { path: '/chats', name: 'Chats', icon: MessageSquare },
   calendar: { path: '/calendar', name: 'Calendar', icon: Calendar },
