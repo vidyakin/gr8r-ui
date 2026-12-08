@@ -2,10 +2,11 @@
    Внешне обычный .input: по клику открывается поповер с быстрыми датами (сегодня, завтра…),
    очисткой и календарём react-day-picker, как в карточке задачи. Значение — строка ISO (YYYY-MM-DD). */
 import * as React from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button, IconButton, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
 import { Calendar } from '@/components/shadcn/calendar';
 import { cn } from '@/lib/utils';
-import { useT, weekStartsOn } from '@/i18n';
+import { getLocale, useT, weekStartsOn } from '@/i18n';
 import { dOff, fmtDate, iso, parse, today } from '@/app/lib/dates';
 
 const nextMonday = () => 7 - ((today().getDay() + 6) % 7);
@@ -96,6 +97,136 @@ export function DateInput({
           disabled={min || max ? [...(min ? [{ before: parse(min) }] : []), ...(max ? [{ after: parse(max) }] : [])] : undefined}
           onSelect={d => d && set(iso(d))}
         />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Локализованная подпись месяца YYYY-MM: «Ноябрь 2026» */
+function fmtMonthLabel(ym: string, locale: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  if (!y || !m) return ym;
+  const raw = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1));
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+/** Поле выбора месяца (YYYY-MM) — замена нативного <input type="month"> в стиле проекта */
+export function MonthInput({
+  value,
+  onChange,
+  disabled,
+  placeholder,
+  invalid,
+  min,
+  max,
+  size,
+  required,
+  id,
+  'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
+  className,
+  style,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+  invalid?: boolean;
+  min?: string;
+  max?: string;
+  size?: 'sm' | 'md';
+  required?: boolean;
+  id?: string;
+  'aria-label'?: string;
+  'aria-describedby'?: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const tt = useT();
+  const locale = getLocale();
+  const [open, setOpen] = React.useState(false);
+  const nowYm = iso(today()).slice(0, 7);
+  const parsedYear = Number(value?.slice(0, 4)) || today().getFullYear();
+  const [year, setYear] = React.useState(parsedYear);
+
+  React.useEffect(() => {
+    if (open) setYear(Number(value?.slice(0, 4)) || today().getFullYear());
+  }, [open, value]);
+
+  const months = React.useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, idx) => {
+        const raw = new Intl.DateTimeFormat(locale, { month: 'short' }).format(new Date(2026, idx, 1)).replace(/\.$/, '');
+        return { num: String(idx + 1).padStart(2, '0'), label: raw.charAt(0).toUpperCase() + raw.slice(1) };
+      }),
+    [locale],
+  );
+
+  const pick = (ym: string) => {
+    onChange(ym);
+    setOpen(false);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          id={id}
+          disabled={disabled}
+          className={cn('input', size === 'sm' && 'search-sm w-full', invalid && 'is-error', className)}
+          style={{ minWidth: size === 'sm' ? 130 : 156, textAlign: 'left', ...style }}
+          aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
+        >
+          {value ? fmtMonthLabel(value, locale) : <span className="faint">{placeholder}</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={8} className="!max-w-none !p-2" style={{ width: 244 }} onClick={e => e.stopPropagation()}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <IconButton size="xs" label={String(year - 1)} onClick={() => setYear(y => y - 1)}>
+            <ChevronLeft size={14} />
+          </IconButton>
+          <span style={{ fontWeight: 600, fontSize: 13.5 }} className="num">{year}</span>
+          <IconButton size="xs" label={String(year + 1)} onClick={() => setYear(y => y + 1)}>
+            <ChevronRight size={14} />
+          </IconButton>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+          {months.map(m => {
+            const ym = `${year}-${m.num}`;
+            const selected = value === ym;
+            const outOfRange = (!!min && ym < min) || (!!max && ym > max);
+            return (
+              <Button
+                key={m.num}
+                size="sm"
+                variant={selected ? 'primary' : 'ghost'}
+                disabled={outOfRange}
+                style={{ justifyContent: 'center', fontWeight: selected ? 600 : 400 }}
+                onClick={() => pick(ym)}
+              >
+                {m.label}
+              </Button>
+            );
+          })}
+        </div>
+        <div className="msep" style={{ margin: '8px 0 6px' }} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+          <button
+            type="button"
+            className="badge"
+            disabled={(!!min && nowYm < min) || (!!max && nowYm > max)}
+            onClick={() => pick(nowYm)}
+          >
+            {tt('views.drawer.dateToday')}
+          </button>
+          {value && !required && (
+            <button type="button" className="badge" style={{ color: 'var(--red)' }} onClick={() => pick('')}>
+              {tt('views.field.clear')}
+            </button>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );

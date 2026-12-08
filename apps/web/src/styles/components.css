@@ -339,6 +339,10 @@ button.input {
   color: var(--text-3);
   cursor: not-allowed;
 }
+.input[inputmode='decimal'] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .select {
   appearance: none;
   padding-right: 28px;

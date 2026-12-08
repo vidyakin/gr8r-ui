@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CircleAlert, FilePlus2, Plus, Printer, Trash2 } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Select, Skeleton, Tab, Tabs, TabsList, toast } from '@/components/ui';
+import { DocForm, DocHeader } from '@/components/erp/doc-form';
 import { PAYABLE_TYPES } from '@erp/shared';
 import { fmtAmount, useT } from '@/i18n';
 import { errorMessage } from '../data/api';
@@ -231,30 +232,33 @@ export function OpeningPage() {
   const kinds = tab === 'money' ? MONEY_KINDS : SETTLEMENT_KINDS;
 
   return (
-    <div className="page flush">
-      <div className="ph">
-        <div>
-          <h1>{detail?.number ?? tt('money.opening.newTitle')}</h1>
-          <p>{tt('money.opening.title')}</p>
-        </div>
-        <div className="acts">
-          {detail && <Badge tone={detail.status === 'posted' ? 'green' : 'gray'} dot>{detail.status === 'posted' ? tt('money.common.posted') : tt('money.common.draft')}</Badge>}
-          {editable && (
-            <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>
-              {detail ? tt('money.common.save') : tt('money.common.create')}
-            </Button>
-          )}
-          {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('money.common.post')}</Button>}
-          {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('money.common.unpost')}</Button>}
-          {detail && (
-            <Button variant="ghost" onClick={() => void navigate(`/documents/${detail.id}/print/opening_balance`)}>
-              <Printer size={14} />
-              {tt('money.common.print')}
-            </Button>
-          )}
-          {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('money.common.delete')}</Button>}
-        </div>
-      </div>
+    <DocForm
+      header={
+        <DocHeader
+          title={detail?.number ?? tt('money.opening.newTitle')}
+          subtitle={tt('money.opening.title')}
+          actions={
+            <>
+              {detail && <Badge tone={detail.status === 'posted' ? 'green' : 'gray'} dot>{detail.status === 'posted' ? tt('money.common.posted') : tt('money.common.draft')}</Badge>}
+              {editable && (
+                <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>
+                  {detail ? tt('money.common.save') : tt('money.common.create')}
+                </Button>
+              )}
+              {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('money.common.post')}</Button>}
+              {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('money.common.unpost')}</Button>}
+              {detail && (
+                <Button variant="ghost" onClick={() => void navigate(`/documents/${detail.id}/print/opening_balance`)}>
+                  <Printer size={14} />
+                  {tt('money.common.print')}
+                </Button>
+              )}
+              {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('money.common.delete')}</Button>}
+            </>
+          }
+        />
+      }
+    >
 
       <section className="panel doc-head" aria-label={tt('money.common.date')}>
         <Field label={tt('money.common.date')}>{p => <DateInput {...p} disabled={!editable} value={date} onChange={v => setDate(v)} />}</Field>
@@ -320,7 +324,7 @@ export function OpeningPage() {
                       </td>
                     )}
                     <td className="r">
-                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
+                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" decimals={2} disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
                     </td>
                     <td>
                       <Input aria-label={tt('money.form.comment')} disabled={!editable} value={l.comment} onChange={e => set({ comment: e.target.value })} />
@@ -374,6 +378,6 @@ export function OpeningPage() {
           description=""
         />
       )}
-    </div>
+    </DocForm>
   );
 }

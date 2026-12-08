@@ -11,6 +11,6 @@ export function sanitizeMoney(raw: string): string {
   return s.slice(0, i + 1) + s.slice(i + 1).replace(/[.,]/g, '').slice(0, 2);
 }
 
-export function MoneyInput({ value, onChange, ...rest }: Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange' | 'inputMode'> & { value: string; onChange: (v: string) => void }) {
-  return <Input {...rest} inputMode="decimal" autoComplete="off" value={value} onChange={e => onChange(sanitizeMoney(e.target.value))} />;
+export function MoneyInput({ value, onChange, decimals = 2, ...rest }: Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange' | 'inputMode'> & { value: string; onChange: (v: string) => void }) {
+  return <Input {...rest} inputMode="decimal" decimals={decimals} autoComplete="off" value={value} onChange={e => onChange(sanitizeMoney(e.target.value))} />;
 }

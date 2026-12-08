@@ -110,6 +110,11 @@ export const finance = {
     factIn: 'Actual: inflows',
     npvPlan: 'NPV plan',
     npvForecast: 'NPV forecast',
+    groupOut: 'Investments',
+    groupIn: 'Inflows',
+    colPlan: 'Plan',
+    colFact: 'Actual',
+    colForecast: 'Forecast',
     total: 'Total',
   },
   docField: {

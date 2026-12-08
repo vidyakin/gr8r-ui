@@ -409,7 +409,7 @@ export function PaymentPage() {
                       </td>
                     )}
                     <td className="r">
-                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
+                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" decimals={2} disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
                     </td>
                     <td>
                       <Input aria-label={tt('money.form.comment')} disabled={!editable} value={l.comment} onChange={e => set({ comment: e.target.value })} />

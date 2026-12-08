@@ -42,16 +42,21 @@ export function PlanFactPage() {
           <table className="dtbl" aria-label={tt('finance.planFact.title')}>
             <thead>
               <tr>
-                <th>{tt('finance.field.name')}</th>
-                <th style={{ width: 110 }}>{tt('finance.field.status')}</th>
-                <th className="r">{tt('finance.planFact.planOut')}</th>
-                <th className="r">{tt('finance.planFact.factOut')}</th>
+                <th rowSpan={2} style={{ verticalAlign: 'bottom' }}>{tt('finance.field.name')}</th>
+                <th rowSpan={2} style={{ width: 110, verticalAlign: 'bottom' }}>{tt('finance.field.status')}</th>
+                <th colSpan={3} style={{ textAlign: 'center', borderLeft: '1px solid var(--border)' }}>{tt('finance.planFact.groupOut')}</th>
+                <th colSpan={3} style={{ textAlign: 'center', borderLeft: '1px solid var(--border)' }}>{tt('finance.planFact.groupIn')}</th>
+                <th colSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid var(--border)' }}>NPV</th>
+              </tr>
+              <tr>
+                <th className="r" style={{ borderLeft: '1px solid var(--border)' }}>{tt('finance.planFact.colPlan')}</th>
+                <th className="r">{tt('finance.planFact.colFact')}</th>
                 <th className="r">{tt('finance.metric.deviation')}</th>
-                <th className="r">{tt('finance.planFact.planIn')}</th>
-                <th className="r">{tt('finance.planFact.factIn')}</th>
+                <th className="r" style={{ borderLeft: '1px solid var(--border)' }}>{tt('finance.planFact.colPlan')}</th>
+                <th className="r">{tt('finance.planFact.colFact')}</th>
                 <th className="r">{tt('finance.metric.deviation')}</th>
-                <th className="r">{tt('finance.planFact.npvPlan')}</th>
-                <th className="r">{tt('finance.planFact.npvForecast')}</th>
+                <th className="r" style={{ borderLeft: '1px solid var(--border)' }}>{tt('finance.planFact.colPlan')}</th>
+                <th className="r">{tt('finance.planFact.colForecast')}</th>
               </tr>
             </thead>
             <tbody>
@@ -67,13 +72,13 @@ export function PlanFactPage() {
                       {tt(`finance.status.${r.status}`)}
                     </Badge>
                   </td>
-                  <td className="r num">{amount(r.plan?.totalOutflow)}</td>
+                  <td className="r num" style={{ borderLeft: '1px solid var(--border)' }}>{amount(r.plan?.totalOutflow)}</td>
                   <td className="r num">{amount(r.fact?.totalOutflow)}</td>
                   <td className="r num">{amount(dev(r.fact?.totalOutflow, r.plan?.totalOutflow))}</td>
-                  <td className="r num">{amount(r.plan?.totalInflow)}</td>
+                  <td className="r num" style={{ borderLeft: '1px solid var(--border)' }}>{amount(r.plan?.totalInflow)}</td>
                   <td className="r num">{amount(r.fact?.totalInflow)}</td>
                   <td className="r num">{amount(dev(r.fact?.totalInflow, r.plan?.totalInflow))}</td>
-                  <td className={`r num ${Number(r.plan?.npv) < 0 ? 'inv-neg' : ''}`}>{amount(r.plan?.npv)}</td>
+                  <td className={`r num ${Number(r.plan?.npv) < 0 ? 'inv-neg' : ''}`} style={{ borderLeft: '1px solid var(--border)' }}>{amount(r.plan?.npv)}</td>
                   <td className={`r num ${Number(r.forecast?.npv) < 0 ? 'inv-neg' : ''}`}>{amount(r.forecast?.npv)}</td>
                 </tr>
               ))}
@@ -82,13 +87,13 @@ export function PlanFactPage() {
               <tfoot>
                 <tr className="inv-total">
                   <td colSpan={2}>{tt('finance.planFact.total')}</td>
-                  <td className="r num">{amount(sum(rows.map(r => r.plan), 'totalOutflow'))}</td>
+                  <td className="r num" style={{ borderLeft: '1px solid var(--border)' }}>{amount(sum(rows.map(r => r.plan), 'totalOutflow'))}</td>
                   <td className="r num">{amount(sum(rows.map(r => r.fact), 'totalOutflow'))}</td>
                   <td className="r num">{amount(dev(sum(rows.map(r => r.fact), 'totalOutflow'), sum(rows.map(r => r.plan), 'totalOutflow')))}</td>
-                  <td className="r num">{amount(sum(rows.map(r => r.plan), 'totalInflow'))}</td>
+                  <td className="r num" style={{ borderLeft: '1px solid var(--border)' }}>{amount(sum(rows.map(r => r.plan), 'totalInflow'))}</td>
                   <td className="r num">{amount(sum(rows.map(r => r.fact), 'totalInflow'))}</td>
                   <td className="r num">{amount(dev(sum(rows.map(r => r.fact), 'totalInflow'), sum(rows.map(r => r.plan), 'totalInflow')))}</td>
-                  <td className="r num">{amount(sum(rows.map(r => r.plan), 'npv'))}</td>
+                  <td className="r num" style={{ borderLeft: '1px solid var(--border)' }}>{amount(sum(rows.map(r => r.plan), 'npv'))}</td>
                   <td className="r num">{amount(sum(rows.map(r => r.forecast), 'npv'))}</td>
                 </tr>
               </tfoot>

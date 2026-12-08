@@ -3,7 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { assertNotDemo } from './auth';
 import { and, count, desc, eq, getTableColumns, gt, isNull, sql as dsql } from 'drizzle-orm';
 import { Hono } from 'hono';
-import { assertLimit, invites, members, memberships, recordEvent, users, uuidv7, withContext, workspaces } from '@erp/db';
+import { bodyLimit } from 'hono/body-limit';
+import { adminDatabaseUrl, assertLimit, createSql, exportTenant, importTenant, invites, members, memberships, recordEvent, users, uuidv7, withContext, workspaces } from '@erp/db';
 import { inviteAcceptBody, inviteCreateBody, inviteLinkBody, memberParam, roleChangeBody, workspaceCreateBody, workspaceParam, workspaceUpdateBody, idParam } from '@erp/shared';
 import { AppError, forbidden, notFound } from './errors';
 import { ctxOf, validationHook } from './crud';
@@ -54,6 +55,80 @@ export const workspaceRoutes = new Hono<AppEnv>()
     await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
     return c.json({ id: workspaceId, deleted: true as const });
   })
+  // Выгрузка изолированного бэкапа воркспейса (.erp.jsonl.gz, только owner)
+  .get('/:id/export', requireRole('owner'), async c => {
+    assertNotDemo(c);
+    const { db, workspaceId, memberId } = ctxOf(c);
+    const [ws] = await db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
+    if (!ws) throw notFound('Workspace');
+    const archive = await exportTenant(c.get('sql'), workspaceId);
+    const gz = Bun.gzipSync(Buffer.from(archive, 'utf8'));
+    const date = new Date().toISOString().slice(0, 10);
+    const safeSlug = ws.slug.replace(/[^a-zA-Z0-9_-]/g, '_');
+    await recordEvent(db, { workspaceId, type: 'workspace.exported', entity: 'workspace', recordId: workspaceId, actorId: memberId, payload: { bytes: gz.byteLength } });
+    return new Response(new Uint8Array(gz), {
+      headers: {
+        'content-type': 'application/gzip',
+        'content-disposition': `attachment; filename="futureerp-${safeSlug}-${date}.erp.jsonl.gz"`,
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  })
+  // Загрузка архива (.erp.jsonl / .erp.jsonl.gz, только owner): как новый воркспейс или восстановление поверх текущего
+  .post(
+    '/:id/import',
+    requireRole('owner'),
+    bodyLimit({
+      maxSize: 200 * 1024 * 1024,
+      onError: () => {
+        throw new AppError(413, 'payload_too_large', 'Backup archive exceeds 200 MB limit');
+      },
+    }),
+    async c => {
+      assertNotDemo(c);
+      const { db, workspaceId } = ctxOf(c);
+      const form = await c.req.formData().catch(() => {
+        throw new AppError(400, 'bad_request', 'Expected multipart/form-data');
+      });
+      const file = form.get('file');
+      if (!(file instanceof File)) throw new AppError(400, 'bad_request', 'Backup file is required');
+      const mode = form.get('mode') === 'replace' ? 'replace' : 'new';
+      const confirmSlug = String(form.get('confirmSlug') ?? '').trim();
+      if (mode === 'replace') {
+        const [ws] = await db.select({ slug: workspaces.slug }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
+        if (!ws) throw notFound('Workspace');
+        if (confirmSlug.toLowerCase() !== ws.slug.toLowerCase()) {
+          throw new AppError(422, 'confirmation_required', `Confirm workspace replacement by entering "${ws.slug}"`);
+        }
+      }
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const isGz = file.name.toLowerCase().endsWith('.gz') || (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b);
+      let text: string;
+      try {
+        text = new TextDecoder().decode(isGz ? Bun.gunzipSync(raw) : raw);
+      } catch {
+        throw new AppError(400, 'bad_request', 'Could not decompress backup archive');
+      }
+      const adminSql = createSql(adminDatabaseUrl(), { max: 1 });
+      try {
+        const header = await importTenant(adminSql, text, {
+          replaceWorkspaceId: mode === 'replace' ? workspaceId : undefined,
+          grantOwnerUserId: c.get('user').id,
+        });
+        c.get('accessCache').invalidate(header.workspaceId);
+        if (mode === 'replace') c.get('accessCache').invalidate(workspaceId);
+        return c.json({ workspaceId: header.workspaceId, slug: header.slug, name: header.name, exportedAt: header.exportedAt }, 201);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/permission denied|session_replication_role|must be superuser/i.test(msg)) {
+          throw new AppError(422, 'backup_import_cli_only', 'Web import requires ADMIN_DATABASE_URL. Use CLI on the target server: bun run tenant import <file.erp.jsonl.gz>');
+        }
+        throw err;
+      } finally {
+        await adminSql.end();
+      }
+    },
+  )
   // ---- приглашения ----
   .get('/:id/invites', requireRole('admin'), async c => {
     const { db } = ctxOf(c);

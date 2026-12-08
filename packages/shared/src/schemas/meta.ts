@@ -84,6 +84,19 @@ export const entityUpdate = z
 
 export const entityQuery = z.object({ archived: z.enum(['exclude', 'include', 'only']).default('exclude') });
 
+export const entityAiDraftBody = z.object({
+  prompt: z.string().trim().min(3).max(2000),
+});
+
+export const entityAiCreateBody = z.object({
+  key: z.string().trim().regex(ENTITY_KEY_RE, 'Key: lowercase letters, digits and underscore, 2–32 chars, starts with a letter').optional(),
+  name: shortText,
+  icon: z.string().trim().min(1).max(64).default('database'),
+  titleFieldName: z.string().trim().min(1).max(100).default('Name'),
+  fields: z.array(fieldCreate).max(50).default([]),
+});
+export type EntityAiCreateBody = z.infer<typeof entityAiCreateBody>;
+
 /** Подтверждение необратимых действий: DELETE …?confirm=<ключ>[&purge=true] */
 export const destroyQuery = z.object({
   confirm: z.string().max(64).optional(),

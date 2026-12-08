@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, GripVertical, Lock, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, GripVertical, Lock, Pencil, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import { CHOICE_COLORS, FIELD_TYPES, FIELD_TYPE_LABELS, fieldCreate, keyFromName, type FieldChoice, type FieldType } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, Dialog, DialogClose, DialogContent, Field, Input, Radio, toast } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -13,6 +13,7 @@ import { ChoiceLabel, FIELD_ICONS } from '../meta/field-ui';
 import { ENTITY_ICON_NAMES, entityIcon } from '../meta/icons';
 import { activeFields, call, metaKey, useAllEntities, useWsId, type MetaEntity, type MetaField } from '../meta/data';
 import { SettingsHead } from './parts';
+import { AiEntityDialog } from './AiEntityDialog';
 import { tEnum, useT } from '@/i18n';
 
 /* ---------------- запросы с обновлением метаданных ---------------- */
@@ -65,6 +66,7 @@ export function DataModelSection({ title }: { title: string }) {
   const removed = (all.data ?? []).filter(e => e.archivedAt);
   const [sel, setSel] = React.useState<string | null>(null);
   const [creating, setCreating] = React.useState(false);
+  const [aiCreating, setAiCreating] = React.useState(false);
   const current = entities.find(e => e.key === sel) ?? entities.find(e => e.kind === 'custom') ?? entities[0];
   const system = entities.filter(e => e.kind === 'system');
   const custom = entities.filter(e => e.kind === 'custom');
@@ -96,16 +98,23 @@ export function DataModelSection({ title }: { title: string }) {
           {custom.map(item)}
           {!custom.length && <div className="faint" style={{ padding: '4px 8px', fontSize: 12.5 }}>{t('settings.dataModel.noCustom')}</div>}
           {canEdit && (
-            <Button size="sm" variant="secondary" style={{ marginTop: 10 }} onClick={() => setCreating(true)}>
-              <Plus size={13} />
-              {t('settings.dataModel.newEntity')}
-            </Button>
+            <div className="stack" style={{ gap: 6, marginTop: 10 }}>
+              <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
+                <Plus size={13} />
+                {t('settings.dataModel.newEntity')}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setAiCreating(true)}>
+                <Sparkles size={13} />
+                {t('settings.dataModel.aiNewEntity')}
+              </Button>
+            </div>
           )}
           {canEdit && !!removed.length && <RemovedEntities list={removed} />}
         </div>
         {current ? <EntityEditor key={current.id} entity={current} canEdit={canEdit} onDeleted={() => setSel(null)} /> : <div className="faint">{t('settings.dataModel.loading')}</div>}
       </div>
       {creating && <NewEntityDialog onClose={() => setCreating(false)} onCreated={key => setSel(key)} />}
+      {aiCreating && <AiEntityDialog onClose={() => setAiCreating(false)} onCreated={key => setSel(key)} />}
     </>
   );
 }

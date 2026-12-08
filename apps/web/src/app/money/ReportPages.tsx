@@ -44,24 +44,60 @@ const Head = ({ title, lead, children }: { title: string; lead: string; children
 
 /* ---------------- остатки ---------------- */
 
+const balanceCardStyle: React.CSSProperties = {
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 10,
+  overflow: 'hidden',
+};
+const balanceTh: React.CSSProperties = { padding: '7px 12px', fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap' };
+const balanceTd: React.CSSProperties = { padding: '7px 12px', fontSize: 13, verticalAlign: 'middle' };
+
 export function BalancesPage() {
   const tt = useT();
   const [asOf, setAsOf] = React.useState(today());
   const q = useBalances(asOf);
   const d = q.data;
-  const table = (rows: { id: string; name: string; organizationName: string; balance: string }[]) => (
-    <table className="dtbl">
-      <tbody>
-        {rows.map(r => (
-          <tr key={r.id}>
-            <td>{r.name}</td>
-            <td className="muted">{r.organizationName}</td>
-            <td className="r num" style={{ color: Number(r.balance) < 0 ? 'var(--danger, #c0392b)' : undefined }}>{fmtAmount(r.balance)}</td>
+  const accountableTotal = d ? d.accountable.reduce((s, a) => s + Number(a.balance), 0) : 0;
+  const table = (rows: { id: string; name: string; organizationName: string; balance: string }[], label: string) => (
+    <div className="table-wrap" style={balanceCardStyle}>
+      <table className="dtbl" aria-label={label}>
+        <thead>
+          <tr>
+            <th style={balanceTh}>{tt('money.refs.name')}</th>
+            <th style={balanceTh}>{tt('money.form.organization')}</th>
+            <th style={{ ...balanceTh, width: 160 }} className="r">{tt('money.calendar.colBalance')}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.id}>
+              <td style={balanceTd}>{r.name}</td>
+              <td style={balanceTd} className="muted">{r.organizationName}</td>
+              <td
+                style={{
+                  ...balanceTd,
+                  fontWeight: 500,
+                  color: Number(r.balance) < 0 ? 'var(--red, #dc2626)' : undefined,
+                }}
+                className="r num"
+              >
+                {fmtAmount(r.balance)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
+  const kpiCards = d
+    ? [
+        { key: 'all', label: tt('money.balances.totalAll'), value: d.totals.all, tone: Number(d.totals.all) < 0 ? 'danger' : 'ok' },
+        { key: 'cash', label: tt('money.balances.totalCash'), value: d.totals.cash, tone: Number(d.totals.cash) < 0 ? 'danger' : 'neutral' },
+        { key: 'bank', label: tt('money.balances.totalBank'), value: d.totals.bank, tone: Number(d.totals.bank) < 0 ? 'danger' : 'neutral' },
+        ...(d.accountable.length ? [{ key: 'acc', label: tt('money.balances.accountable'), value: accountableTotal.toFixed(2), tone: accountableTotal < 0 ? 'danger' : 'neutral' }] : []),
+      ]
+    : [];
   return (
     <div className="page flush">
       <Head title={tt('money.balances.title')} lead={tt('money.balances.subtitle')}>
@@ -73,34 +109,71 @@ export function BalancesPage() {
           {tt('money.form.noAccount')}
         </EmptyState>
       ) : d ? (
-        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', display: 'grid', gap: 18 }}>
-          <div className="row" style={{ gap: 24 }}>
-            <Badge tone="gray">{tt('money.balances.totalCash')}: {fmtAmount(d.totals.cash)}</Badge>
-            <Badge tone="gray">{tt('money.balances.totalBank')}: {fmtAmount(d.totals.bank)}</Badge>
-            <Badge tone="green">{tt('money.balances.totalAll')}: {fmtAmount(d.totals.all)}</Badge>
+        <div style={{ padding: '0 var(--gutter) 28px', display: 'grid', gap: 16, maxWidth: 880 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+            {kpiCards.map(c => (
+              <div key={c.key} style={{ ...balanceCardStyle, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span className="faint" style={{ fontSize: 12, fontWeight: 500 }}>{c.label}</span>
+                <span
+                  className="num"
+                  style={{
+                    fontSize: 19,
+                    fontWeight: 600,
+                    letterSpacing: '-0.02em',
+                    color: c.tone === 'danger' ? 'var(--red, #dc2626)' : c.tone === 'ok' ? 'var(--green, #16a34a)' : undefined,
+                  }}
+                >
+                  {fmtAmount(c.value)}
+                </span>
+              </div>
+            ))}
           </div>
-          <section>
-            <h3>{tt('money.balances.cash')}</h3>
-            {table(d.cash)}
-          </section>
-          <section>
-            <h3>{tt('money.balances.bank')}</h3>
-            {table(d.bank)}
-          </section>
+
+          {!!d.cash.length && (
+            <section>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <h2 style={{ fontSize: 13.5, fontWeight: 600, margin: 0 }}>{tt('money.balances.cash')}</h2>
+                <span className="faint" style={{ fontSize: 12 }}>{d.cash.length}</span>
+              </div>
+              {table(d.cash, tt('money.balances.cash'))}
+            </section>
+          )}
+
+          {!!d.bank.length && (
+            <section>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <h2 style={{ fontSize: 13.5, fontWeight: 600, margin: 0 }}>{tt('money.balances.bank')}</h2>
+                <span className="faint" style={{ fontSize: 12 }}>{d.bank.length}</span>
+              </div>
+              {table(d.bank, tt('money.balances.bank'))}
+            </section>
+          )}
+
           {!!d.accountable.length && (
             <section>
-              <h3>{tt('money.balances.accountable')}</h3>
-              <p className="faint" style={{ fontSize: 12 }}>{tt('money.balances.accountableHint')}</p>
-              <table className="dtbl">
-                <tbody>
-                  {d.accountable.map(a => (
-                    <tr key={a.memberId}>
-                      <td>{a.name}</td>
-                      <td className="r num">{fmtAmount(a.balance)}</td>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                <h2 style={{ fontSize: 13.5, fontWeight: 600, margin: 0 }}>{tt('money.balances.accountable')}</h2>
+                <span className="faint" style={{ fontSize: 12 }}>{d.accountable.length}</span>
+              </div>
+              <p className="faint" style={{ fontSize: 12, margin: '0 0 8px' }}>{tt('money.balances.accountableHint')}</p>
+              <div className="table-wrap" style={balanceCardStyle}>
+                <table className="dtbl" aria-label={tt('money.balances.accountable')}>
+                  <thead>
+                    <tr>
+                      <th style={balanceTh}>{tt('money.refs.name')}</th>
+                      <th style={{ ...balanceTh, width: 160 }} className="r">{tt('money.calendar.colBalance')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {d.accountable.map(a => (
+                      <tr key={a.memberId}>
+                        <td style={balanceTd}>{a.name}</td>
+                        <td style={{ ...balanceTd, fontWeight: 500 }} className="r num">{fmtAmount(a.balance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
         </div>
@@ -146,7 +219,7 @@ export function CashFlowPage() {
       {d && !d.rows.length ? (
         <EmptyState icon={<Wallet size={20} />} title={tt('money.cashFlow.empty')} />
       ) : d ? (
-        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', maxWidth: 960 }}>
           <table className="dtbl" aria-label={tt('money.cashFlow.title')}>
             <thead>
               <tr>
@@ -202,7 +275,7 @@ export function DebtsPage({ side }: { side: 'customer' | 'supplier' }) {
       {d && !d.rows.length ? (
         <EmptyState icon={<Wallet size={20} />} title={tt('money.debts.empty')} />
       ) : d ? (
-        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', maxWidth: 1040 }}>
           <table className="dtbl" aria-label={tt('money.debts.counterparty')}>
             <thead>
               <tr>
@@ -271,7 +344,7 @@ export function MoneyReferencesPage() {
   return (
     <div className="page flush">
       <Head title={tt('money.refs.title')} lead={tt('money.refs.subtitle')} />
-      <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', display: 'grid', gap: 24 }}>
+      <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', display: 'grid', gap: 24, maxWidth: 880 }}>
         <section>
           <h3>{tt('money.refs.registers')}</h3>
           {!(registers.data ?? []).filter(r => !r.archivedAt).length && <p className="faint">{tt('money.refs.noRegisters')}</p>}

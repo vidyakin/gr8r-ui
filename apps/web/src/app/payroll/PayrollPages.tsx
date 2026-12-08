@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CircleAlert, FilePlus2, Plus, Trash2, Wand2 } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Select, Skeleton, toast } from '@/components/ui';
+import { DocForm, DocHeader } from '@/components/erp/doc-form';
 import { fmtAmount, useT } from '@/i18n';
 import { errorMessage } from '../data/api';
 import { useWorkspace } from '../data/store';
@@ -24,7 +25,7 @@ import {
   type PayoutMethod,
   type StatementKind,
 } from './data';
-import { DateInput } from '@/components/erp/date-picker';
+import { DateInput, MonthInput } from '@/components/erp/date-picker';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
@@ -96,7 +97,7 @@ export function PayrollsPage() {
           {tt('payroll.accruals.emptyHint')}
         </EmptyState>
       ) : (
-        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', maxWidth: 1000 }}>
           <table className="dtbl" aria-label={tt('payroll.accruals.title')}>
             <thead>
               <tr>
@@ -233,24 +234,28 @@ export function PayrollPage() {
     );
 
   return (
-    <div className="page flush">
-      <div className="ph">
-        <div>
-          <h1>{detail?.number ?? tt('payroll.accruals.newTitle')}</h1>
-          <p>{tt('payroll.accruals.title')}</p>
-        </div>
-        <div className="acts">
-          {detail && <StatusBadge status={detail.status} />}
-          {editable && <Button disabled={busy || !organizationId || !period} onClick={() => void fill()}><Wand2 size={14} />{tt('payroll.fill')}</Button>}
-          {editable && <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>{detail ? tt('payroll.save') : tt('payroll.create')}</Button>}
-          {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('payroll.post')}</Button>}
-          {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('payroll.unpost')}</Button>}
-          {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('payroll.delete')}</Button>}
-        </div>
-      </div>
+    <DocForm
+      className="wide"
+      header={
+        <DocHeader
+          title={detail?.number ?? tt('payroll.accruals.newTitle')}
+          subtitle={tt('payroll.accruals.title')}
+          actions={
+            <>
+              {detail && <StatusBadge status={detail.status} />}
+              {editable && <Button disabled={busy || !organizationId || !period} onClick={() => void fill()}><Wand2 size={14} />{tt('payroll.fill')}</Button>}
+              {editable && <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>{detail ? tt('payroll.save') : tt('payroll.create')}</Button>}
+              {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('payroll.post')}</Button>}
+              {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('payroll.unpost')}</Button>}
+              {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('payroll.delete')}</Button>}
+            </>
+          }
+        />
+      }
+    >
 
       <section className="panel doc-head" aria-label={tt('payroll.period')}>
-        <Field label={tt('payroll.period')}>{p => <Input {...p} type="month" disabled={!editable} value={period} onChange={e => setPeriod(e.target.value)} />}</Field>
+        <Field label={tt('payroll.period')}>{p => <MonthInput {...p} required disabled={!editable} value={period} onChange={setPeriod} />}</Field>
         <Field label={tt('payroll.date')}>{p => <DateInput {...p} disabled={!editable} value={date} onChange={v => setDate(v)} />}</Field>
         <Field label={tt('payroll.organization')}>
           {p => <Select id={p.id} disabled={!editable || !!detail?.number} value={organizationId} onValueChange={setOrganizationId} options={(orgs.data ?? []).map(o => ({ value: o.id, label: o.name }))} aria-label={tt('payroll.organization')} />}
@@ -267,7 +272,7 @@ export function PayrollPage() {
                 <th style={{ width: 170 }}>{tt('payroll.kind')}</th>
                 <th style={{ width: 120 }} className="r">{tt('payroll.base')}</th>
                 <th style={{ width: 90 }} className="r">{tt('payroll.rate')}</th>
-                <th style={{ width: 90 }} className="r">{tt('payroll.days')}</th>
+                <th style={{ width: 110, minWidth: 110 }} className="r">{tt('payroll.days')}</th>
                 <th style={{ width: 120 }} className="r">{tt('payroll.amount')}</th>
                 <th style={{ width: 110 }} className="r">{tt('payroll.ndfl')}</th>
                 <th style={{ width: 110 }} className="r">{tt('payroll.insurance')}</th>
@@ -294,8 +299,8 @@ export function PayrollPage() {
                     </td>
                     <td className="r num">{fmtAmount(l.base)}</td>
                     <td className="r num">{Number(l.rate) ? l.rate : ''}</td>
-                    <td className="r num">{l.normDays ? `${l.workedDays} / ${l.normDays}` : ''}</td>
-                    <td className="r"><Input aria-label={tt('payroll.amount')} inputMode="decimal" disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value, ndfl: '', insurance: '' })} /></td>
+                    <td className="r num" style={{ whiteSpace: 'nowrap' }}>{l.normDays ? `${l.workedDays} / ${l.normDays}` : ''}</td>
+                    <td className="r"><Input aria-label={tt('payroll.amount')} inputMode="decimal" decimals={2} disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value, ndfl: '', insurance: '' })} /></td>
                     <td className="r num">{l.baseType === 'deduction' ? '' : fmtAmount(l.ndfl || 0)}</td>
                     <td className="r num">{l.baseType === 'deduction' ? '' : fmtAmount(l.insurance || 0)}</td>
                     <td>
@@ -323,7 +328,7 @@ export function PayrollPage() {
       </section>
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={tt('payroll.deleteTitle')} confirmLabel={tt('payroll.delete')} onConfirm={() => run(async () => { await api.remove(detail!.id); await navigate('/payroll'); })} />
-    </div>
+    </DocForm>
   );
 }
 
@@ -358,7 +363,7 @@ export function StatementsPage() {
       ) : !rows.length ? (
         <EmptyState icon={<FilePlus2 size={20} />} title={tt('payroll.statements.empty')}>{tt('payroll.statements.emptyHint')}</EmptyState>
       ) : (
-        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '0 var(--gutter) 24px', maxWidth: 1000 }}>
           <table className="dtbl" aria-label={tt('payroll.statements.title')}>
             <thead>
               <tr>
@@ -489,26 +494,29 @@ export function StatementPage() {
     );
 
   return (
-    <div className="page flush">
-      <div className="ph">
-        <div>
-          <h1>{detail?.number ?? tt('payroll.statements.newTitle')}</h1>
-          <p>{tt('payroll.statements.title')}</p>
-        </div>
-        <div className="acts">
-          {detail && <StatusBadge status={detail.status} />}
-          {detail && detail.status === 'posted' && <Badge tone={detail.payState === 'paid' ? 'green' : detail.payState === 'partial' ? 'amber' : 'gray'} dot>{tt(`payroll.statements.payStates.${detail.payState}`)}</Badge>}
-          {detail && detail.status === 'posted' && <Button disabled={busy} onClick={() => void run(() => api.openPrint(`/payroll/statements/${detail.id}/print`))}>{tt('payroll.print')}</Button>}
-          {editable && <Button disabled={busy || !organizationId || !period} onClick={() => void fill()}><Wand2 size={14} />{tt('payroll.fill')}</Button>}
-          {editable && <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>{detail ? tt('payroll.save') : tt('payroll.create')}</Button>}
-          {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('payroll.post')}</Button>}
-          {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('payroll.unpost')}</Button>}
-          {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('payroll.delete')}</Button>}
-        </div>
-      </div>
+    <DocForm
+      header={
+        <DocHeader
+          title={detail?.number ?? tt('payroll.statements.newTitle')}
+          subtitle={tt('payroll.statements.title')}
+          actions={
+            <>
+              {detail && <StatusBadge status={detail.status} />}
+              {detail && detail.status === 'posted' && <Badge tone={detail.payState === 'paid' ? 'green' : detail.payState === 'partial' ? 'amber' : 'gray'} dot>{tt(`payroll.statements.payStates.${detail.payState}`)}</Badge>}
+              {detail && detail.status === 'posted' && <Button disabled={busy} onClick={() => void run(() => api.openPrint(`/payroll/statements/${detail.id}/print`))}>{tt('payroll.print')}</Button>}
+              {editable && <Button disabled={busy || !organizationId || !period} onClick={() => void fill()}><Wand2 size={14} />{tt('payroll.fill')}</Button>}
+              {editable && <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>{detail ? tt('payroll.save') : tt('payroll.create')}</Button>}
+              {detail && detail.status === 'draft' && editable && <Button disabled={busy || !valid} onClick={() => void post()}>{tt('payroll.post')}</Button>}
+              {detail && detail.status === 'posted' && isAdmin && <Button disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('payroll.unpost')}</Button>}
+              {detail && detail.status === 'draft' && editable && <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('payroll.delete')}</Button>}
+            </>
+          }
+        />
+      }
+    >
 
       <section className="panel doc-head" aria-label={tt('payroll.period')}>
-        <Field label={tt('payroll.period')}>{p => <Input {...p} type="month" disabled={!editable} value={period} onChange={e => setPeriod(e.target.value)} />}</Field>
+        <Field label={tt('payroll.period')}>{p => <MonthInput {...p} required disabled={!editable} value={period} onChange={setPeriod} />}</Field>
         <Field label={tt('payroll.date')}>{p => <DateInput {...p} disabled={!editable} value={date} onChange={v => setDate(v)} />}</Field>
         <Field label={tt('payroll.statements.kind')}>
           {p => <Select id={p.id} disabled={!editable} value={kind} onValueChange={v => setKind(v as StatementKind)} options={(['advance', 'settlement'] as const).map(k => ({ value: k, label: tt(`payroll.statements.kinds.${k}`) }))} aria-label={tt('payroll.statements.kind')} />}
@@ -541,7 +549,7 @@ export function StatementPage() {
                   <tr key={l.id}>
                     <td className="faint num">{i + 1}</td>
                     <td><Select aria-label={tt('payroll.employee')} disabled={!editable} value={l.memberId} onValueChange={v => set({ memberId: v })} options={members} /></td>
-                    <td className="r"><Input aria-label={tt('payroll.amount')} inputMode="decimal" disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} /></td>
+                    <td className="r"><Input aria-label={tt('payroll.amount')} inputMode="decimal" decimals={2} disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} /></td>
                     {detail?.status === 'posted' && <td className="r num">{fmtAmount(l.paid)}</td>}
                     <td><Input aria-label={tt('payroll.comment')} disabled={!editable} value={l.comment} onChange={e => set({ comment: e.target.value })} /></td>
                     <td>{editable && <IconButton label={tt('payroll.remove')} onClick={() => setLines(prev => prev.filter((_, j) => j !== i))}><Trash2 size={14} /></IconButton>}</td>
@@ -593,6 +601,6 @@ export function StatementPage() {
       </section>
 
       <ConfirmDialog open={removing} onOpenChange={setRemoving} title={tt('payroll.deleteTitle')} confirmLabel={tt('payroll.delete')} onConfirm={() => run(async () => { await api.remove(detail!.id); await navigate('/payroll/statements'); })} />
-    </div>
+    </DocForm>
   );
 }

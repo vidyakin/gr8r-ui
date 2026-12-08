@@ -4,7 +4,8 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { CircleAlert, Plus } from 'lucide-react';
-import { Badge, EmptyState, Input, Skeleton } from '@/components/ui';
+import { Badge, EmptyState, Skeleton } from '@/components/ui';
+import { MonthInput } from '@/components/erp/date-picker';
 import { fmtAmount, fmtNumber } from '@/i18n/format';
 import { useT } from '@/i18n';
 import { fmtDate } from '../lib/dates';
@@ -36,7 +37,7 @@ export function ShiftsTab({ objectId }: { objectId: string }) {
     <div className="stack" style={{ gap: 14 }}>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ maxWidth: 180 }}>
-          <Input type="month" aria-label={tt('shifts.tab.month')} value={month} onChange={e => setMonth(e.target.value || currentMonth())} />
+          <MonthInput size="sm" required aria-label={tt('shifts.tab.month')} value={month} onChange={v => setMonth(v || currentMonth())} />
         </div>
         <span className="sp" />
         <Link className="btn btn-primary" to={`/shifts?object=${objectId}&date=${new Date().toISOString().slice(0, 10)}`}>

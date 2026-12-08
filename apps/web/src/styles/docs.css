@@ -20,6 +20,9 @@
   flex-direction: column;
   gap: 14px;
 }
+.doc-page.wide {
+  max-width: none;
+}
 .doc-bar {
   display: flex;
   align-items: flex-end;
@@ -127,6 +130,36 @@
 }
 .dtbl tbody tr:last-child td {
   border-bottom: 0;
+}
+/* Заблокированные поля в таблицах (проведённые документы): чистый текст без рамок, фона и стрелок, как в 1С */
+.dtbl td :is(input.input, textarea.input, select.select, button.select-btn):is(:disabled, [data-disabled], [readonly]) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+  color: var(--text);
+  opacity: 1;
+  cursor: default;
+  appearance: none;
+}
+.dtbl td button.select-btn:is(:disabled, [data-disabled]) svg {
+  display: none;
+}
+.dtbl td.r input.input:is(:disabled, [readonly]) {
+  text-align: right;
+}
+.dtbl td .num-field:has(input:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.dtbl td .num-field:has(input:disabled) button {
+  display: none;
+}
+.dtbl td .num-field:has(input:disabled) input {
+  padding-inline: 0;
+  color: var(--text);
+  opacity: 1;
 }
 /* Таблица «строка в два ряда» (список объектов): каждая запись — свой <tbody>, разделитель только между записями */
 .dtbl.two-row th {
