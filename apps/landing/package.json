@@ -8,7 +8,7 @@
     "build": "bunx --bun astro build && bun run build:widget",
     "build:widget": "bun build src/widget/embed.ts --target=browser --minify --outfile=dist/widget/chat.js",
     "preview": "bunx --bun astro preview",
-    "typecheck": "tsc -b"
+    "typecheck": "bun check -p ."
   },
   "dependencies": {
     "@astrojs/react": "7.1.8",

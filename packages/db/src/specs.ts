@@ -122,7 +122,7 @@ export async function resolveSpecForProduct(db: Db, workspaceId: string, product
         createdAt: manufacturedItems.createdAt,
       })
       .from(manufacturedItems)
-      .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.productId, pid), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false)))
+      .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.productId, pid), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false), eq(manufacturedItems.revisionStatus, 'approved')))
       .orderBy(asc(manufacturedItems.createdAt));
     return selectBomForDate(rows, targetDate);
   };
@@ -142,7 +142,7 @@ export async function resolveSpecForProduct(db: Db, workspaceId: string, product
         createdAt: manufacturedItems.createdAt,
       })
       .from(manufacturedItems)
-      .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.id, setting.defaultItemId), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false)))
+      .where(and(eq(manufacturedItems.workspaceId, workspaceId), eq(manufacturedItems.id, setting.defaultItemId), eq(manufacturedItems.mode, 'assembly'), isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false), eq(manufacturedItems.revisionStatus, 'approved')))
       .limit(1);
     if (spec && selectBomForDate([spec], targetDate)) return { itemId: spec.id, productId: rootId, rootProductId: rootId, inherited: isVariant };
   }

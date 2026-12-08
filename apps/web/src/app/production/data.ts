@@ -45,6 +45,9 @@ export interface Item {
   id: string;
   code: string;
   revision: string;
+  revisionStatus?: 'draft' | 'review' | 'approved' | 'archived';
+  ecnNumber?: string;
+  ecnNote?: string;
   name: string;
   kind: 'product' | 'semi';
   /** Вид спецификации: сборка (изделие из материалов) или разборка (исходный товар делится на выходные продукты) */

@@ -519,11 +519,15 @@ export interface SupplierApplyPreview {
   kindId: string;
   kindName: string;
   date: string;
+  writableCount: number;
+  warningsCount: number;
+  warnings: SupplierApplyItem[];
   items: SupplierApplyItem[];
 }
 
 /** План записи: только matched-строки; товар в файле дважды — действует последняя строка. skipped/unmatched/conflict не пишутся */
-async function planApply(db: Db, price: SupplierPrice): Promise<SupplierApplyPreview> {
+async function planApply(db: Db, price: SupplierPrice, opts: { includeCurrent?: boolean } = {}): Promise<SupplierApplyPreview> {
+  const includeCurrent = opts.includeCurrent ?? true;
   const ws = price.workspaceId;
   const [kind] = await db.select().from(priceKinds).where(and(eq(priceKinds.workspaceId, ws), eq(priceKinds.id, price.kindId)));
   if (!kind) throw new DomainError(404, 'not_found', 'price kind not found');
@@ -535,16 +539,17 @@ async function planApply(db: Db, price: SupplierPrice): Promise<SupplierApplyPre
   const last = new Map<string, SupplierPriceLine>();
   for (const l of matched) if (l.productId && hasLinePrice(l)) last.set(l.productId, l);
   const ids = [...last.keys()];
-  // пачки по 5000 id — предел параметров запроса; «было» — resolvePrices пачкой на каждые 5000 товаров
+  // пачки по 5000 id — предел параметров запроса; «было» — resolvePrices только когда нужны текущие цены (не при summary/apply)
   const info = new Map<string, { id: string; name: string; vatRate: string; unitCode: string }>();
   const current = new Map<string, { price: string | null }>();
   for (let i = 0; i < ids.length; i += 5000) {
     const part = ids.slice(i, i + 5000);
     for (const p of await db.select({ id: products.id, name: products.name, vatRate: products.vatRate, unitCode: products.unitCode }).from(products).where(and(eq(products.workspaceId, ws), inArray(products.id, part)))) info.set(p.id, p);
-    for (const [k, v] of await resolvePrices(db, ws, kind.id, part, price.date)) current.set(k, v);
+    if (includeCurrent) for (const [k, v] of await resolvePrices(db, ws, kind.id, part, price.date)) current.set(k, v);
   }
   const packs = await productUnitsOf(db, ids);
   const items: SupplierApplyItem[] = [];
+  const warnings: SupplierApplyItem[] = [];
   for (const l of [...last.values()].sort((a, b) => a.rowNo - b.rowNo)) {
     const p = info.get(l.productId!);
     if (!p) continue;
@@ -552,14 +557,17 @@ async function planApply(db: Db, price: SupplierPrice): Promise<SupplierApplyPre
     const picked = pickSupplierLinePrice(l, kind.includesVat, p.vatRate);
     const next = u.factor === null ? null : picked;
     const warning = picked === null ? 'vat_rate_none' : u.factor === null ? 'unit_unknown' : null;
-    items.push({ lineId: l.id, rowNo: l.rowNo, productId: p.id, productName: p.name, article: l.article, current: current.get(p.id)?.price ?? null, next, unitCode: u.unitCode, unitFactor: u.factor, baseUnitCode: p.unitCode, nextBase: next !== null && u.factor ? basePriceOf(next, u.factor) : null, warning });
+    const row: SupplierApplyItem = { lineId: l.id, rowNo: l.rowNo, productId: p.id, productName: p.name, article: l.article, current: current.get(p.id)?.price ?? null, next, unitCode: u.unitCode, unitFactor: u.factor, baseUnitCode: p.unitCode, nextBase: next !== null && u.factor ? basePriceOf(next, u.factor) : null, warning };
+    items.push(row);
+    if (warning) warnings.push(row);
   }
-  return { priceId: price.id, kindId: kind.id, kindName: kind.name, date: price.date, items };
+  return { priceId: price.id, kindId: kind.id, kindName: kind.name, date: price.date, writableCount: items.length - warnings.length, warningsCount: warnings.length, warnings: warnings.slice(0, 20), items };
 }
 
-/** Сводка «было → стало» по сопоставленным строкам черновика; ничего не пишет */
-export async function previewSupplierPriceApply(db: Db, workspaceId: string, priceId: string): Promise<SupplierApplyPreview> {
-  return planApply(db, await loadDraft(db, workspaceId, priceId));
+/** Сводка «было → стало» по сопоставленным строкам черновика; при summaryOnly=true не шлёт десятки тысяч строк на клиент */
+export async function previewSupplierPriceApply(db: Db, workspaceId: string, priceId: string, opts: { summaryOnly?: boolean } = {}): Promise<SupplierApplyPreview> {
+  const plan = await planApply(db, await loadDraft(db, workspaceId, priceId), { includeCurrent: !opts.summaryOnly });
+  return opts.summaryOnly ? { ...plan, items: [] } : plan;
 }
 
 /** Применяет цены: запись product_prices по виду цен поставщика на дату действия (document_id NULL; прежняя ручная запись
@@ -570,7 +578,7 @@ export async function applySupplierPrice(db: Db, actor: Actor, priceId: string, 
   const current = await loadDraft(db, ws, priceId);
   if (opts.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(opts.date)) throw new DomainError(422, 'supplier_price_date_invalid', 'Price date must be YYYY-MM-DD');
   const price = opts.date ? { ...current, date: opts.date } : current;
-  const plan = await planApply(db, price);
+  const plan = await planApply(db, price, { includeCurrent: false });
   const skipped = plan.items.filter(i => i.next === null);
   // строки, сопоставленные при загрузке по артикулу, упаковку ещё не завели: единица прайса с коэффициентом — упаковка товара
   await ensureProductUnits(db, ws, plan.items.flatMap(i => (i.next !== null && i.unitCode && i.unitFactor ? [{ productId: i.productId, unitCode: i.unitCode, factor: i.unitFactor }] : [])));

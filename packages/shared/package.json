@@ -10,7 +10,7 @@
     "./spreadsheet-export": "./src/spreadsheet-export.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "bun check -p ."
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4",

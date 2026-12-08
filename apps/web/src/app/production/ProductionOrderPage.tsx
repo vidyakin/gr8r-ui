@@ -20,6 +20,7 @@ import { useOrderOperations, usePieceworkApi, type AssignmentRow } from './piece
 import { OperationJobsTab } from './OperationJobsTab';
 import { useDocumentResources, usePlanningApi, useResources } from './planning-data';
 import { MaterialStockBlock, ReserveDialog, StockToggle, SupplyButtons } from './material-stock';
+import { OrderDrawingsBar } from './OrderDrawingsBar';
 import type { MaterialCoverageRow } from './orders-data';
 import { DocTabs } from '../docs/doc-tabs';
 import { ProductField } from '../docs/position-field';
@@ -265,6 +266,7 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
           </DialogContent>
         </Dialog>
       )}
+      <OrderDrawingsBar itemIds={order.items.map(i => i.itemId)} items={snap.data?.items ?? []} />
       <DocTabs
         label={t('docs.tabsLabel')}
         tabs={[

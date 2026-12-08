@@ -1303,6 +1303,13 @@
       "when": 1800241200000,
       "tag": "0196_intercompany",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1800327600000,
+      "tag": "0197_plm_revision_lifecycle",
+      "breakpoints": true
     }
   ]
 }

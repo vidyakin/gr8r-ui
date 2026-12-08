@@ -112,3 +112,29 @@ export const plmBatchesQuery = listQuery.pick({ limit: true, offset: true }).ext
 });
 export const plmLinksQuery = listQuery.pick({ limit: true, offset: true }).extend({ source: id.optional() });
 export const plmTemplateQuery = z.object({ format: z.enum(['json', 'xlsx']).default('xlsx') });
+
+/** Создание новой ревизии спецификации (копирование изделия и строк BOM) */
+export const plmNewRevisionBody = z.strictObject({
+  revision: z.string().trim().min(1).max(64),
+  ecnNumber: z.string().trim().max(120).default(''),
+  ecnNote: z.string().trim().max(2000).default(''),
+  revisionStatus: z.enum(['draft', 'review', 'approved']).default('draft'),
+  copyAttachments: z.boolean().default(false),
+});
+export type PlmNewRevisionBody = z.infer<typeof plmNewRevisionBody>;
+
+/** Сравнение двух ревизий спецификации */
+export const plmCompareQuery = z.object({
+  otherId: uuid,
+});
+
+/** Обратный Read-API для внешних PLM/CAD: материалы, остатки, цены и аналоги */
+export const plmMaterialsQuery = z.object({
+  q: z.string().trim().max(200).optional(),
+  sku: z.string().trim().max(100).optional(),
+  warehouseId: uuid.optional(),
+  inStockOnly: z.coerce.boolean().default(false),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+export type PlmMaterialsQuery = z.infer<typeof plmMaterialsQuery>;

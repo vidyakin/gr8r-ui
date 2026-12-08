@@ -1,6 +1,6 @@
 /* zod-схемы производства: участки, продукция (изделия и полуфабрикаты), строки спецификации, настройки. */
 import { z } from 'zod';
-import { BOM_KINDS, DEFECT_MODES, MANUFACTURED_KINDS, MATERIAL_PRICE_SOURCES, NEEDS_METHODS, OPERATION_RATE_UNITS, PARAM_TYPES, PLAN_STEPS, PLAN_STATUSES, REPLENISHMENT_MODES, SEMI_MODES, SPEC_MODES, MATERIAL_MODES, STOCK_REPLENISHMENT, WASTE_PRICE_SOURCES, WASTE_VALUATION } from '../constants';
+import { BOM_KINDS, DEFECT_MODES, MANUFACTURED_KINDS, MATERIAL_PRICE_SOURCES, NEEDS_METHODS, OPERATION_RATE_UNITS, PARAM_TYPES, PLAN_STEPS, PLAN_STATUSES, REPLENISHMENT_MODES, REVISION_STATUSES, SEMI_MODES, SPEC_MODES, MATERIAL_MODES, STOCK_REPLENISHMENT, WASTE_PRICE_SOURCES, WASTE_VALUATION } from '../constants';
 import { MATERIAL_OWNERS } from '../documents';
 import { CALENDAR_KINDS, LOAD_ROW_TYPES } from '../planning';
 import { PARAM_KEY_RE } from '../parameters';
@@ -86,6 +86,9 @@ export const itemCreate = z.object({
   id: clientId,
   code: z.string().trim().max(32).default(''),
   revision: z.string().trim().max(64).default(''),
+  revisionStatus: z.enum(REVISION_STATUSES).default('approved'),
+  ecnNumber: z.string().trim().max(120).default(''),
+  ecnNote: z.string().trim().max(2000).default(''),
   name: shortText,
   kind: z.enum(MANUFACTURED_KINDS).default('product'),
   /** Вид спецификации: сборка (изделие из материалов) или разборка (исходный товар делится на выходные продукты) */
