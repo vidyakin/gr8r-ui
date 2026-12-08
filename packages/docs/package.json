@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "bun check -p ."
   },
   "dependencies": {
     "marked": "^16.4.0"

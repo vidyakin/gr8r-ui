@@ -406,3 +406,70 @@ export function mappingPatch(item: PlmRef, choice: PlmMappingChoice, unitFactor?
 /** Коэффициент пересчёта: пусто — допустимо (пересчёт не нужен), иначе положительное число до 6 знаков — правила plmMappingsPatch */
 export const plmFactorProblem = (value: string) =>
   !!value.trim() && (!/^\d{1,12}(?:\.\d{1,6})?$/.test(value.trim()) || Number(value) <= 0);
+
+/* ---------- ревизии и сравнение спецификаций ---------- */
+
+export interface RevisionBrief {
+  id: string;
+  code: string;
+  revision: string;
+  revisionStatus: 'draft' | 'review' | 'approved' | 'archived';
+  ecnNumber: string;
+  ecnNote: string;
+  name: string;
+}
+
+export interface RevisionCompareResult {
+  left: RevisionBrief;
+  right: RevisionBrief;
+  headerChanges: { field: string; before: string | null; after: string | null }[];
+  lines: {
+    status: 'added' | 'removed' | 'changed';
+    kind: string;
+    title: string;
+    stageName: string | null;
+    before: Record<string, string | null> | null;
+    after: Record<string, string | null> | null;
+    changedFields: string[];
+  }[];
+  summary: { added: number; removed: number; changed: number; unchanged: number; headerChanged: number };
+}
+
+export function useCreateItemRevision() {
+  const ws = useWsId();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { itemId: string; revision: string; ecnNumber: string; ecnNote: string; revisionStatus: 'draft' | 'review' | 'approved' }) =>
+      ok<{ item: { id: string; revision: string }; linesCopied: number }>(
+        apiFor(ws).plm.items[':id']['new-revision'].$post({
+          param: { id: vars.itemId },
+          json: {
+            revision: vars.revision,
+            ecnNumber: vars.ecnNumber,
+            ecnNote: vars.ecnNote,
+            revisionStatus: vars.revisionStatus,
+            copyAttachments: false,
+          },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['ws', ws, 'production'] });
+    },
+  });
+}
+
+export function useCompareRevisions(leftId: string | undefined, rightId: string | undefined) {
+  const ws = useWsId();
+  const enabled = useModuleReady('plm') && !!leftId && !!rightId && leftId !== rightId;
+  return useQuery({
+    queryKey: ['ws', ws, 'plm', 'compare', leftId, rightId],
+    enabled,
+    queryFn: () =>
+      ok<RevisionCompareResult>(
+        apiFor(ws).plm.items[':id'].compare.$get({
+          param: { id: leftId! },
+          query: { otherId: rightId! },
+        }),
+      ),
+  });
+}

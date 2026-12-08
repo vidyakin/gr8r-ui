@@ -3,8 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { ZodError } from 'zod';
-import { applyPlmBatch, deletePlmLink, getPlmBatch, listPlmBatches, listPlmLinks, rejectPlmBatch, stagePlmBatch, updatePlmMappings } from '@erp/db';
-import { idParam, plmBatchesQuery, plmLinksQuery, plmMappingsPatch, plmTemplateQuery } from '@erp/shared';
+import { applyPlmBatch, compareItemRevisions, createItemRevision, deletePlmLink, getPlmBatch, listPlmBatches, listPlmLinks, readPlmMaterials, rejectPlmBatch, stagePlmBatch, updatePlmMappings } from '@erp/db';
+import { idParam, plmBatchesQuery, plmCompareQuery, plmLinksQuery, plmMappingsPatch, plmMaterialsQuery, plmNewRevisionBody, plmTemplateQuery } from '@erp/shared';
 import { buildPlmJsonTemplate, buildPlmXlsxTemplate, parsePlmJson, parsePlmUpload, PLM_UPLOAD_MAX_BYTES, PlmParseError } from '@erp/shared/plm-upload';
 import { ctxOf, validationHook } from '../crud';
 import { AppError } from '../errors';
@@ -75,4 +75,10 @@ export const plmRoutes = new Hono<AppEnv>()
   .get('/links', zValidator('query', plmLinksQuery, validationHook), async c =>
     c.json(await listPlmLinks(c.var.db, c.var.workspaceId, c.req.valid('query'))))
   .delete('/links/:id', write, zValidator('param', idParam, validationHook), async c =>
-    c.json(await deletePlmLink(c.var.db, actorOf(c), c.req.valid('param').id)));
+    c.json(await deletePlmLink(c.var.db, actorOf(c), c.req.valid('param').id)))
+  .post('/items/:id/new-revision', write, zValidator('param', idParam, validationHook), zValidator('json', plmNewRevisionBody, validationHook), async c =>
+    c.json(await createItemRevision(c.var.db, actorOf(c), c.req.valid('param').id, c.req.valid('json')), 201))
+  .get('/items/:id/compare', zValidator('param', idParam, validationHook), zValidator('query', plmCompareQuery, validationHook), async c =>
+    c.json(await compareItemRevisions(c.var.db, c.var.workspaceId, c.req.valid('param').id, c.req.valid('query').otherId)))
+  .get('/materials', zValidator('query', plmMaterialsQuery, validationHook), async c =>
+    c.json(await readPlmMaterials(c.var.db, c.var.workspaceId, c.req.valid('query'))));

@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "bun check -p ."
   },
   "dependencies": {
     "@erp/db": "workspace:*",

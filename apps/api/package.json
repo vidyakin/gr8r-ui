@@ -5,12 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/app.ts",
-    "./client": "./src/client.ts"
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./src/client.ts"
+    }
   },
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "build:types": "tsc -p tsconfig.client.json",
+    "typecheck": "bun check -p ."
   },
   "dependencies": {
     "@erp/db": "workspace:*",

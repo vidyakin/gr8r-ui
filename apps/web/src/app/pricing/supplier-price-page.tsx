@@ -384,12 +384,9 @@ function ApplyDialog({ price, leftCount, onClose, onApplied }: { price: Supplier
   const preview = useSupplierApplyPreview(price.id, true);
   const [date, setDate] = React.useState(price.date);
   const [busy, setBusy] = React.useState(false);
-  const items = preview.data?.items ?? [];
-  const warnings = items.filter(i => i.warning);
-  const writable = items.filter(i => !i.warning);
-  // цена за упаковку — колонка «за базовую единицу» справочно (1500 ₽/ящ → 15 ₽/шт)
-  const hasPacks = writable.some(i => i.unitCode);
-  const units = useUnits();
+  const writableCount = preview.data?.writableCount ?? 0;
+  const warningsCount = preview.data?.warningsCount ?? 0;
+  const warnings = preview.data?.warnings ?? [];
 
   const apply = async () => {
     setBusy(true);
@@ -407,7 +404,7 @@ function ApplyDialog({ price, leftCount, onClose, onApplied }: { price: Supplier
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
       <DialogContent
-        size="lg"
+        size="md"
         title={t('supplierPrices.page.applyTitle')}
         description={preview.data ? t('supplierPrices.page.applyKind', { name: preview.data.kindName }) : undefined}
         footer={
@@ -416,7 +413,7 @@ function ApplyDialog({ price, leftCount, onClose, onApplied }: { price: Supplier
             <DialogClose asChild>
               <Button variant="ghost">{t('pricing.cancel')}</Button>
             </DialogClose>
-            <Button variant="primary" loading={busy} disabled={!writable.length || !date} onClick={() => void apply()}>
+            <Button variant="primary" loading={busy} disabled={!writableCount || !date} onClick={() => void apply()}>
               {t('supplierPrices.page.applyConfirm')}
             </Button>
           </>
@@ -432,51 +429,16 @@ function ApplyDialog({ price, leftCount, onClose, onApplied }: { price: Supplier
             <Alert tone="danger">{errorMessage(preview.error)}</Alert>
           ) : (
             <>
-              <div style={{ fontWeight: 500 }}>{t('supplierPrices.page.applySummary', { n: fmtNumber(writable.length) })}</div>
-              {!items.length && <p className="faint">{t('supplierPrices.page.noChange')}</p>}
-              {!!warnings.length && (
-                <Alert tone="warn" title={t('supplierPrices.page.warnTitle', { n: warnings.length })}>
+              <div style={{ fontWeight: 500 }}>{t('supplierPrices.page.applySummary', { n: fmtNumber(writableCount) })}</div>
+              {writableCount === 0 && warningsCount === 0 && <p className="faint">{t('supplierPrices.page.noChange')}</p>}
+              {warningsCount > 0 && (
+                <Alert tone="warn" title={t('supplierPrices.page.warnTitle', { n: warningsCount })}>
                   {warnings.slice(0, 10).map(w => (
                     <div key={w.lineId}>{t(w.warning === 'unit_unknown' ? 'supplierPrices.page.warnUnit' : 'supplierPrices.page.warnVat', { row: w.rowNo, name: w.productName })}</div>
                   ))}
                 </Alert>
               )}
               {leftCount > 0 && <Alert tone="info">{t('supplierPrices.page.warnLeft', { n: fmtNumber(leftCount) })}</Alert>}
-              {!!writable.length && (
-                <div style={{ overflow: 'auto', maxHeight: 340, border: '1px solid var(--border)', borderRadius: 6 }}>
-                  <table className="dtbl" aria-label={t('supplierPrices.page.applyTitle')}>
-                    <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)' }}>
-                      <tr>
-                        <th>{t('supplierPrices.page.colName')}</th>
-                        <th style={{ width: 110, textAlign: 'right' }}>{t('supplierPrices.page.colWas')}</th>
-                        <th style={{ width: 130, textAlign: 'right' }}>{t('supplierPrices.page.colNow')}</th>
-                        {hasPacks && <th style={{ width: 120, textAlign: 'right' }}>{t('supplierPrices.page.colBase')}</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {writable.map(i => (
-                        <tr key={i.lineId}>
-                          <td>
-                            {i.productName}
-                            <div className="faint" style={{ fontSize: 11.5 }}>
-                              {i.article}
-                            </div>
-                          </td>
-                          <td style={{ textAlign: 'right' }} className="muted">
-                            {i.current === null ? '—' : fmtAmount(i.current)}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 500 }}>{i.next === null ? '—' : i.unitCode ? t('supplierPrices.page.perUnit', { price: fmtAmount(i.next), unit: unitSymbol(units.data, i.unitCode) }) : fmtAmount(i.next)}</td>
-                          {hasPacks && (
-                            <td style={{ textAlign: 'right' }} className="muted">
-                              {i.unitCode && i.nextBase !== null ? t('supplierPrices.page.perUnit', { price: fmtAmount(i.nextBase), unit: unitSymbol(units.data, i.baseUnitCode) }) : ''}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </>
           )}
         </div>

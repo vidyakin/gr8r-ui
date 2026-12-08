@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "bun --filter @erp/api build:types && bun check -p . && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "typecheck": "bun --filter @erp/api build:types && bun check -p ."
   },
   "dependencies": {
     "@erp/api": "workspace:*",

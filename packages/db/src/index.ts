@@ -36,6 +36,8 @@ export * from './modules';
 export * from './automations';
 export * from './production';
 export * from './plm-import';
+export * from './plm-revisions';
+export * from './plm-read';
 export * from './tolling';
 export * from './specs';
 export * from './variants';

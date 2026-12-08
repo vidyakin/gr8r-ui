@@ -5,7 +5,7 @@ import { withPrintCsp } from '@/lib/print-csp';
 import * as React from 'react';
 import { handleNumericArrow } from '@/lib/numeric-step';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowDown, ArrowUp, Boxes, ChevronRight, CircleAlert, Ellipsis, ExternalLink, GripVertical, Layers, Package, Pencil, Plus, Printer, Recycle, Trash2, Wrench } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, ChevronRight, CircleAlert, Ellipsis, ExternalLink, FileText, GitBranch, GitCompareArrows, GripVertical, Layers, Package, Pencil, Plus, Printer, Recycle, Trash2, Wrench } from 'lucide-react';
 import { dec, div, fmt, mul, type CostLine, type CostNode } from '@erp/shared';
 import { Alert, Badge, Button, ConfirmDialog, EmptyState, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton, toast } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,9 @@ import { ParamEditor } from './params-editor';
 import { ItemProductField } from './item-product';
 import { DateInput } from '@/components/erp/date-picker';
 import { NumberField } from '@/components/erp/number-field';
+import { AttachmentsPanel } from '@/components/erp/attachments-panel';
+import { NewRevisionDialog } from './NewRevisionDialog';
+import { RevisionCompareDialog } from './RevisionCompareDialog';
 
 const trimZeros = (s: string) => (s.includes('.') ? s.replace(/\.?0+$/, '') : s);
 const qtyText = (v: string) => trimZeros(Number(v).toFixed(3));
@@ -193,6 +196,8 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
   const [dialog, setDialog] = React.useState<{ kind: BomLine['kind']; line?: BomLine } | null>(null);
   const [removing, setRemoving] = React.useState<BomLine | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [newRevOpen, setNewRevOpen] = React.useState(false);
+  const [compareOpen, setCompareOpen] = React.useState(false);
   const [needOn, setNeedOn] = React.useState(false);
   const [needQty, setNeedQty] = React.useState('1');
   const [open, setOpen] = React.useState<Set<string>>(() => new Set(item.lines.filter(l => l.kind === 'semi').map(l => l.id)));
@@ -456,12 +461,51 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           <input type="checkbox" aria-label={tt('production.item.bomInvalid')} checked={!!item.isInvalid} disabled={!canWrite} onChange={e => m.updateItem.mutate({ id: item.id, patch: { isInvalid: e.currentTarget.checked } })} />
         </label>
         </div>
-        {(plm || !!item.revision) && (
-          <div className="bom-params-row r2">
+        {(plm || !!item.revision || !!item.ecnNumber || (item.revisionStatus && item.revisionStatus !== 'approved')) && (
+          <div className="bom-params-row r2" style={{ alignItems: 'end' }}>
             <label>
               <span className="label">{tt('production.plm.revision')}</span>
               <ParamInput label={tt('production.plm.revision')} value={item.revision ?? ''} maxLength={64} disabled={!canWrite} onCommit={revision => m.updateItem.mutate({ id: item.id, patch: { revision } })} />
             </label>
+            <label>
+              <span className="label">{tt('plm.revisions.statusLabel')}</span>
+              <select
+                className="select"
+                aria-label={tt('plm.revisions.statusLabel')}
+                value={item.revisionStatus ?? 'approved'}
+                disabled={!canWrite}
+                onChange={e => m.updateItem.mutate({ id: item.id, patch: { revisionStatus: e.target.value } })}
+              >
+                <option value="draft">{tt('plm.revisions.status.draft')}</option>
+                <option value="review">{tt('plm.revisions.status.review')}</option>
+                <option value="approved">{tt('plm.revisions.status.approved')}</option>
+                <option value="archived">{tt('plm.revisions.status.archived')}</option>
+              </select>
+            </label>
+            <label>
+              <span className="label">{tt('plm.revisions.ecnNumber')}</span>
+              <ParamInput label={tt('plm.revisions.ecnNumber')} value={item.ecnNumber ?? ''} maxLength={120} disabled={!canWrite} onCommit={ecnNumber => m.updateItem.mutate({ id: item.id, patch: { ecnNumber } })} />
+            </label>
+            <label style={{ gridColumn: 'span 2' }}>
+              <span className="label">{tt('plm.revisions.ecnNote')}</span>
+              <ParamInput label={tt('plm.revisions.ecnNote')} value={item.ecnNote ?? ''} maxLength={2000} disabled={!canWrite} onCommit={ecnNote => m.updateItem.mutate({ id: item.id, patch: { ecnNote } })} />
+            </label>
+            {plm && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {canWrite && (
+                  <Button size="sm" variant="secondary" onClick={() => setNewRevOpen(true)}>
+                    <GitBranch size={13} />
+                    {tt('plm.revisions.newBtn')}
+                  </Button>
+                )}
+                {snap.items.length > 1 && (
+                  <Button size="sm" variant="secondary" onClick={() => setCompareOpen(true)}>
+                    <GitCompareArrows size={13} />
+                    {tt('plm.revisions.compareBtn')}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -794,7 +838,32 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         </section>
       )}
 
+      {plm && (
+        <section className="panel" style={{ padding: 14, marginTop: 12 }} aria-label={tt('plm.revisions.drawingsTitle')}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+            <FileText size={15} className="muted" />
+            <span className="label">{tt('plm.revisions.drawingsTitle')}</span>
+            {item.revision && <Badge tone="neutral">{item.revision}</Badge>}
+          </div>
+          <AttachmentsPanel entityType="manufactured_item" entityId={item.id} readOnly={!canWrite} />
+        </section>
+      )}
+
       {dialog && <LineDialog kind={dialog.kind} item={item} line={dialog.line} snap={snap} m={m} onClose={() => setDialog(null)} />}
+      {plm && (
+        <>
+          <NewRevisionDialog item={item} open={newRevOpen} onOpenChange={setNewRevOpen} onCreated={newId => navigate(`/production/${newId}`)} />
+          <RevisionCompareDialog
+            item={item}
+            siblings={[
+              ...snap.items.filter(x => x.id !== item.id && ((item.code && x.code === item.code) || (item.productId && x.productId === item.productId))),
+              ...snap.items.filter(x => x.id !== item.id && !((item.code && x.code === item.code) || (item.productId && x.productId === item.productId))),
+            ]}
+            open={compareOpen}
+            onOpenChange={setCompareOpen}
+          />
+        </>
+      )}
       <ConfirmDialog
         open={!!removing}
         onOpenChange={o => !o && setRemoving(null)}

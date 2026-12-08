@@ -114,6 +114,12 @@ export const manufacturedItems = pgTable(
     workspaceId: wsCol(),
     code: text('code').notNull().default(''),
     revision: text('revision').notNull().default(''),
+    /** Жизненный цикл ревизии спецификации (PLM ECN): draft → review → approved → archived */
+    revisionStatus: text('revision_status', { enum: ['draft', 'review', 'approved', 'archived'] }).notNull().default('approved'),
+    /** Номер извещения об изменении (ИИ / ECN) */
+    ecnNumber: text('ecn_number').notNull().default(''),
+    /** Причина / описание изменения по извещению */
+    ecnNote: text('ecn_note').notNull().default(''),
     name: text('name').notNull(),
     /** product — изделие на продажу, semi — полуфабрикат (на уровне данных различий нет: любой элемент можно включить в другой) */
     kind: text('kind', { enum: ['product', 'semi'] }).notNull().default('product'),
@@ -150,6 +156,7 @@ export const manufacturedItems = pgTable(
     foreignKey({ columns: [t.workspaceId, t.productionKindId], foreignColumns: [productionKinds.workspaceId, productionKinds.id], name: 'manufactured_items_kind_fk' }),
     foreignKey({ columns: [t.workspaceId, t.unitCode], foreignColumns: [units.workspaceId, units.code], name: 'manufactured_items_unit_fk' }),
     check('manufactured_items_kind_chk', sql`${t.kind} in ('product','semi')`),
+    check('manufactured_items_revision_status_chk', sql`${t.revisionStatus} in ('draft','review','approved','archived')`),
     check('manufactured_items_mode_chk', sql`${t.mode} in ('assembly','disassembly')`),
     check('manufactured_items_batch_chk', sql`${t.batchQty} > 0 and ${t.overheadPct} >= 0`),
     check('manufactured_items_lead_chk', sql`${t.leadDays} >= 0`),

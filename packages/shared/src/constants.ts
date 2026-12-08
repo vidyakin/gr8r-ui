@@ -129,6 +129,9 @@ export type BomKind = (typeof BOM_KINDS)[number];
     на их учётную стоимость */
 export const BOM_KIND_LABELS: Record<BomKind, string> = { material: 'Material', semi: 'Semi-finished product', work: 'Work operation', expense: 'Expense', output: 'Output', waste: 'Waste' };
 export const MANUFACTURED_KINDS = ['product', 'semi'] as const;
+/** Жизненный цикл ревизии спецификации (PLM / ECN) */
+export const REVISION_STATUSES = ['draft', 'review', 'approved', 'archived'] as const;
+export type RevisionStatus = (typeof REVISION_STATUSES)[number];
 
 /** Стоимость возвратных отходов в шапке выпуска: zero — приходуются по 0, себестоимость продукции не меняется;
     accounting — приходуются по учётной цене и уменьшают себестоимость продукции */

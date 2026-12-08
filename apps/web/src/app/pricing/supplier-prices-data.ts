@@ -95,6 +95,9 @@ export interface SupplierApplyPreview {
   kindId: string;
   kindName: string;
   date: string;
+  writableCount: number;
+  warningsCount: number;
+  warnings: SupplierApplyItem[];
   items: SupplierApplyItem[];
 }
 export interface SupplierApplyResult {
@@ -119,7 +122,7 @@ export function useSupplierPriceDetail(id: string | undefined) {
 }
 export function useSupplierApplyPreview(id: string, enabled: boolean) {
   const ws = useWsId();
-  return useQuery({ queryKey: supplierPricesKey(ws, 'apply-preview', id), enabled, gcTime: 0, queryFn: () => call<SupplierApplyPreview>(ws, 'GET', `/pricing/supplier-prices/${id}/preview-apply`) });
+  return useQuery({ queryKey: supplierPricesKey(ws, 'apply-preview', id), enabled, gcTime: 0, queryFn: () => call<SupplierApplyPreview>(ws, 'GET', `/pricing/supplier-prices/${id}/preview-apply?summary=1`) });
 }
 
 /** Мутации: multipart без JSON-заголовка, остальное — обычный call */

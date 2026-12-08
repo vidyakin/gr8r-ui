@@ -7,7 +7,7 @@ import { DomainError } from './errors';
 import { recordEvent } from './events';
 import { attachmentKey, getFileStore, sha256Hex, storageSettings, type FileStore } from './file-store';
 import { assertLimit } from './licensing';
-import { attachments, attachmentVersions, companies, contacts, contracts, deals, docTemplates, documents, emailMessages, mailboxes, leads, products, projectMembers, projects, supplierPrices, tasks, unitDefects, workspaces } from './schema';
+import { attachments, attachmentVersions, companies, contacts, contracts, deals, docTemplates, documents, emailMessages, mailboxes, manufacturedItems, leads, products, projectMembers, projects, supplierPrices, tasks, unitDefects, workspaces } from './schema';
 
 export type Attachment = typeof attachments.$inferSelect;
 export type AttachmentVersion = typeof attachmentVersions.$inferSelect;
@@ -59,6 +59,7 @@ const RESOLVERS: Record<AttachmentEntityType, Resolver> = {
   },
   lead: (db, a, id) => plain(db, a, db.select({ id: leads.id }).from(leads).where(and(eq(leads.id, id), eq(leads.workspaceId, a.workspaceId)))),
   product: (db, a, id) => plain(db, a, db.select({ id: products.id }).from(products).where(and(eq(products.id, id), eq(products.workspaceId, a.workspaceId)))),
+  manufactured_item: (db, a, id) => plain(db, a, db.select({ id: manufacturedItems.id }).from(manufacturedItems).where(and(eq(manufacturedItems.id, id), eq(manufacturedItems.workspaceId, a.workspaceId)))),
   /** .docx-шаблон печати (задача 1195): права — как у шаблона, правка — автор или admin+ */
   doc_template: async (db, a, id) => {
     const [t] = await db.select({ authorId: docTemplates.authorId }).from(docTemplates).where(and(eq(docTemplates.id, id), eq(docTemplates.workspaceId, a.workspaceId)));

@@ -14,7 +14,7 @@
     "seed": "bun src/cli/seed.ts",
     "wipe": "bun src/cli/wipe.ts",
     "reset": "bun src/cli/reset.ts",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun check -p .",
     "tenant": "bun src/cli/tenant.ts"
   },
   "dependencies": {
