@@ -21,6 +21,7 @@ import { useBillingApi, useWorkspaceTimezone } from '../docs/billing-data';
 import { INDUSTRY_OPTIONS, type IndustryOption } from '@erp/shared';
 import { useIsAdmin } from '../catalog/data';
 import { PrefSelect, SRow, SettingsHead, Toggle } from './parts';
+import { WorkspaceBackupBlock } from './WorkspaceBackupBlock';
 import { LOCALES, getLocale, isLocale, setLocale, useT, type Locale } from '@/i18n';
 import { MemberPositions } from '../positions/MemberPositions';
 
@@ -172,6 +173,9 @@ export function WorkspaceSection({ title }: { title: string }) {
         </div>
       </form>
       <IndustryOptions />
+      {session.active?.role === 'owner' && (
+        <WorkspaceBackupBlock workspaceId={session.active.id} workspaceSlug={ws.url} />
+      )}
       {session.active?.role === 'owner' && (
         <div className="sblock">
         <h2 style={{ color: 'var(--red)' }}>{t('settings.workspace.dangerZone')}</h2>

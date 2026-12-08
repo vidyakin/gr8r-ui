@@ -10,7 +10,7 @@ import { useOrganizations, useCostItems } from '../docs/data';
 import { useWorkCenters } from '../catalog/data';
 import { fmtDate } from '../lib/dates';
 import { useEmployees, usePayrollApi, usePayrollKinds, usePayrollSettings, usePayslip, useReflections, useSettlementsReport, useSummaryReport, type Employee } from './data';
-import { DateInput } from '@/components/erp/date-picker';
+import { DateInput, MonthInput } from '@/components/erp/date-picker';
 import { ProfitRulesPanel } from './ProfitRulesPanel';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -97,9 +97,9 @@ function EmployeeCard({ e }: { e: Employee }) {
         </Field>
         <Field label={tt('payroll.employees.ndflRate')}>{p => <Input {...p} inputMode="decimal" value={draft.ndflRate} onChange={ev => setDraft({ ...draft, ndflRate: ev.target.value })} />}</Field>
         <Field label={tt('payroll.employees.card')}>{p => <Input {...p} value={draft.cardAccount} onChange={ev => setDraft({ ...draft, cardAccount: ev.target.value })} />}</Field>
-        <Field label={tt('payroll.employees.advanceAmount')}>{p => <Input {...p} inputMode="decimal" value={draft.advanceAmount} onChange={ev => setDraft({ ...draft, advanceAmount: ev.target.value })} />}</Field>
+        <Field label={tt('payroll.employees.advanceAmount')}>{p => <Input {...p} inputMode="decimal" decimals={2} value={draft.advanceAmount} onChange={ev => setDraft({ ...draft, advanceAmount: ev.target.value })} />}</Field>
         <Field label={tt('payroll.employees.advancePercent')}>{p => <Input {...p} inputMode="decimal" value={draft.advancePercent} onChange={ev => setDraft({ ...draft, advancePercent: ev.target.value })} />}</Field>
-        <Field label={tt('payroll.employees.hourlyRate')} hint={tt('payroll.employees.hourlyRateHint')}>{p => <Input {...p} inputMode="decimal" value={draft.hourlyRate} onChange={ev => setDraft({ ...draft, hourlyRate: ev.target.value })} />}</Field>
+        <Field label={tt('payroll.employees.hourlyRate')} hint={tt('payroll.employees.hourlyRateHint')}>{p => <Input {...p} inputMode="decimal" decimals={2} value={draft.hourlyRate} onChange={ev => setDraft({ ...draft, hourlyRate: ev.target.value })} />}</Field>
       </div>
       <table className="dtbl" aria-label={tt('payroll.employees.accruals')}>
         <thead>
@@ -281,7 +281,7 @@ export function PayrollReportsPage() {
           <p>{tt('payroll.reports.subtitle')}</p>
         </div>
       </div>
-      <section className="panel doc-head" aria-label={tt('payroll.period')}>
+      <section className="panel doc-head" style={{ margin: '0 var(--gutter) 12px', maxWidth: 960 }} aria-label={tt('payroll.period')}>
         <Field label={tt('payroll.reports.from')}>{p => <DateInput {...p} value={from} onChange={v => setFrom(v)} />}</Field>
         <Field label={tt('payroll.reports.to')}>{p => <DateInput {...p} value={to} onChange={v => setTo(v)} />}</Field>
       </section>
@@ -294,7 +294,7 @@ export function PayrollReportsPage() {
         </Tabs>
       </div>
       {tab === 'settlements' ? (
-        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px', maxWidth: 960 }}>
           <table className="dtbl" aria-label={tt('payroll.reports.settlements')}>
             <thead>
               <tr>
@@ -331,7 +331,7 @@ export function PayrollReportsPage() {
           </table>
         </div>
       ) : (
-        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px', maxWidth: 960 }}>
           <table className="dtbl" aria-label={tt('payroll.reports.byKind')}>
             <thead>
               <tr>
@@ -393,8 +393,8 @@ export function PayslipPage() {
         </div>
         <div className="acts"><Button onClick={() => void guarded(() => api.openPrint(`/payroll/payslip/print?period=${period}-01`))}>{tt('payroll.print')}</Button></div>
       </div>
-      <section className="panel doc-head" aria-label={tt('payroll.period')}>
-        <Field label={tt('payroll.period')}>{p => <Input {...p} type="month" value={period} onChange={e => setPeriod(e.target.value)} />}</Field>
+      <section className="panel doc-head" style={{ margin: '0 var(--gutter) 12px', maxWidth: 960 }} aria-label={tt('payroll.period')}>
+        <Field label={tt('payroll.period')}>{p => <MonthInput {...p} required value={period} onChange={setPeriod} />}</Field>
       </section>
       {q.isError ? (
         <EmptyState icon={<CircleAlert size={20} />} error title={tt('payroll.payslip.title')}>{errorMessage(q.error)}</EmptyState>
@@ -403,7 +403,7 @@ export function PayslipPage() {
       ) : !d || !d.items.length ? (
         <EmptyState icon={<Users size={20} />} title={tt('payroll.payslip.empty')} />
       ) : (
-        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px' }}>
+        <div className="table-wrap" style={{ padding: '8px var(--gutter) 24px', maxWidth: 960 }}>
           <table className="dtbl" aria-label={tt('payroll.payslip.title')}>
             <thead>
               <tr>

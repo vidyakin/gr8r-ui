@@ -5,7 +5,8 @@ import * as React from 'react';
 import { Link } from 'react-router';
 import { CalendarCheck, CircleAlert, Lock, RotateCcw } from 'lucide-react';
 import { monthRange } from '@erp/shared';
-import { Alert, Badge, Button, ConfirmDialog, EmptyState, Field, Input, Select, Skeleton, toast } from '@/components/ui';
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, Field, Select, Skeleton, toast } from '@/components/ui';
+import { MonthInput } from '@/components/erp/date-picker';
 import { useIsAdmin } from '../catalog/data';
 import { errorMessage } from '../data/api';
 import { useSession } from '../data/session';
@@ -60,7 +61,7 @@ export function MonthClosingPage() {
 
       <section className="panel plain" style={{ margin: '0 var(--gutter) 16px' }} aria-label={tt('production.closing.paramsAria')}>
         <div className="row" style={{ gap: 12, alignItems: 'flex-end' }}>
-          <Field label={tt('production.closing.month')}>{p => <Input {...p} type="month" value={month} onChange={e => setMonth(e.target.value || currentMonth())} />}</Field>
+          <Field label={tt('production.closing.month')}>{p => <MonthInput {...p} required value={month} onChange={v => setMonth(v || currentMonth())} />}</Field>
           <Field label={tt('production.closing.mode')}>
             {p => (
               <Select
@@ -76,7 +77,7 @@ export function MonthClosingPage() {
           </Field>
           {mode === 'period' && (
             <Field label={tt('production.closing.through')} hint={months.length > 1 ? tt('production.closing.monthsHint', { count: months.length }) : undefined}>
-              {p => <Input {...p} type="month" value={through} min={month} onChange={e => setThrough(e.target.value)} />}
+              {p => <MonthInput {...p} value={through} min={month} onChange={setThrough} />}
             </Field>
           )}
           <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>

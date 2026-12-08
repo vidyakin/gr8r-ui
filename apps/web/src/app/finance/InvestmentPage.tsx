@@ -379,7 +379,7 @@ export function InvestmentPage() {
                             </td>
                             <td>{k && <Badge tone={k === 'income' ? 'green' : 'gray'}>{tt(`finance.direction.${k === 'income' ? 'in' : 'out'}`)}</Badge>}</td>
                             <td className="r">
-                              <Input aria-label={tt('finance.field.amount')} inputMode="decimal" className="cell-input r" disabled={!planEditable || !canManage} value={canManage ? l.amount : t('finance.common.empty')} onChange={e => setLine(i, { amount: e.target.value })} />
+                              <Input aria-label={tt('finance.field.amount')} inputMode="decimal" decimals={2} className="cell-input r" disabled={!planEditable || !canManage} value={canManage ? l.amount : t('finance.common.empty')} onChange={e => setLine(i, { amount: e.target.value })} />
                             </td>
                             <td>
                               <Input aria-label={tt('finance.field.comment')} className="cell-input" disabled={!planEditable} value={l.comment} onChange={e => setLine(i, { comment: e.target.value })} />

@@ -7,7 +7,7 @@ import { zValidator } from '@hono/zod-validator';
 import { and, asc, eq, isNull, max, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { entities, fields, recordEvent, records, SYSTEM_TABLES } from '@erp/db';
-import { destroyQuery, entityCreate, entityQuery, entityUpdate, fieldCreate, fieldsReorder, fieldUpdate, keyFromName, uuid } from '@erp/shared';
+import { destroyQuery, entityAiCreateBody, entityAiDraftBody, entityCreate, entityQuery, entityUpdate, fieldCreate, fieldsReorder, fieldUpdate, keyFromName, uuid } from '@erp/shared';
 import { z } from 'zod';
 import { ctxOf, validationHook } from '../crud';
 import { AppError, badRequest, notFound } from '../errors';
@@ -15,6 +15,7 @@ import { requireRole } from '../middleware';
 import { buildIndex, dropIndex } from '../meta/indexes';
 import { hiddenFieldsOf } from '../field-access';
 import { loadEntity, loadFields, visibleFieldDefs } from '../meta/service';
+import { draftEntityWithAi } from '../meta/ai-generate';
 import type { AppEnv } from '../types';
 
 const admin = requireRole('admin');
@@ -63,6 +64,61 @@ export const entityRoutes = new Hono<AppEnv>()
     const [title] = await ctx.db.insert(fields).values({ workspaceId: ctx.workspaceId, entityId: row!.id, key: titleKey, name: body.titleFieldName, type: 'text', required: true, sortOrder: 0 }).returning();
     await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: 'entity.created', entity: 'entity', recordId: row!.id, actorId: ctx.memberId, payload: { key } });
     return c.json({ ...row!, fields: [title!] }, 201);
+  })
+  // ---- ИИ-конструктор сущностей: черновик по описанию и атомарное создание с полями ----
+  .post('/ai-draft', admin, zValidator('json', entityAiDraftBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const draft = await draftEntityWithAi({
+      db: ctx.db,
+      workspaceId: ctx.workspaceId,
+      txTimeoutMs: c.var.config.txTimeoutMs,
+      prompt: c.req.valid('json').prompt,
+    });
+    return c.json(draft);
+  })
+  .post('/ai-create', admin, zValidator('json', entityAiCreateBody, validationHook), async c => {
+    const ctx = ctxOf(c);
+    const body = c.req.valid('json');
+    const key = body.key ?? keyFromName(body.name, 'entity');
+    if (!/^[a-z][a-z0-9_]{1,31}$/.test(key)) throw badRequest('invalid_key', 'Cannot build an entity key from this name; pass "key" explicitly');
+    const [ord] = await ctx.db.select({ m: max(entities.sortOrder) }).from(entities);
+    const titleKey = keyFromName(body.titleFieldName, 'name');
+    const [row] = await ctx.db
+      .insert(entities)
+      .values({ workspaceId: ctx.workspaceId, key, name: body.name, kind: 'custom', icon: body.icon, titleField: titleKey, sortOrder: Math.max(10, Number(ord?.m ?? 0) + 1) })
+      .returning();
+    const [title] = await ctx.db
+      .insert(fields)
+      .values({ workspaceId: ctx.workspaceId, entityId: row!.id, key: titleKey, name: body.titleFieldName, type: 'text', required: true, sortOrder: 0 })
+      .returning();
+    const createdFields = [title!];
+    const usedKeys = new Set<string>([titleKey]);
+    let sort = 1;
+    for (const f of body.fields) {
+      const fKey = f.key ?? keyFromName(f.name);
+      if (usedKeys.has(fKey)) continue;
+      if ((f.type === 'ref' || f.type === 'refs') && f.options.refEntity) await loadEntity(ctx, f.options.refEntity);
+      const [frow] = await ctx.db
+        .insert(fields)
+        .values({
+          workspaceId: ctx.workspaceId,
+          entityId: row!.id,
+          key: fKey,
+          name: f.name,
+          type: f.type,
+          required: f.required,
+          unique: f.unique,
+          filterable: f.filterable,
+          options: f.options,
+          sortOrder: sort++,
+        })
+        .returning();
+      if (frow!.filterable) await buildIndex(ctx, frow!.id);
+      usedKeys.add(fKey);
+      createdFields.push(frow!);
+    }
+    await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, type: 'entity.created', entity: 'entity', recordId: row!.id, actorId: ctx.memberId, payload: { key, fieldsCount: createdFields.length, via: 'ai' } });
+    return c.json({ ...row!, fields: createdFields }, 201);
   })
   .patch('/:ref', admin, zValidator('param', refParam, validationHook), zValidator('json', entityUpdate, validationHook), async c => {
     const ctx = ctxOf(c);

@@ -325,17 +325,27 @@ export function readArchiveHeader(archive: string): TenantArchiveHeader {
   return header;
 }
 
-/** Загрузка архива с прежними id. Только под суперпользователем (ADMIN_DATABASE_URL, CLI): в одной транзакции с
+export interface ImportTenantOptions {
+  /** Заменить существующий воркспейс (удаляется внутри той же транзакции после валидации архива) */
+  replaceWorkspaceId?: string;
+  /** Гарантировать, что указанный пользователь получит роль owner в загруженном воркспейсе */
+  grantOwnerUserId?: string;
+}
+
+/** Загрузка архива с прежними id. Только под суперпользователем (ADMIN_DATABASE_URL): в одной транзакции с
     session_replication_role = replica — порядок таблиц и циклы ссылок не важны, триггеры не срабатывают.
     Пользователи сопоставляются по email; события помечаются обработанными, чтобы автоматизации не запустились повторно */
-export async function importTenant(adminSql: Sql, archive: string): Promise<TenantArchiveHeader> {
+export async function importTenant(adminSql: Sql, archive: string, opts: ImportTenantOptions = {}): Promise<TenantArchiveHeader> {
   const header = readArchiveHeader(archive);
   const current = schemaTag();
-  if (header.schema !== current) throw new Error(`Archive schema ${header.schema} does not match installation schema ${current}`);
+  if (header.schema !== current) throw new DomainError(422, 'archive_schema_mismatch', `Archive schema ${header.schema} does not match installation schema ${current}`);
   const lines = archive.split('\n').slice(1).filter(Boolean);
   await adminSql.begin(async tx => {
+    if (opts.replaceWorkspaceId) {
+      await tx`delete from workspaces where id = ${opts.replaceWorkspaceId}`;
+    }
     const [taken] = await tx`select id from workspaces where id = ${header.workspaceId} or lower(slug) = lower(${header.slug})`;
-    if (taken) throw new Error(`Workspace ${header.workspaceId} or address "${header.slug}" already exists`);
+    if (taken) throw new DomainError(409, 'workspace_exists', `Workspace ${header.workspaceId} or address "${header.slug}" already exists`);
     const known = new Set(['workspaces', ...(await tenantTables(tx))]);
     await tx`set local session_replication_role = replica`;
     await tx`create temp table tenant_user_map (old_id uuid primary key, new_id uuid not null) on commit drop`;
@@ -354,12 +364,27 @@ export async function importTenant(adminSql: Sql, archive: string): Promise<Tena
         );
         continue;
       }
-      if (!known.has(table)) throw new Error(`Unknown table "${table}" in archive`);
+      if (!known.has(table)) throw new DomainError(422, 'archive_unknown_table', `Unknown table "${table}" in archive`);
       await tx.unsafe(`insert into ${ident(table)} overriding system value select * from jsonb_populate_recordset(null::${ident(table)}, $1::jsonb)`, [rows]);
     }
     for (const r of await userRefColumns(tx)) {
       const scope = r.table === 'workspaces' ? 'id' : 'workspace_id';
       await tx.unsafe(`update ${ident(r.table)} t set ${ident(r.column)} = m.new_id from tenant_user_map m where t.${ident(r.column)} = m.old_id and m.new_id <> m.old_id and t.${scope} = $1`, [header.workspaceId]);
+    }
+    if (opts.grantOwnerUserId) {
+      const [u] = await tx`select id, email, name from users where id = ${opts.grantOwnerUserId}`;
+      if (u) {
+        const [mem] = await tx`select id from memberships where workspace_id = ${header.workspaceId} and user_id = ${u.id}`;
+        if (!mem) {
+          await tx`insert into memberships (workspace_id, user_id, role) values (${header.workspaceId}, ${u.id}, 'owner')`;
+        } else {
+          await tx`update memberships set role = 'owner' where workspace_id = ${header.workspaceId} and user_id = ${u.id}`;
+        }
+        const [prof] = await tx`select id from members where workspace_id = ${header.workspaceId} and user_id = ${u.id}`;
+        if (!prof) {
+          await tx`insert into members (workspace_id, user_id, email, name, role, status) values (${header.workspaceId}, ${u.id}, ${u.email}, ${u.name}, 'owner', 'active')`;
+        }
+      }
     }
     // Identity-колонки (seq событий): в другой установке счётчик может отставать от загруженных значений
     const identities = await tx`select c.relname as table, a.attname as column from pg_attribute a join pg_class c on c.oid = a.attrelid

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CircleAlert, FilePlus2, Plus, Trash2 } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, Field, IconButton, Input, Select, Skeleton, Tab, Tabs, TabsList, toast } from '@/components/ui';
+import { DocForm, DocHeader } from '@/components/erp/doc-form';
 import { fmtAmount, useT } from '@/i18n';
 import { errorMessage } from '../data/api';
 import { useCanWrite } from '../meta/custom-fields';
@@ -222,48 +223,51 @@ export function RequestPage() {
   const s = detail ? stateOf(detail) : 'draft';
 
   return (
-    <div className="page flush">
-      <div className="ph">
-        <div>
-          <h1>{detail?.number ?? tt('money.request.newTitle')}</h1>
-          <p>{tt('money.request.title')}</p>
-        </div>
-        <div className="acts">
-          {detail && <Badge tone={TONE[s]} dot>{tt(`money.request.states.${s}`)}</Badge>}
-          {editable && (
-            <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>
-              {detail ? tt('money.common.save') : tt('money.common.create')}
-            </Button>
-          )}
-          {detail && detail.status === 'draft' && canWrite && (
-            <Button disabled={busy || !valid} onClick={() => void submit()}>{tt('money.request.submit')}</Button>
-          )}
-          {detail && s === 'pending' && isAdmin && !inProcess && (
+    <DocForm
+      header={
+        <DocHeader
+          title={detail?.number ?? tt('money.request.newTitle')}
+          subtitle={tt('money.request.title')}
+          actions={
             <>
-              <Button variant="primary" disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'approved'))}>{tt('money.request.approve')}</Button>
-              <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'rejected'))}>{tt('money.request.reject')}</Button>
+              {detail && <Badge tone={TONE[s]} dot>{tt(`money.request.states.${s}`)}</Badge>}
+              {editable && (
+                <Button variant="primary" disabled={busy || !valid} onClick={() => void save()}>
+                  {detail ? tt('money.common.save') : tt('money.common.create')}
+                </Button>
+              )}
+              {detail && detail.status === 'draft' && canWrite && (
+                <Button disabled={busy || !valid} onClick={() => void submit()}>{tt('money.request.submit')}</Button>
+              )}
+              {detail && s === 'pending' && isAdmin && !inProcess && (
+                <>
+                  <Button variant="primary" disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'approved'))}>{tt('money.request.approve')}</Button>
+                  <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'rejected'))}>{tt('money.request.reject')}</Button>
+                </>
+              )}
+              {detail && s === 'approved' && isAdmin && !inProcess && (
+                <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'pending'))}>{tt('money.request.returnToApproval')}</Button>
+              )}
+              {detail && s === 'rejected' && canWrite && !inProcess && (
+                <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'pending'))}>{tt('money.request.returnToApproval')}</Button>
+              )}
+              {detail && s === 'approved' && canWrite && Number(detail.payable) > 0 && (
+                <>
+                  <Button variant="primary" disabled={busy} onClick={() => void pay('bank')}>{tt('money.request.payBank')}</Button>
+                  <Button disabled={busy} onClick={() => void pay('cash')}>{tt('money.request.payCash')}</Button>
+                </>
+              )}
+              {detail && (s === 'pending' || s === 'rejected') && canWrite && (
+                <Button variant="ghost" disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('money.request.withdraw')}</Button>
+              )}
+              {detail && detail.status === 'draft' && canWrite && (
+                <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('money.common.delete')}</Button>
+              )}
             </>
-          )}
-          {detail && s === 'approved' && isAdmin && !inProcess && (
-            <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'pending'))}>{tt('money.request.returnToApproval')}</Button>
-          )}
-          {detail && s === 'rejected' && canWrite && !inProcess && (
-            <Button disabled={busy} onClick={() => void run(() => api.setState(detail.id, 'pending'))}>{tt('money.request.returnToApproval')}</Button>
-          )}
-          {detail && s === 'approved' && canWrite && Number(detail.payable) > 0 && (
-            <>
-              <Button variant="primary" disabled={busy} onClick={() => void pay('bank')}>{tt('money.request.payBank')}</Button>
-              <Button disabled={busy} onClick={() => void pay('cash')}>{tt('money.request.payCash')}</Button>
-            </>
-          )}
-          {detail && (s === 'pending' || s === 'rejected') && canWrite && (
-            <Button variant="ghost" disabled={busy} onClick={() => void run(() => api.action(detail.id, 'unpost'))}>{tt('money.request.withdraw')}</Button>
-          )}
-          {detail && detail.status === 'draft' && canWrite && (
-            <Button variant="ghost" onClick={() => setRemoving(true)}>{tt('money.common.delete')}</Button>
-          )}
-        </div>
-      </div>
+          }
+        />
+      }
+    >
 
       <section className="panel doc-head" aria-label={tt('money.common.date')}>
         <Field label={tt('money.request.operation')}>
@@ -342,7 +346,7 @@ export function RequestPage() {
                       <Select aria-label={tt('money.request.cashFlowItem')} disabled={!editable} value={l.cashFlowItemId || defaultItem} onValueChange={v => set({ cashFlowItemId: v })} options={flowItems.map(c => ({ value: c.id, label: c.name }))} />
                     </td>
                     <td className="r">
-                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
+                      <Input aria-label={tt('money.form.amount')} inputMode="decimal" decimals={2} disabled={!editable} value={l.amount} onChange={e => set({ amount: e.target.value })} />
                     </td>
                     <td>
                       <Input aria-label={tt('money.form.comment')} disabled={!editable} value={l.comment} onChange={e => set({ comment: e.target.value })} />
@@ -420,6 +424,6 @@ export function RequestPage() {
           description=""
         />
       )}
-    </div>
+    </DocForm>
   );
 }

@@ -113,6 +113,11 @@ export const finance: Widen<typeof F> = {
     factIn: 'Факт: поступления',
     npvPlan: 'NPV плана',
     npvForecast: 'NPV прогноза',
+    groupOut: 'Вложения',
+    groupIn: 'Поступления',
+    colPlan: 'План',
+    colFact: 'Факт',
+    colForecast: 'Прогноз',
     total: 'Итого',
   },
   docField: {

@@ -6,6 +6,8 @@ import SiteHeader from './SiteHeader.astro';
 import SiteFooter from './SiteFooter.astro';
 import HeroRecording from './HeroRecording';
 import ModuleSwitcher from './ModuleSwitcher';
+import ModuleArchitecture from './ModuleArchitecture';
+import { ARCH_DATA } from './module-architecture-data';
 import LeadFormIsland from './LeadFormIsland';
 import ChatWidget from './ChatWidget';
 import { DEFAULT_LOCALE, useI18n, type Locale } from '../i18n';
@@ -22,6 +24,7 @@ const h = home();
 const factIcons = [Blocks, Server, ShieldCheck, FileText];
 const flowIcons = [Phone, Inbox, Briefcase, Factory, Truck, Wallet, TrendingUp];
 const steps = flowSteps();
+const arch = ARCH_DATA[locale];
 const num = (i: number) => String(i + 1).padStart(2, '0');
 const site = Astro.site ?? new URL('https://future-erp.ru');
 const pageUrl = new URL(Astro.url.pathname, site).href;
@@ -115,6 +118,17 @@ const jsonLd = [
               );
             })}
           </ol>
+        </div>
+      </section>
+
+      <section class="h-sec h-arch" id="architecture" aria-labelledby="h-arch-title">
+        <div class="h-wrap">
+          <p class="h-arch-kicker">{arch.label}</p>
+          <div class="h-sec-head">
+            <h2 id="h-arch-title">{arch.title}</h2>
+            <p>{arch.lead}</p>
+          </div>
+          <ModuleArchitecture client:visible locale={locale} />
         </div>
       </section>
 

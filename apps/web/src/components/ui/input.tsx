@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { CircleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { handleNumericArrow } from '@/lib/numeric-step';
+import { formatDecimal, handleDecimalKeyDown, handleDecimalPaste, setInputValue } from '@/lib/numeric-step';
 
 export interface InputProps extends Omit<React.ComponentProps<'input'>, 'size'> {
   size?: 'sm' | 'md' | 'lg';
@@ -10,11 +10,14 @@ export interface InputProps extends Omit<React.ComponentProps<'input'>, 'size'> 
   /** Подсказка клавиши справа, например "/" */
   kbd?: string;
   invalid?: boolean;
+  /** При уходе с поля округлить до указанного числа знаков с нулями (например, 2 для сумм: 100 → 100.00) */
+  decimals?: number;
 }
 
-export function Input({ className, size = 'md', icon, kbd, invalid, onKeyDown, ...props }: InputProps) {
-  // поле количества или суммы (inputMode="decimal"): стрелки вверх/вниз меняют число (шаг 1, с Shift — 10);
-  // inputMode="numeric" — коды (ИНН, БИК, счёт), их стрелки не трогают
+export function Input({ className, size = 'md', icon, kbd, invalid, decimals, onKeyDown, onPaste, onBlur, ...props }: InputProps) {
+  // поле количества или суммы (inputMode="decimal"): запрет нечисловых символов, замена знаков после точки,
+  // стрелки вверх/вниз (шаг 1, с Shift — 10) и выравнивание по правому краю;
+  // inputMode="numeric" — коды (ИНН, БИК, счёт), их не трогаем
   const numeric = props.inputMode === 'decimal';
   const input = (
     <input
@@ -22,7 +25,18 @@ export function Input({ className, size = 'md', icon, kbd, invalid, onKeyDown, .
       aria-invalid={invalid || undefined}
       onKeyDown={e => {
         onKeyDown?.(e);
-        if (numeric && !e.defaultPrevented) handleNumericArrow(e);
+        if (numeric && !e.defaultPrevented) handleDecimalKeyDown(e);
+      }}
+      onPaste={e => {
+        onPaste?.(e);
+        if (numeric && !e.defaultPrevented) handleDecimalPaste(e);
+      }}
+      onBlur={e => {
+        if (decimals !== undefined && !e.currentTarget.disabled && !e.currentTarget.readOnly) {
+          const next = formatDecimal(e.currentTarget.value, decimals);
+          if (next !== e.currentTarget.value) setInputValue(e.currentTarget, next);
+        }
+        onBlur?.(e);
       }}
       {...props}
     />
