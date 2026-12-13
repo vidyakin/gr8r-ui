@@ -84,15 +84,31 @@ beforeAll(async () => {
   // молочка требует отраслевой опции; запас при заказе — 12 % (проверяется в расчёте «на основании»)
   expect((await owner.patch(`/workspaces/${owner.workspaceId}`, { industryOptions: ['food'] })).status).toBe(200);
   const saved = await owner.put(settingsPath(), {
-    enabledGroups: ['milk'], orderReservePct: 12, omsId: 'oms-id', omsToken: 'oms-token', omsConnection: 'oms-connection',
+    enabledGroups: ['milk'], orderReservePct: 12, omsId: 'oms-id', omsConnection: 'oms-connection',
   });
   expect(saved.status).toBe(200);
+  const auth = await owner.post('/marking/auth/challenge', { organizationId });
+  expect((await owner.post('/marking/auth/verify', {
+    organizationId,
+    challengeId: auth.body.challengeId,
+    signature: auth.body.dataBase64,
+    omsChallengeId: auth.body.omsChallenge.challengeId,
+    omsSignature: auth.body.omsChallenge.dataBase64,
+  })).status).toBe(200);
   const spare = await owner.post('/organizations', { name: 'Вторая организация', inn: '7707083903' });
   expect(spare.status).toBe(201);
   spareOrganizationId = spare.body.id;
   productId = await newProduct(owner, 'MILK-01');
   // у второго арендатора своя группа и свой маркируемый товар: проверяем изоляцию заказов и кодов
-  expect((await outsider.put(`/marking/settings/${otherOrganization}`, { enabledGroups: ['cosmetics'], omsId: 'oms', omsToken: 'tok' })).status).toBe(200);
+  expect((await outsider.put(`/marking/settings/${otherOrganization}`, { enabledGroups: ['cosmetics'], omsId: 'oms', omsConnection: 'conn' })).status).toBe(200);
+  const otherAuth = await outsider.post('/marking/auth/challenge', { organizationId: otherOrganization });
+  expect((await outsider.post('/marking/auth/verify', {
+    organizationId: otherOrganization,
+    challengeId: otherAuth.body.challengeId,
+    signature: otherAuth.body.dataBase64,
+    omsChallengeId: otherAuth.body.omsChallenge.challengeId,
+    omsSignature: otherAuth.body.omsChallenge.dataBase64,
+  })).status).toBe(200);
   otherProduct = await newProduct(outsider, 'MILK-02', 'cosmetics');
 });
 

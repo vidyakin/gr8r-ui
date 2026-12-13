@@ -26,15 +26,17 @@ export const markingSettingsUpdate = z.object({
   syncHour: z.number().int().min(0).max(23).optional(),
   omsId: secret,
   omsConnection: secret,
-  omsToken: secret,
   apiKey: secret,
 }).strict();
 export type MarkingSettingsUpdate = z.infer<typeof markingSettingsUpdate>;
 
+const base64Signature = z.string().max(256_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 export const markingOrganization = z.object({ organizationId: uuid });
 export const markingAuthVerify = markingOrganization.extend({
   challengeId: z.string().min(1).max(128),
-  signature: z.string().max(256_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  signature: base64Signature,
+  omsChallengeId: z.string().min(1).max(128).optional(),
+  omsSignature: base64Signature.optional(),
 });
 export const markingProductsBulk = z.object({
   productIds: z.array(uuid).min(1).max(500),
@@ -45,6 +47,14 @@ export const markingProductsBulk = z.object({
 export type MarkingProductsBulk = z.infer<typeof markingProductsBulk>;
 
 export const markingImportGtin = z.object({ csv: z.string().min(1).max(1_000_000) });
+export const markingImportGtinPreview = z.object({
+  fileName: z.string().trim().min(1).max(255),
+  data: z.string().min(1).max(8_000_000),
+});
+export const markingImportGtinApply = z.object({
+  items: z.array(z.object({ productId: uuid, gtin: markingGtin })).min(1).max(5_000),
+});
+export type MarkingImportGtinApply = z.infer<typeof markingImportGtinApply>;
 export const markingCodesQuery = z.object({
   organizationId: uuid.optional(),
   productId: uuid.optional(),
@@ -140,6 +150,13 @@ export const markingOrderCreate = z.object({
   serialMethod: markingSerialMethod.optional(),
 }).strict();
 export type MarkingOrderCreate = z.infer<typeof markingOrderCreate>;
+
+/** Подписанное тело заказа на эмиссию для СУЗ 3.0 (откреплённая подпись УКЭП в X-Signature). */
+export const markingOrderSubmit = z.object({
+  body: z.string().min(1).max(256_000).optional(),
+  signature: base64Signature.optional(),
+}).strict();
+export type MarkingOrderSubmit = z.infer<typeof markingOrderSubmit>;
 
 /** Подсчёт количества кодов «на основании» заказа на производство — до создания заказа (форма показывает число) */
 export const markingOrderBasisQuery = z.object({

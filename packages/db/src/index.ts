@@ -172,6 +172,7 @@ export * from './ai-employee-client-teams';
 export * from './ai-employee-usage';
 
 export * from './marking';
+export * from './marking-gtin-import';
 export * from './edo';
 export * from './marking-shipment';
 export * from './marking-sync';

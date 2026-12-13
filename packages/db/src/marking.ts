@@ -9,13 +9,13 @@ import type { Db } from './client';
 import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent, recordEvents } from './events';
-import { getCrptClient, type CrptChallenge, type CrptConnection } from './marking/crpt';
+import { CrptError, getCrptClient, type CrptChallenge, type CrptConnection } from './marking/crpt';
 import { documents, markingCodes, markingDocuments, markingEvents, markingSettings, markingSyncRuns, members, organizations, products, workspaces } from './schema';
 import { deleteSecret, readSecret, setSecret } from './secrets';
 import { uuidv7 } from './uuid';
 
 type Settings = typeof markingSettings.$inferSelect;
-const SECRET_NAMES = { omsId: 'oms_id', omsConnection: 'oms_connection', omsToken: 'oms_token', apiKey: 'api_key' } as const;
+const SECRET_NAMES = { omsId: 'oms_id', omsConnection: 'oms_connection', apiKey: 'api_key' } as const;
 const secretKey = (organizationId: string, name: string) => `${CRPT_SECRET_PREFIX}${organizationId}.${name}`;
 const settingsScope = (workspaceId: string, organizationId: string) =>
   and(eq(markingSettings.workspaceId, workspaceId), eq(markingSettings.organizationId, organizationId));
@@ -105,6 +105,10 @@ export async function updateMarkingSettings(db: Db, ctx: DocCtx, organizationId:
     else if (before?.[`${field}Secret`]) await dropSecret(db, ctx, key);
     patch[`${field}Secret`] = value ? key : null;
   }
+  if (envChanged || input.omsConnection !== undefined) {
+    if (before?.omsTokenSecret) await dropSecret(db, ctx, before.omsTokenSecret);
+    patch.omsTokenSecret = null;
+  }
   if (envChanged) {
     if (before.trueTokenSecret) await dropSecret(db, ctx, before.trueTokenSecret);
     await dropSecret(db, ctx, secretKey(org.id, 'challenge'));
@@ -128,29 +132,70 @@ export async function crptConnectionOf(db: Db, ctx: DocCtx, organizationId: stri
     const key = settings[`${field}Secret`];
     if (key) connection[field] = await readSecret(db, ctx.workspaceId, key);
   }
+  if (settings.omsTokenSecret) {
+    connection.omsToken = await readSecret(db, ctx.workspaceId, settings.omsTokenSecret);
+  }
   return { org, settings, connection, client: getCrptClient(settings.env) };
 }
 
 const CHALLENGE_TTL = 5 * 60 * 1000;
-type SavedChallenge = CrptChallenge & { memberId: DocCtx['memberId']; expiresAt: number; simulated: boolean; inn: string };
+type SavedChallenge = CrptChallenge & {
+  omsChallenge?: CrptChallenge;
+  memberId: DocCtx['memberId'];
+  expiresAt: number;
+  simulated: boolean;
+  inn: string;
+};
 
 export async function createAuthChallenge(db: Db, ctx: DocCtx, organizationId: string) {
   const { client, connection, org } = await crptConnectionOf(db, ctx, organizationId);
-  const challenge = await callCrpt(() => client.createAuthChallenge(connection, uuidv7()));
-  const saved: SavedChallenge = { ...challenge, memberId: ctx.memberId, expiresAt: Date.now() + CHALLENGE_TTL, simulated: !!client.simulated, inn: connection.inn };
+  const challenge = await callCrpt(() => client.createAuthChallenge(connection, uuidv7()), 'challenge');
+  const omsChallenge = connection.omsConnection
+    ? await callCrpt(() => client.createAuthChallenge(connection, uuidv7()), 'challenge')
+    : undefined;
+  const saved: SavedChallenge = {
+    ...challenge,
+    ...(omsChallenge ? { omsChallenge } : {}),
+    memberId: ctx.memberId,
+    expiresAt: Date.now() + CHALLENGE_TTL,
+    simulated: !!client.simulated,
+    inn: connection.inn,
+  };
   await setSecret(db, ctx, secretKey(org.id, 'challenge'), JSON.stringify(saved));
-  return { challengeId: challenge.id, dataBase64: challenge.dataBase64, simulated: saved.simulated };
+  return {
+    challengeId: challenge.id,
+    dataBase64: challenge.dataBase64,
+    simulated: saved.simulated,
+    ...(omsChallenge ? { omsChallenge: { challengeId: omsChallenge.id, dataBase64: omsChallenge.dataBase64 } } : {}),
+  };
 }
 
-async function callCrpt<T>(action: () => Promise<T>): Promise<T> {
+async function callCrpt<T>(action: () => Promise<T>, step?: 'challenge' | 'auth' | 'oms_auth' | 'cises_info' | 'oms_ping'): Promise<T> {
   try {
     return await action();
-  } catch {
-    throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed');
+  } catch (error) {
+    const details: Record<string, unknown> = {};
+    if (step) details.step = step;
+    if (error instanceof CrptError) {
+      details.reasonCode = error.reasonCode;
+      if (error.httpStatus) details.httpStatus = error.httpStatus;
+      if (error.detail) details.remoteMessage = error.detail;
+    }
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn('[marking] CRPT request failed', { step, ...(error instanceof CrptError ? { reasonCode: error.reasonCode, httpStatus: error.httpStatus } : {}), message: error instanceof Error ? error.message : String(error) });
+    }
+    throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed', Object.keys(details).length ? details : undefined);
   }
 }
 
-export async function verifyAuthSignature(db: Db, ctx: DocCtx, organizationId: string, challengeId: string, signature: string) {
+export async function verifyAuthSignature(
+  db: Db,
+  ctx: DocCtx,
+  organizationId: string,
+  challengeId: string,
+  signature: string,
+  oms?: { challengeId?: string; signature?: string },
+) {
   const { client, org, connection, settings } = await crptConnectionOf(db, ctx, organizationId);
   const challengeKey = secretKey(org.id, 'challenge');
   const raw = await readSecret(db, ctx.workspaceId, challengeKey);
@@ -159,26 +204,39 @@ export async function verifyAuthSignature(db: Db, ctx: DocCtx, organizationId: s
     saved.inn !== org.inn || saved.simulated !== !!client.simulated) {
     throw new DomainError(422, 'marking_challenge_invalid', 'The signing challenge is invalid or has expired');
   }
-  const { token, expiresIn } = await callCrpt(() => client.verifyAuthSignature(connection, saved, signature));
+  if (saved.omsChallenge && (!oms?.signature || oms.challengeId !== saved.omsChallenge.id)) {
+    throw new DomainError(422, 'marking_challenge_invalid', 'The signing challenge is invalid or has expired');
+  }
+  const { token, expiresIn } = await callCrpt(() => client.verifyAuthSignature(connection, saved, signature), 'auth');
+  let omsToken: string | undefined;
+  if (saved.omsChallenge && oms?.signature && connection.omsConnection) {
+    omsToken = (await callCrpt(() => client.verifyOmsAuthSignature(connection, saved.omsChallenge!, oms.signature!), 'oms_auth')).token;
+  }
+  const effectiveConnection: CrptConnection = omsToken ? { ...connection, omsToken } : connection;
   const [code] = await db.select({ shortCode: markingCodes.shortCode, markingGroup: markingCodes.markingGroup }).from(markingCodes)
     .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), eq(markingCodes.organizationId, org.id),
       settings.enabledGroups.length ? inArray(markingCodes.markingGroup, settings.enabledGroups) : sql`false`))
     .orderBy(markingCodes.id).limit(1);
-  await callCrpt(async () => {
-    if (code) {
-      const rows = await client.cisesInfo(connection, code.markingGroup, [code.shortCode], token);
+  if (code) {
+    await callCrpt(async () => {
+      const rows = await client.cisesInfo(effectiveConnection, code.markingGroup, [code.shortCode], token);
       if (!rows.some(row => row && typeof row === 'object' && 'cisInfo' in row && !('errorCode' in row && row.errorCode))) {
         throw new Error('CRPT did not return code information');
       }
-    } else {
-      await client.ping(connection);
-    }
-  });
+    }, 'cises_info');
+  } else if (effectiveConnection.omsId && effectiveConnection.omsToken) {
+    await callCrpt(() => client.ping(effectiveConnection), 'oms_ping');
+  }
   const trueTokenSecret = secretKey(org.id, 'true_token');
   const trueTokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
   await setSecret(db, ctx, trueTokenSecret, token);
+  let omsTokenSecret = settings.omsTokenSecret;
+  if (omsToken) {
+    omsTokenSecret = secretKey(org.id, 'oms_token');
+    await setSecret(db, ctx, omsTokenSecret, omsToken);
+  }
   await deleteSecret(db, ctx, challengeKey);
-  const [updated] = await db.update(markingSettings).set({ trueTokenSecret, trueTokenExpiresAt, updatedAt: new Date() })
+  const [updated] = await db.update(markingSettings).set({ trueTokenSecret, trueTokenExpiresAt, omsTokenSecret, updatedAt: new Date() })
     .where(settingsScope(ctx.workspaceId, org.id)).returning();
   await recordEvent(db, { workspaceId: ctx.workspaceId, actorId: ctx.memberId, type: 'marking_settings.updated', entity: 'marking_settings', recordId: settings.id, payload: { organizationId } });
   return { ...settingsView(org, updated), simulated: saved.simulated };

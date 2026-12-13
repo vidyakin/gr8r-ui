@@ -25,19 +25,17 @@ const escapeHtml = (value: string) =>
 /** Дата ISO → ДД.ММ.ГГГГ для печати (пусто — пусто; форматтеры интерфейса здесь не подходят: это печатная форма) */
 const printDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('.') : '');
 
-/** GS1-строка для кодера: (01)GTIN(21)СЕРИЯ(91)…(92)…
-    Скобки в значениях недопустимы: BWIPP разобрал бы их как начало следующего AI и закодировал бы мусор. */
+/** GS1-строка для кодера в формате ^FNC1: поддерживает любые допустимые символы алфавита ЧЗ, включая скобки ( и ). */
 export function gs1Text(fullCode: string): string {
   const parts = parseMarkingCode(fullCode);
   if (!parts) throw new Error('Unsupported marking code');
-  const crypto = Object.entries(parts.crypto);
-  if ([parts.serial, ...crypto.map(([, value]) => value)].some(value => /[()]/.test(value))) throw new Error('Unsupported marking code');
-  return [`(01)${parts.gtin}(21)${parts.serial}`, ...crypto.map(([ai, value]) => `(${ai})${value}`)].join('');
+  const raw = [`01${parts.gtin}21${parts.serial}`, ...Object.entries(parts.crypto).map(([ai, value]) => `${ai}${value}`)].join('\x1d');
+  return '^FNC1' + raw.replace(/\^/g, '^094').replace(/\x1d/g, '^FNC1');
 }
 
 /** DataMatrix печатаемого кода как inline-SVG: без внешних ссылок и шрифтов, масштабируется по контейнеру */
 export function datamatrixSvg(fullCode: string, scale = 2): string {
-  return bwipjs.toSVG({ bcid: 'gs1datamatrix', text: gs1Text(fullCode), scale, paddingwidth: 1, paddingheight: 1 });
+  return bwipjs.toSVG({ bcid: 'datamatrix', text: gs1Text(fullCode), parse: true, parsefnc: true, scale, paddingwidth: 1, paddingheight: 1 });
 }
 
 const FORMATS: Record<MarkingLabelFormat, { width: number; height: number; page: string; grid: boolean }> = {

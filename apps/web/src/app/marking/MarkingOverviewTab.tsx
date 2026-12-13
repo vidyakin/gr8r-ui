@@ -83,7 +83,7 @@ export function MarkingOverviewTab() {
   return (
     <div className="stack" style={{ gap: 14 }}>
       {/* Счётчики по статусам реестра: сколько кодов на каждом шаге, включая отклонённые ЧЗ */}
-      <div className="stats">
+      <div className="stats !grid-cols-2 sm:!grid-cols-4 xl:!grid-cols-8">
         {MARKING_CODE_STATUSES.map(status => (
           <div className="stat" key={status}>
             <div className="k">{t(`marking.status.${status}`)}</div>
@@ -105,13 +105,18 @@ export function MarkingOverviewTab() {
             <h2 className="sec">{t('marking.lastSyncTitle')}</h2>
             <p className="muted">{t('marking.lastSyncHint')}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {connections.length > 1 && (
-              <Select aria-label={t('marking.organization')} value={organizationId} onValueChange={setPicked}
-                options={connections.map(row => ({ value: row.organizationId, label: row.organizationName }))} />
+              <Select
+                aria-label={t('marking.organization')}
+                className="w-auto min-w-[180px] max-w-[260px]"
+                value={organizationId}
+                onValueChange={setPicked}
+                options={connections.map(row => ({ value: row.organizationId, label: row.organizationName }))}
+              />
             )}
             {canSync && (
-              <Button variant="primary" loading={sync.isPending} disabled={!organizationId} onClick={runSync}>
+              <Button className="shrink-0 whitespace-nowrap" variant="primary" loading={sync.isPending} disabled={!organizationId} onClick={runSync}>
                 <RefreshCw size={14} /> {t('marking.syncNow')}
               </Button>
             )}

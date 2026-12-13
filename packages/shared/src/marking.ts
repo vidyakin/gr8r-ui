@@ -1,17 +1,17 @@
 /* Справочник групп и разбор кодов GS1 DataMatrix для маркировки. */
 export const MARKING_GROUPS = {
-  milk: { name: 'Молочная продукция', crptPg: 'milk', crptGroupId: 11, mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true },
-  cosmetics: { name: 'Косметика и бытовая химия', crptPg: 'chemistry', crptGroupId: 12, mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false },
-  lp: { name: 'Одежда и лёгкая промышленность', crptPg: 'lp', crptGroupId: 1, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  shoes: { name: 'Обувь', crptPg: 'shoes', crptGroupId: 2, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  perfumery: { name: 'Парфюмерия', crptPg: 'perfumery', crptGroupId: 4, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  tires: { name: 'Шины и покрышки', crptPg: 'tires', crptGroupId: 5, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  photo: { name: 'Фотоаппараты и вспышки', crptPg: 'electronics', crptGroupId: 6, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  bicycle: { name: 'Велосипеды', crptPg: 'bicycle', crptGroupId: 9, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
-  water: { name: 'Упакованная вода', crptPg: 'water', crptGroupId: 13, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
-  bio: { name: 'БАДы', crptPg: 'bio', crptGroupId: 17, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
-  antiseptic: { name: 'Антисептики', crptPg: 'antiseptic', crptGroupId: 19, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
-  softdrinks: { name: 'Безалкогольные напитки', crptPg: 'softdrinks', crptGroupId: 23, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  milk: { name: 'Молочная продукция', crptPg: 'milk', crptGroupId: 11, omsTemplateId: 20, mode: 'instance', requiresVsd: true, requiresBatch: true, permissiveMode: true },
+  cosmetics: { name: 'Косметика и бытовая химия', crptPg: 'chemistry', crptGroupId: 12, omsTemplateId: 46, mode: 'volume', requiresVsd: false, requiresBatch: false, permissiveMode: false },
+  lp: { name: 'Одежда и лёгкая промышленность', crptPg: 'lp', crptGroupId: 1, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  shoes: { name: 'Обувь', crptPg: 'shoes', crptGroupId: 2, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  perfumery: { name: 'Парфюмерия', crptPg: 'perfumery', crptGroupId: 4, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  tires: { name: 'Шины и покрышки', crptPg: 'tires', crptGroupId: 5, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  photo: { name: 'Фотоаппараты и вспышки', crptPg: 'electronics', crptGroupId: 6, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  bicycle: { name: 'Велосипеды', crptPg: 'bicycle', crptGroupId: 9, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: false, permissiveMode: true },
+  water: { name: 'Упакованная вода', crptPg: 'water', crptGroupId: 13, omsTemplateId: 16, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  bio: { name: 'БАДы', crptPg: 'bio', crptGroupId: 17, omsTemplateId: 10, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  antiseptic: { name: 'Антисептики', crptPg: 'antiseptic', crptGroupId: 19, omsTemplateId: 25, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
+  softdrinks: { name: 'Безалкогольные напитки', crptPg: 'softdrinks', crptGroupId: 23, omsTemplateId: 29, mode: 'instance', requiresVsd: false, requiresBatch: true, permissiveMode: true },
 } as const;
 
 export type MarkingGroup = keyof typeof MARKING_GROUPS;
@@ -79,7 +79,7 @@ export function markingOrderQuantity(baseQty: number, reservePct: number): numbe
   return Math.ceil((baseQty * (100 + reservePct)) / 100);
 }
 export const CRPT_SECRET_PREFIX = 'crpt.';
-export const MARKING_SECRET_FIELDS = ['omsId', 'omsConnection', 'omsToken', 'apiKey'] as const;
+export const MARKING_SECRET_FIELDS = ['omsId', 'omsConnection', 'apiKey'] as const;
 /** Задача воркера: опрос документа ЧЗ и переход к вводу в оборот (задача 1379, план п. 9) */
 export const MARKING_POLL_DOCUMENT_JOB = 'marking.poll_document';
 /** Документы ЧЗ, после которых код уже нельзя перепривязать к другой строке без отправки нового документа */
@@ -90,6 +90,13 @@ export function isValidGtin(value: string): boolean {
   let sum = 0;
   for (let i = 0; i < 13; i++) sum += Number(value[i]) * (i % 2 === 0 ? 3 : 1);
   return (10 - sum % 10) % 10 === Number(value[13]);
+}
+
+/** Приводит GTIN к 14-значному виду: 13-значный EAN-13 из выгрузок ЧЗ дополняется ведущим нулём. */
+export function normalizeGtin(value: string): string | null {
+  const digits = value.trim();
+  const candidate = /^\d{13}$/.test(digits) ? `0${digits}` : digits;
+  return isValidGtin(candidate) ? candidate : null;
 }
 
 export interface MarkingCodeParts {

@@ -1,21 +1,24 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MARKING_ENVS, MARKING_GROUP_IDS, MARKING_GROUPS, MARKING_SECRET_FIELDS, type MarkingEnv, type MarkingGroup, type MarkingSettingsUpdate } from '@erp/shared';
+import { CheckCircle2, Trash2 } from 'lucide-react';
+import { MARKING_ENVS, MARKING_GROUP_IDS, MARKING_GROUPS, type MarkingEnv, type MarkingGroup, type MarkingSettingsUpdate } from '@erp/shared';
 import { Alert, Badge, Button, Checkbox, Field, Input, Select, Skeleton, toast } from '@/components/ui';
 import { NumberField } from '@/components/erp/number-field';
 import { hasKey, useT } from '@/i18n';
 import { fmtDateTime, fmtNumber } from '@/i18n/format';
 import { CadesBrowserSigner, FakeBrowserSigner, type BrowserSigner, type SigningCertificate } from '@/lib/cades-signer';
-import { useIsAdmin, catalogKey } from '../catalog/data';
+import { useIsAdmin } from '../catalog/data';
 import { ApiError, apiFor, errorMessage, ok } from '../data/api';
 import { useIndustry } from '../industry/data';
 import { useLicense } from '../licensing/data';
 import { markingKey, type MarkingChallenge, type MarkingSettings } from '../marking/data';
 import { useWsId } from '../meta/data';
+import { GtinImport } from './marking-gtin-import';
 import { SettingsHead, SRow } from './parts';
 
-const SECRET_FLAGS = { omsId: 'hasOmsId', omsConnection: 'hasOmsConnection', omsToken: 'hasOmsToken', apiKey: 'hasApiKey' } as const;
+const OMS_SECRET_FIELDS = ['omsId', 'omsConnection'] as const;
+const SECRET_FLAGS = { omsId: 'hasOmsId', omsConnection: 'hasOmsConnection' } as const;
 type PendingSignature = MarkingChallenge & { signer: BrowserSigner; certificates: SigningCertificate[] };
 
 export function MarkingSettingsSection({ title }: { title: string }) {
@@ -50,6 +53,40 @@ export function MarkingSettingsSection({ title }: { title: string }) {
       )}
     </>
   );
+}
+
+function connectionFailureHint(details: unknown): string | null {
+  if (!details || typeof details !== 'object') return null;
+  const { step, httpStatus, reasonCode, remoteMessage } = details as {
+    step?: string;
+    httpStatus?: number;
+    reasonCode?: string;
+    remoteMessage?: string;
+  };
+  const remote = remoteMessage ? ` Ответ ЧЗ: ${remoteMessage}` : '';
+  if (reasonCode === 'timeout' || reasonCode === 'network_error') return 'Нет связи с сервером «Честного ЗНАКа» (таймаут или сетевая ошибка).';
+  if (reasonCode === 'invalid_cms') return 'Некорректный формат подписи CAdES-BES от КриптоПро.';
+  if (step === 'auth') {
+    const code = httpStatus ? ` (HTTP ${httpStatus})` : '';
+    return `Отклонена авторизация по УКЭП${code}: проверьте контур (песочница / боевой), совпадение ИНН организации с сертификатом (или наличие МЧД) и регистрацию участника в ЛК ЧЗ.${remote}`;
+  }
+  if (step === 'oms_auth') {
+    const code = httpStatus ? ` (HTTP ${httpStatus})` : '';
+    return `Токен True API получен, но не удалось получить динамический токен СУЗ${code}: проверьте «Идентификатор подключения СУЗ» (omsConnection) для выбранного контура.${remote}`;
+  }
+  if (step === 'oms_ping') {
+    const code = httpStatus ? ` (HTTP ${httpStatus})` : '';
+    return `Токен True API получен, но не прошла проверка СУЗ${code}: проверьте OMS ID и «Идентификатор подключения СУЗ» для выбранного контура.${remote}`;
+  }
+  if (step === 'cises_info') {
+    const code = httpStatus ? ` (HTTP ${httpStatus})` : '';
+    return `Токен True API получен, но не прошёл тестовый запрос кода маркировки${code}.${remote}`;
+  }
+  if (step === 'challenge') {
+    const code = httpStatus ? ` (HTTP ${httpStatus})` : '';
+    return `Не удалось получить строку авторизации от True API${code}.${remote}`;
+  }
+  return remoteMessage ? `Ошибка «Честного ЗНАКа»: ${remoteMessage}` : null;
 }
 
 function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSettings; ws: string; readOnly: boolean }) {
@@ -92,14 +129,25 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
     },
   });
   const verify = useMutation({
-    mutationFn: async ({ signer, dataBase64, challengeId }: PendingSignature) => {
+    mutationFn: async ({ signer, dataBase64, challengeId, omsChallenge }: PendingSignature) => {
       let signature: string;
+      let omsSignature: string | undefined;
       try {
         signature = await signer.signDetached(dataBase64, certificateId);
+        if (omsChallenge) {
+          omsSignature = await signer.signDetached(omsChallenge.dataBase64, certificateId);
+        }
       } catch {
         throw new Error(t('marking.signFailed'));
       }
-      return ok(api.auth.verify.$post({ json: { organizationId, challengeId, signature } }));
+      return ok(api.auth.verify.$post({
+        json: {
+          organizationId,
+          challengeId,
+          signature,
+          ...(omsChallenge && omsSignature ? { omsChallengeId: omsChallenge.challengeId, omsSignature } : {}),
+        },
+      }));
     },
     onSuccess: async result => {
       setPending(null);
@@ -136,70 +184,106 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
     <>
       <MarkingGuide defaultOpen={!settings.configured} />
       <form className="sblock boxed grid gap-4" onSubmit={e => { e.preventDefault(); if (!busy && !readOnly && (dirty || !settings.configured)) save.mutate(edit); }}>
-        <div className="grid gap-4 sm:grid-cols-2 items-start">
-          <Field label={t('marking.inn')} hint={t('marking.hints.inn')}>
-            {p => <Input {...p} readOnly disabled value={settings.inn || t('marking.noInn')} />}
-          </Field>
-          <Field label={t('marking.environment')} hint={t('marking.hints.environment')}>
-            {({ id }) => <Select id={id} disabled={busy || readOnly} value={env} onValueChange={v => { setPending(null); setEdit({ ...edit, env: v as MarkingEnv }); }}
-              options={MARKING_ENVS.map(value => ({ value, label: t(`marking.env.${value}`) }))} />}
-          </Field>
-        </div>
-        {env !== settings.env && <Alert tone="warn">{t('marking.environmentChanged')}</Alert>}
-        <fieldset className="grid gap-2" disabled={busy || readOnly}>
-          <legend className="label">{t('marking.groupsTitle')}</legend>
-          <p className="muted text-xs">{t('marking.hints.groups')}</p>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {MARKING_GROUP_IDS.map(group => (
-              <label key={group} className="flex items-center gap-2">
-                <Checkbox checked={groups.includes(group)} disabled={!groups.includes(group) && MARKING_GROUPS[group].requiresBatch && !hasFood}
-                  onChange={e => chooseGroup(group, e.target.checked)} />
-                {t(`marking.groups.${group}`)}
-              </label>
-            ))}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
+          <div className="grid gap-4 min-w-0">
+            <div className="grid gap-4 sm:grid-cols-2 items-start">
+              <Field label={t('marking.inn')} hint={t('marking.hints.inn')}>
+                {p => <Input {...p} readOnly disabled value={settings.inn || t('marking.noInn')} />}
+              </Field>
+              <Field label={t('marking.environment')} hint={t('marking.hints.environment')}>
+                {({ id }) => <Select id={id} disabled={busy || readOnly} value={env} onValueChange={v => { setPending(null); setEdit({ ...edit, env: v as MarkingEnv }); }}
+                  options={MARKING_ENVS.map(value => ({ value, label: t(`marking.env.${value}`) }))} />}
+              </Field>
+            </div>
+            {env !== settings.env && <Alert tone="warn">{t('marking.environmentChanged')}</Alert>}
+            <div className="grid gap-4 sm:grid-cols-2 items-start">
+              <Field label={t('marking.reserve')} hint={t('marking.hints.reserve')}>
+                {({ id }) => <NumberField id={id} min={0} max={100} disabled={busy || readOnly} value={edit.orderReservePct ?? settings.orderReservePct}
+                  onChange={v => setEdit({ ...edit, orderReservePct: v })} />}
+              </Field>
+              <Field label={t('marking.syncHour')} hint={t('marking.hints.syncHour')}>
+                {({ id }) => <NumberField id={id} min={0} max={23} disabled={busy || readOnly} value={edit.syncHour ?? settings.syncHour}
+                  onChange={v => setEdit({ ...edit, syncHour: v })} />}
+              </Field>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 items-start">
+              {OMS_SECRET_FIELDS.map(field => {
+                const saved = env === settings.env && settings[SECRET_FLAGS[field]];
+                const locked = saved && edit[field] === undefined;
+                return (
+                  <div key={field} className="grid gap-1.5 min-w-0">
+                    {locked ? (
+                      <div className="field">
+                        <span className="label inline-flex items-center gap-1.5">
+                          <span>{t(`marking.secrets.${field}`)}</span>
+                          <CheckCircle2 size={14} style={{ color: 'var(--green)', flexShrink: 0 }} aria-label={t('marking.secretSaved')} />
+                        </span>
+                        <div className="flex items-center justify-between gap-2 rounded-md border px-3 h-9" style={{ borderColor: 'var(--border)', background: 'var(--bg-2, transparent)' }}>
+                          <span className="font-mono tracking-widest muted text-sm select-none">••••••••••••</span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy || readOnly}
+                            title={t('marking.clearSecret')}
+                            aria-label={t('marking.clearSecret')}
+                            onClick={() => setEdit({ ...edit, [field]: null })}
+                          >
+                            <Trash2 size={14} />
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Field label={t(`marking.secrets.${field}`)} hint={t(`marking.hints.${field}`)}>
+                        {p => <Input {...p} type="password" autoComplete="new-password" maxLength={8192}
+                          placeholder={edit[field] === null ? t('marking.secretWillClear') : undefined}
+                          disabled={busy || readOnly} value={edit[field] ?? ''}
+                          onChange={e => {
+                            const next = { ...edit };
+                            if (e.target.value.trim()) next[field] = e.target.value;
+                            else delete next[field];
+                            setEdit(next);
+                          }} />}
+                      </Field>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          {!hasFood && <p className="muted">{t('marking.foodRequired')}</p>}
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2 items-start">
-          <Field label={t('marking.reserve')} hint={t('marking.hints.reserve')}>
-            {({ id }) => <NumberField id={id} min={0} max={100} disabled={busy || readOnly} value={edit.orderReservePct ?? settings.orderReservePct}
-              onChange={v => setEdit({ ...edit, orderReservePct: v })} />}
-          </Field>
-          <Field label={t('marking.syncHour')} hint={t('marking.hints.syncHour')}>
-            {({ id }) => <NumberField id={id} min={0} max={23} disabled={busy || readOnly} value={edit.syncHour ?? settings.syncHour}
-              onChange={v => setEdit({ ...edit, syncHour: v })} />}
-          </Field>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 items-start">
-          {MARKING_SECRET_FIELDS.map(field => {
-            const saved = env === settings.env && settings[SECRET_FLAGS[field]];
-            return (
-              <div key={field} className="grid gap-1.5">
-                <Field label={<>{t(`marking.secrets.${field}`)} {saved && edit[field] === undefined && <Badge>{t('marking.secretSaved')}</Badge>}</>} hint={t(`marking.hints.${field}`)}>
-                  {p => <Input {...p} type="password" autoComplete="new-password" maxLength={8192}
-                    placeholder={edit[field] === null ? t('marking.secretWillClear') : undefined}
-                    disabled={busy || readOnly} value={edit[field] ?? ''}
-                    onChange={e => {
-                      const next = { ...edit };
-                      if (e.target.value.trim()) next[field] = e.target.value;
-                      else delete next[field];
-                      setEdit(next);
-                    }} />}
-                </Field>
-                {saved && edit[field] !== null && <div><Button type="button" size="sm" variant="ghost" disabled={busy || readOnly} onClick={() => setEdit({ ...edit, [field]: null })}>
-                  {t('marking.clearSecret')}
-                </Button></div>}
-              </div>
-            );
-          })}
+
+          <fieldset className="grid gap-2.5 min-w-0 lg:border-l lg:pl-6" style={{ borderColor: 'var(--divider)' }} disabled={busy || readOnly}>
+            <legend className="label">{t('marking.groupsTitle')}</legend>
+            <p className="muted text-xs">{t('marking.hints.groups')}</p>
+            <div className="grid gap-2">
+              {MARKING_GROUP_IDS.map(group => (
+                <label key={group} className="flex items-center gap-2">
+                  <Checkbox checked={groups.includes(group)} disabled={!groups.includes(group) && MARKING_GROUPS[group].requiresBatch && !hasFood}
+                    onChange={e => chooseGroup(group, e.target.checked)} />
+                  {t(`marking.groups.${group}`)}
+                </label>
+              ))}
+            </div>
+            {!hasFood && <p className="muted text-xs">{t('marking.foodRequired')}</p>}
+          </fieldset>
         </div>
         <div><Button type="submit" variant="primary" disabled={(!dirty && settings.configured) || readOnly || busy} loading={save.isPending}>{t('common.save')}</Button></div>
       </form>
 
-      <div className="sblock boxed grid gap-3">
+      <div className="sblock boxed grid grid-cols-1 gap-3 min-w-0">
         <SRow t={t('marking.tokenStatus')}>{tokenStatus}</SRow>
         <SRow t={t('marking.lastSync')}>{syncStatus}</SRow>
-        {summary.length > 0 && <SRow t={t('marking.syncResult')}>{summary.map(field => <Badge key={field.label}>{field.label} · {field.text}</Badge>)}</SRow>}
+        {summary.length > 0 && (
+          <SRow t={t('marking.syncResult')}>
+            <div className="flex flex-wrap justify-end gap-1.5 min-w-0 max-w-full">
+              {summary.map(field => (
+                <Badge key={field.label} className="max-w-full whitespace-normal break-words text-left">
+                  {field.label} · {field.text}
+                </Badge>
+              ))}
+            </div>
+          </SRow>
+        )}
         {/* Ошибка последнего прохода: показываем понятный текст по статусу, техническое сообщение — в подсказке */}
         {settings.lastError && (
           <Alert tone="warn">
@@ -209,7 +293,9 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
         {err && <Alert tone="danger">
           {err instanceof ApiError && err.code === 'marking_group_has_active_codes'
             ? t('errors.marking_group_has_active_codes', { count: (err.details as { count: number }).count })
-            : errorMessage(err)}
+            : err instanceof ApiError && err.code === 'marking_connection_failed'
+              ? (connectionFailureHint(err.details) ?? errorMessage(err))
+              : errorMessage(err)}
         </Alert>}
         {!pending?.certificates.length && (
           <div><Button disabled={readOnly || busy || dirty || !settings.configured || !settings.inn} loading={prepare.isPending} onClick={() => { verify.reset(); prepare.mutate(); }}>
@@ -220,9 +306,19 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
         {pending && pending.certificates.length > 0 && (
           <>
             {pending.simulated && <Alert tone="info">{t('marking.simulation')}</Alert>}
-            <Field label={t('marking.certificate')}>
-              {({ id }) => <Select id={id} disabled={busy || dirty || readOnly} value={certificateId} onValueChange={setCertificateId}
-                options={pending.certificates.map(cert => ({ value: cert.id, label: cert.validTo ? `${cert.subject} · ${fmtDateTime(cert.validTo)}` : t('marking.demoCertificate') }))} />}
+            <Field label={t('marking.certificate')} className="min-w-0">
+              {({ id }) => (
+                <div className="min-w-0 max-w-full">
+                  <Select
+                    id={id}
+                    className="w-full min-w-0 max-w-full overflow-hidden [&>span]:truncate"
+                    disabled={busy || dirty || readOnly}
+                    value={certificateId}
+                    onValueChange={setCertificateId}
+                    options={pending.certificates.map(cert => ({ value: cert.id, label: cert.validTo ? `${cert.subject} · ${fmtDateTime(cert.validTo)}` : t('marking.demoCertificate') }))}
+                  />
+                </div>
+              )}
             </Field>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" disabled={!certificateId || busy || dirty || readOnly} loading={verify.isPending} onClick={() => verify.mutate(pending)}>{t('marking.signAndCheck')}</Button>
@@ -233,46 +329,6 @@ function OrganizationSettings({ settings, ws, readOnly }: { settings: MarkingSet
       </div>
       <GtinImport ws={ws} readOnly={readOnly} />
     </>
-  );
-}
-
-async function csvText(file: File) {
-  const buffer = await file.arrayBuffer();
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-  } catch {
-    return new TextDecoder('windows-1251').decode(buffer);
-  }
-}
-
-function GtinImport({ ws, readOnly }: { ws: string; readOnly: boolean }) {
-  const t = useT();
-  const qc = useQueryClient();
-  const [file, setFile] = React.useState<File | null>(null);
-  const upload = useMutation({
-    mutationFn: async (file: File) => {
-      if (file.size > 1_000_000) throw new Error(t('marking.csvTooLarge'));
-      return ok(apiFor(ws).marking.products['import-gtin'].$post({ json: { csv: await csvText(file) } }));
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: catalogKey(ws) }),
-  });
-  return (
-    <div className="sblock boxed grid gap-3">
-      <h2>{t('marking.importTitle')}</h2>
-      <Field label={t('marking.csvFile')} hint={t('marking.csvHint')}>
-        {p => <Input {...p} type="file" accept=".csv,text/csv" disabled={readOnly || upload.isPending} onChange={e => { upload.reset(); setFile(e.target.files?.[0] ?? null); }} />}
-      </Field>
-      <div><Button disabled={!file || readOnly} loading={upload.isPending} onClick={() => file && upload.mutate(file)}>{t('marking.importTitle')}</Button></div>
-      {upload.error && <Alert tone="danger">{errorMessage(upload.error)}</Alert>}
-      {upload.data && <Alert tone={upload.data.errors.length > 0 ? 'warn' : 'info'}>
-        {t('marking.importResult', { count: fmtNumber(upload.data.updated) })}
-        {upload.data.errors.length > 0 && <details>
-          <summary>{t('marking.importErrors', { count: fmtNumber(upload.data.errors.length) })}</summary>
-          <ul className="list-disc pl-4">{upload.data.errors.map(error =>
-            <li key={error.row}>{t('marking.csvRow', { row: error.row, sku: error.sku, error: t(`marking.csvError.${error.code}`) })}</li>)}</ul>
-        </details>}
-      </Alert>}
-    </div>
   );
 }
 
