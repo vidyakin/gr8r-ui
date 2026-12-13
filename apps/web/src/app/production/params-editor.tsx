@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { paramKeyFromName, specParams, type SpecParamDef } from '@erp/shared';
-import { Button, IconButton, Input, toast } from '@/components/ui';
+import { Button, IconButton, Input, Select, toast } from '@/components/ui';
 import { useProductionMutations, type Item } from './data';
 import { useT } from '@/i18n';
 
@@ -74,13 +74,17 @@ export function ParamEditor({ item, canWrite }: { item: Item; canWrite: boolean 
           </label>
           <label>
             <span className="label">{tt('production.params.fields.type')}</span>
-            <select className="select" aria-label={tt('production.params.fields.type')} value={p.type} disabled={!canWrite} onChange={e => patch(i, { type: e.target.value as SpecParamDef['type'] })}>
-              {(['number', 'select', 'boolean'] as const).map(v => (
-                <option key={v} value={v}>
-                  {tt(`productionEnums.paramType.${v}`)}
-                </option>
-              ))}
-            </select>
+            <Select
+              className="w-full min-w-0"
+              aria-label={tt('production.params.fields.type')}
+              value={p.type}
+              disabled={!canWrite}
+              onValueChange={v => patch(i, { type: v as SpecParamDef['type'] })}
+              options={(['number', 'select', 'boolean'] as const).map(v => ({
+                value: v,
+                label: tt(`productionEnums.paramType.${v}`),
+              }))}
+            />
           </label>
           <label>
             <span className="label">{tt('production.params.fields.required')}</span>

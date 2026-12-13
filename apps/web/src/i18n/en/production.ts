@@ -503,6 +503,11 @@ export const production = {
   /** Карточка заказа на производство */
   order: {
     noProductTitle: 'Some products are not linked to the catalog',
+    emptySpecTitle: 'No products (BOM) added',
+    emptySpecText: 'Add at least one product line below — an empty production order cannot be posted.',
+    noExecutorsAlertTitle: 'No executors assigned to operations ({unassigned} of {total})',
+    noExecutorsAlertText: 'You can post the order without executors, but assign them on the Operations tab to build a schedule. You can manage load and scheduling in the',
+    openPlannerLink: 'Resource planner',
     noProductText: 'They cannot be released to stock or disassembled. Link a catalog product in the item card:',
     noSpecForProduct: '{name} has no valid specification for this operation',
     chooseSpecTitle: 'Choose a specification',

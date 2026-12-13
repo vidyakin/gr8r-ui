@@ -1,7 +1,8 @@
 /* Диалог сравнения двух ревизий спецификации: отличия в шапке и строках BOM. */
 import * as React from 'react';
 import { GitCompareArrows } from 'lucide-react';
-import { Badge, Dialog, DialogContent, EmptyState, Select, Skeleton } from '@/components/ui';
+import { Alert, Badge, Dialog, DialogContent, EmptyState, Select, Skeleton } from '@/components/ui';
+import { errorMessage } from '@/app/data/api';
 import { useT } from '@/i18n';
 import { useCompareRevisions } from './plm-data';
 import type { Item } from './data';
@@ -23,6 +24,10 @@ export function RevisionCompareDialog({
   const [otherId, setOtherId] = React.useState<string>(() => siblings[0]?.id ?? '');
 
   React.useEffect(() => {
+    setOtherId(siblings[0]?.id ?? '');
+  }, [item.id]);
+
+  React.useEffect(() => {
     if (open && (!otherId || !siblings.some(s => s.id === otherId))) {
       setOtherId(siblings[0]?.id ?? '');
     }
@@ -31,8 +36,11 @@ export function RevisionCompareDialog({
   const q = useCompareRevisions(open ? otherId : undefined, open ? item.id : undefined);
   const diff = q.data;
 
-  const formatItem = (it: Item) =>
-    `${it.name}${it.code ? ` (${it.code})` : ''}${it.revision ? ` · ${tt('production.plm.revision')} ${it.revision}` : ''}`;
+  const formatItem = (it: Item) => {
+    const rev = it.revision ? `${tt('production.plm.revision')} ${it.revision}` : `${tt('production.plm.revision')} —`;
+    const status = tt(`plm.revisions.status.${it.revisionStatus ?? 'approved'}`);
+    return `${it.name}${it.code ? ` (${it.code})` : ''} · ${rev} (${status})`;
+  };
 
   const renderChanges = (fields: string[], before: Record<string, string | null> | null, after: Record<string, string | null> | null) => {
     if (before && after) {
@@ -74,7 +82,8 @@ export function RevisionCompareDialog({
           </div>
 
           {!siblings.length && <EmptyState icon={<GitCompareArrows size={20} />} size="sm" title={tt('plm.revisions.noOtherRevisions')} />}
-          {q.isPending && !!otherId && <Skeleton h={120} />}
+          {q.isError && <Alert tone="danger" title={errorMessage(q.error)} />}
+          {(q.isPending || q.isFetching) && !diff && !!otherId && <Skeleton h={120} />}
           {diff && (
             <>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

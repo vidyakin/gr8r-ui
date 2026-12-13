@@ -1,9 +1,10 @@
 /* Вкладка «Отходы» выпуска и заказа на производство: возвратные отходы — товар, количество, цена и сумма.
    Цену и сумму видят и правят admin и owner (у остальных столбцов нет: сервер их не отдаёт). Правка черновика сохраняется сразу. */
 import * as React from 'react';
-import { Trash2 } from 'lucide-react';
+import { Info, Trash2 } from 'lucide-react';
 import { dec, fmt, mul, type WasteValuation } from '@erp/shared';
-import { Field, IconButton, Input, Segmented, Select } from '@/components/ui';
+import { Field, IconButton, Input, Segmented, Select, Tooltip } from '@/components/ui';
+import { NumberField } from '@/components/erp/number-field';
 import { money, type Product } from '../catalog/data';
 import { ProductPicker } from '../docs/pickers';
 import { useT } from '@/i18n';
@@ -84,12 +85,12 @@ export function WasteTab({ rows, editable, seeCost, onSave }: { rows: WasteCompo
                   <span className="trunc">{r.productName}</span>
                 </td>
                 <td className="r">
-                  {editable ? <Input aria-label={t('production.waste.colQty')} inputMode="decimal" value={r.qty} invalid={!isNum(r.qty)} onChange={e => patch(r.id, { qty: e.target.value })} onBlur={() => commit()} /> : <span className="num">{r.qty}</span>}
+                  {editable ? <NumberField compact decimal min={0} className="cell-num" aria-label={t('production.waste.colQty')} value={r.qty} invalid={!isNum(r.qty)} onChange={v => patch(r.id, { qty: String(v) })} onBlur={() => commit()} /> : <span className="num">{r.qty}</span>}
                 </td>
                 {seeCost && (
                   <>
                     <td className="r">
-                      {editable ? <Input aria-label={t('production.waste.colPrice')} inputMode="decimal" value={r.price ?? ''} onChange={e => patch(r.id, { price: e.target.value })} onBlur={() => commit()} /> : <span className="num">{r.price === null ? '—' : money(r.price)}</span>}
+                      {editable ? <Input aria-label={t('production.waste.colPrice')} inputMode="decimal" min={0} decimals={2} value={r.price ?? ''} onChange={e => patch(r.id, { price: e.target.value })} onBlur={() => commit()} /> : <span className="num">{r.price === null ? '—' : money(r.price)}</span>}
                     </td>
                     <td className="r num">{amount(r.qty, r.price) === null ? '—' : money(amount(r.qty, r.price)!)}</td>
                   </>
@@ -169,7 +170,18 @@ export function WasteHeaderFields({
   );
   return (
     <>
-      <Field label={t('production.waste.valuation')} hint={t('production.waste.valuationHint')}>
+      <Field
+        label={
+          <span className="inline-flex items-center gap-1">
+            {t('production.waste.valuation')}
+            <Tooltip content={t('production.waste.valuationHint')}>
+              <span className="faint inline-flex cursor-help" tabIndex={0} aria-label={t('production.waste.valuationHint')}>
+                <Info size={13} />
+              </span>
+            </Tooltip>
+          </span>
+        }
+      >
         {() => (
           <Segmented
             aria-label={t('production.waste.valuation')}

@@ -352,7 +352,11 @@ export function useDocsApi() {
         const r = await call<T>(ws, method, path, json);
         if (opts.refresh !== false) {
           void qc.invalidateQueries({ queryKey: docsKey(ws) });
-          if (path.startsWith('/documents')) void qc.invalidateQueries({ queryKey: ['ws', ws, 'production'] });
+          if (path.startsWith('/documents')) {
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'production'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'production-orders'] });
+            void qc.invalidateQueries({ queryKey: ['ws', ws, 'production-needs'] });
+          }
         }
         return r;
       } catch (e) {
