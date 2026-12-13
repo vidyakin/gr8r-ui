@@ -81,33 +81,35 @@ export function StockMovesDialog({ docId, onClose }: { docId: string; onClose: (
         ) : moves.length === 0 ? (
           <EmptyState icon={<ArrowLeftRight size={20} />} size="sm" title={t('docs.stockMoves.empty')} />
         ) : (
-          <table className="dt" aria-label={t('docs.stockMoves.title')}>
-            <thead>
-              <tr>
-                <th>{t('docs.stockMoves.col.warehouse')}</th>
-                <th>{t('docs.stockMoves.col.product')}</th>
-                <th>{t('docs.stockMoves.col.batch')}</th>
-                <th className="r">{t('docs.stockMoves.col.qty')}</th>
-                {costVisible && <th className="r">{t('docs.stockMoves.col.cost')}</th>}
-                {costVisible && <th className="r">{t('docs.stockMoves.col.amount')}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {moves.map((m, i) => (
-                <tr key={i}>
-                  <td className="muted">
-                    {m.warehouseName}{m.binCode ? ` · ${m.binCode}` : ''}
-                    {m.phase === 2 && <span className="faint"> · {t('docs.stockMoves.receiving')}</span>}
-                  </td>
-                  <td>{m.productName}</td>
-                  <td>{m.batchNumber ? <span className="mono">{m.batchNumber}</span> : <span className="faint">—</span>}</td>
-                  <td className={`r num ${Number(m.qty) < 0 ? 'neg' : ''}`}>{signed(m.qty)}</td>
-                  {costVisible && <td className="r num muted">{fmtAmount(m.cost)}</td>}
-                  {costVisible && <td className="r num">{fmtAmount(m.amount)}</td>}
+          <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 'var(--r-md)', overflow: 'auto', maxHeight: '60vh' }}>
+            <table className="dtbl" aria-label={t('docs.stockMoves.title')}>
+              <thead>
+                <tr>
+                  <th>{t('docs.stockMoves.col.warehouse')}</th>
+                  <th>{t('docs.stockMoves.col.product')}</th>
+                  <th>{t('docs.stockMoves.col.batch')}</th>
+                  <th className="r" style={{ whiteSpace: 'nowrap' }}>{t('docs.stockMoves.col.qty')}</th>
+                  {costVisible && <th className="r" style={{ whiteSpace: 'nowrap' }}>{t('docs.stockMoves.col.cost')}</th>}
+                  {costVisible && <th className="r" style={{ whiteSpace: 'nowrap' }}>{t('docs.stockMoves.col.amount')}</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {moves.map((m, i) => (
+                  <tr key={i}>
+                    <td className="muted">
+                      {m.warehouseName}{m.binCode ? ` · ${m.binCode}` : ''}
+                      {m.phase === 2 && <span className="faint"> · {t('docs.stockMoves.receiving')}</span>}
+                    </td>
+                    <td>{m.productName}</td>
+                    <td>{m.batchNumber ? <span className="mono">{m.batchNumber}</span> : <span className="faint">—</span>}</td>
+                    <td className={`r num ${Number(m.qty) < 0 ? 'neg' : ''}`} style={{ whiteSpace: 'nowrap' }}>{signed(m.qty)}</td>
+                    {costVisible && <td className="r num muted" style={{ whiteSpace: 'nowrap' }}>{fmtAmount(m.cost)}</td>}
+                    {costVisible && <td className="r num" style={{ whiteSpace: 'nowrap' }}>{fmtAmount(m.amount)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </DialogContent>
     </Dialog>
