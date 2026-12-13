@@ -1,7 +1,7 @@
 /* Разделы настроек — порт SET_NAV и SHORTCUTS из pages/settings.js и overlays/modals.js.
    Строки здесь — ключи словаря, в UI переводятся через t('settings.nav.groups.<group>'|'settings.nav.items.<item>'|'settings.shortcuts.groups.<group>'|'settings.shortcuts.items.<item>').
    id — сегмент URL (routes.ts), оставлены kebab-case и цифры как было. */
-import { ScanBarcode, Bot, Copy, Inbox, Mail, Layers, CircleX, GitBranch, Plug, Shapes, Stamp, Building2, ClipboardList, Database, Factory, Clock, CreditCard, FolderKanban, Gem, Keyboard, KeyRound, Languages, MonitorSmartphone, Palette, Receipt, Server, Shield, SlidersHorizontal, User, UserCheck, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Copy, Inbox, Mail, Layers, CircleX, GitBranch, Plug, Shapes, Stamp, Building2, Database, Factory, Clock, CreditCard, FolderKanban, Gem, Keyboard, KeyRound, Languages, MonitorSmartphone, Palette, Receipt, Server, Shield, SlidersHorizontal, User, UserCheck, Users, UsersRound, type LucideIcon } from 'lucide-react';
 import { MOD } from '../lib/platform';
 
 export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]][] = [
@@ -17,17 +17,13 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
   [
     'workspace',
     [
+      ['organizations', 'organizations', Building2],
       ['members', 'members', Users],
       ['teams', 'teams', UsersRound],
       ['projects', 'projects', FolderKanban],
       ['permissions', 'permissions', Shield],
-      ['agent-access', 'agentAccess', KeyRound],
       ['data-model', 'dataModel', Database],
       ['production', 'production', Factory],
-      ['plm', 'plm', Layers],
-      ['marking', 'marking', ScanBarcode],
-      ['organizations', 'organizations', Building2],
-      ['work-orders', 'workOrders', ClipboardList],
       ['project-templates', 'projectTemplates', Copy],
       ['product-kinds', 'productKinds', Shapes],
       ['approval-routes', 'approvalRoutes', Stamp],
@@ -35,7 +31,6 @@ export const SET_NAV: [string, [id: string, nameKey: string, icon: LucideIcon][]
       ['lost-reasons', 'lostReasons', CircleX],
       ['mail', 'mail', Mail],
       ['integrations', 'integrations', Plug],
-      ['ai-providers', 'aiProviders', Bot],
     ],
   ],
   [
@@ -83,6 +78,12 @@ export const SET_TAB_GROUPS: Record<string, readonly [id: string, nameKey: strin
     ['edo', 'edo'],
     ['cost-items', 'costItems'],
     ['delivery-methods', 'deliveryMethods'],
+  ],
+  production: [
+    ['production', 'productionSettings'],
+    ['marking', 'marking'],
+    ['plm', 'plm'],
+    ['work-orders', 'workOrders'],
   ],
   crm: [
     ['lead-statuses', 'leadStatuses'],

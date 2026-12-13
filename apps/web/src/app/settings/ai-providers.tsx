@@ -93,7 +93,7 @@ function ModelForm({ item, adapters, busy, cancel, save }: {
   );
 }
 
-export function AiProvidersSection({ title }: { title: string }) {
+export function AiProvidersSection({ title, embedded = false }: { title: string; embedded?: boolean }) {
   const t = useT();
   const isAdmin = useIsAdmin();
   const { ws, ready, adapters, models } = useAiProviders(isAdmin);
@@ -118,7 +118,7 @@ export function AiProvidersSection({ title }: { title: string }) {
   });
   return (
     <>
-      <SettingsHead title={title} lead={t('aiEmployees.providersLead')} />
+      {embedded ? <p className="muted" style={{ margin: '0 0 12px' }}>{t('aiEmployees.providersLead')}</p> : <SettingsHead title={title} lead={t('aiEmployees.providersLead')} />}
       {!isAdmin ? <Alert tone="info">{t('secrets.onlyAdmins')}</Alert> : ready && (
         <>
           {(adapters.isError || models.isError) && <Alert tone="warn">{errorMessage(adapters.error ?? models.error)}</Alert>}

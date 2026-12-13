@@ -21,6 +21,15 @@ export const secrets: Widen<typeof S> = {
   confirmDelete: '¿Eliminar el secreto {key}? Las integraciones que lo utilizan dejarán de funcionar.',
   saved: 'Secreto guardado',
   deleted: 'Secreto eliminado',
+  tabs: {
+    aiAgent: 'IA',
+    aiProviders: 'Empleados IA',
+    banks: 'Bancos',
+    messengers: 'Telegram y Max',
+    webhooks: 'Webhooks',
+    oneC: '1C',
+    secrets: 'Secretos',
+  },
   telegram: {
     title: 'Telegram',
     lead: 'Bot para el paso de automatización «Enviar a Telegram». Cree un bot con @BotFather, pegue aquí su token y añada el bot al chat. El token se guarda cifrado y no vuelve a mostrarse.',

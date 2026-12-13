@@ -1,4 +1,4 @@
-import type { AiAgentPlan, AiAgentSettings } from '@erp/shared';
+import type { AiAgentPlan, AiAgentSettings, AiAgentSettingsUpdate } from '@erp/shared';
 import { call } from '../meta/data';
 
 export const aiAgentKey = (ws: string) => ['ws', ws, 'ai-agent'] as const;
@@ -48,5 +48,5 @@ export const askAgent = (ws: string, id: string, body: { content: string; locale
   call<{ message: AgentMessage } & Omit<AgentStatus, 'configured'>>(ws, 'POST', `${sessions}/${id}/messages`, body);
 export const confirmAgentPlan = (ws: string, sessionId: string, messageId: string) =>
   call<{ message: AgentMessage }>(ws, 'POST', `${sessions}/${sessionId}/messages/${messageId}/confirm`, {});
-export const saveAgentIntegration = (ws: string, body: AiAgentSettings & { apiKey?: string | null }) =>
+export const saveAgentIntegration = (ws: string, body: AiAgentSettingsUpdate) =>
   call<AgentIntegration>(ws, 'PUT', root + '/settings', body);

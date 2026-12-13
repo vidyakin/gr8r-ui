@@ -50,6 +50,7 @@ export const settings: Widen<typeof S> = {
       edo: "ЭДО",
       plm: 'PLM',
       production: 'Производство',
+      productionSettings: 'Настройки',
       organizations: 'Организации',
       warehouses: 'Склады',
       costItems: 'Статьи затрат',

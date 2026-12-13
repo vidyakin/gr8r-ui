@@ -18,6 +18,15 @@ export const secrets = {
   confirmDelete: 'Delete secret {key}? Integrations that use it will stop working.',
   saved: 'Secret saved',
   deleted: 'Secret deleted',
+  tabs: {
+    aiAgent: 'AI',
+    aiProviders: 'AI employees',
+    banks: 'Banks',
+    messengers: 'Telegram & Max',
+    webhooks: 'Webhooks',
+    oneC: '1C',
+    secrets: 'Secrets',
+  },
   telegram: {
     title: 'Telegram',
     lead: 'Bot for the "Send to Telegram" automation step. Create a bot with @BotFather, paste its token here and add the bot to the chat. The token is stored encrypted and is never shown again.',

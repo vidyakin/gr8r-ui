@@ -69,6 +69,29 @@ export async function getAiAdapter(db: Db, workspaceId: string, id: string) {
   return publicAiAdapter(await aiAdapter(db, workspaceId, id));
 }
 
+/** Профиль модели и его адаптер (для ИИ-чатбота и других потребителей профилей) */
+export async function resolveAiModelProfile(db: Db, workspaceId: string, profileId: string) {
+  const [profile] = await db
+    .select()
+    .from(aiModelProfiles)
+    .where(and(eq(aiModelProfiles.workspaceId, workspaceId), eq(aiModelProfiles.id, profileId), isNull(aiModelProfiles.archivedAt)))
+    .limit(1);
+  if (!profile) return null;
+  const [adapter] = await db
+    .select()
+    .from(aiAdapters)
+    .where(and(eq(aiAdapters.workspaceId, workspaceId), eq(aiAdapters.id, profile.adapterId), isNull(aiAdapters.archivedAt)))
+    .limit(1);
+  if (!adapter || !adapter.isActive) return null;
+  return {
+    profileId: profile.id,
+    model: profile.modelId,
+    baseUrl: adapter.baseUrl.replace(/\/+$/, ''),
+    secretName: adapter.secretName,
+    hasApiKey: adapter.secretName !== null,
+  };
+}
+
 export async function saveAiAdapter(db: Db, ctx: DocCtx, input: AiAdapterInput, id?: string) {
   const { apiKey, ...fields } = input;
   aiProviderUrl(fields, 'models');

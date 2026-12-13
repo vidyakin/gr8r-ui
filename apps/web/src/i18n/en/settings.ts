@@ -49,6 +49,7 @@ export const settings = {
       edo: "EDO (Electronic Documents)",
       plm: 'PLM',
       production: 'Production',
+      productionSettings: 'Settings',
       organizations: 'Organizations',
       warehouses: 'Warehouses',
       costItems: 'Cost items',

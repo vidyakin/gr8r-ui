@@ -17,12 +17,10 @@ import { PositionsSection, ProductKindsSection } from '../settings/positions';
 import { DepartmentsSection } from '../settings/departments';
 import { ApprovalRoutesSection } from '../approvals/RoutesSettings';
 import { ProjectTemplatesSection } from '../settings/project-templates';
-import { AgentAccessSection } from '../settings/agent-access';
 import { LeadFormsSection, LeadStatusesSection } from '../settings/leads';
 import { CasesSettingsSection } from '../settings/cases';
 import { DealPipelinesSection, LostReasonsSection } from '../settings/deal-pipelines';
 import { LeadSourcesSection } from '../settings/lead-sources';
-import { AiProvidersSection } from '../settings/ai-providers';
 import { TelephonySettingsSection } from '../settings/telephony-settings';
 import { IntegrationsSection } from '../settings/integrations';
 import { MailSection } from '../settings/mail';
@@ -56,8 +54,6 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <ProjectsSection title={title} />;
     case 'permissions':
       return <PermissionsSection title={title} />;
-    case 'agent-access':
-      return <AgentAccessSection title={title} />;
     case 'data-model':
       return <DataModelSection title={title} />;
     case 'production':
@@ -100,8 +96,6 @@ function Body({ sec, title }: { sec: string; title: string }) {
       return <LeadSourcesSection title={title} />;
     case 'mail':
       return <MailSection title={title} />;
-    case 'ai-providers':
-      return <AiProvidersSection title={title} />;
     case 'telephony':
       return <TelephonySettingsSection title={title} />;
     case 'integrations':
@@ -151,20 +145,23 @@ export function SettingsPage() {
     const m = MODULE_OF_SETTING.get(k);
     return !m || (modules?.includes(m) ?? m !== 'plm');
   };
+  const tabVisible = (k: string) => moduleOn(k) && (k !== 'marking' || canManageSecurity);
   const itemVisible = (k: string) => {
-    if (['workspace-security', 'marking'].includes(k) && !canManageSecurity) return false;
+    if (k === 'workspace-security' && !canManageSecurity) return false;
     const tabs = SET_TAB_GROUPS[k];
-    return tabs ? tabs.some(([tabId]) => moduleOn(tabId)) : moduleOn(k);
+    return tabs ? tabs.some(([tabId]) => tabVisible(tabId)) : tabVisible(k);
   };
   const nav = (user?.isOperator ? SET_NAV : SET_NAV.filter(([g]) => g !== 'operator')).map(([g, items]) => [g, items.filter(([k]) => itemVisible(k))] as (typeof SET_NAV)[number]);
   if (!section) return <Navigate to={`${SECTIONS.settings.path}/${DEFAULT_SECTION}`} replace />;
+  if (section === 'agent-access') return <Navigate to={`${SECTIONS.settings.path}/integrations?tab=agent-access`} replace />;
+  if (section === 'ai-providers') return <Navigate to={`${SECTIONS.settings.path}/integrations`} replace />;
   // если открыт корневой id группы вкладок (например /settings/crm), который сам не является вкладкой — переходим на первую доступную вкладку
-  const groupSelf = SET_TAB_GROUPS[section]?.filter(([k]) => moduleOn(k));
+  const groupSelf = SET_TAB_GROUPS[section]?.filter(([k]) => tabVisible(k));
   if (groupSelf && !groupSelf.some(([k]) => k === section)) {
     return groupSelf[0] ? <Navigate to={`${SECTIONS.settings.path}/${groupSelf[0][0]}`} replace /> : <NotFoundPage />;
   }
   const activeGroupEntry = Object.entries(SET_TAB_GROUPS)
-    .map(([groupKey, tabs]) => [groupKey, tabs.filter(([k]) => moduleOn(k))] as const)
+    .map(([groupKey, tabs]) => [groupKey, tabs.filter(([k]) => tabVisible(k))] as const)
     .find(([, tabs]) => tabs.some(([k]) => k === section));
   const activeGroupKey = activeGroupEntry?.[0];
   const activeTabs = activeGroupEntry?.[1];

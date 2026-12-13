@@ -57,7 +57,9 @@ export const aiAgent = {
     payments: { label: 'Upcoming payments', text: 'Summarize expected payments and receipts over the next 7 days from the payment calendar.' },
   },
   settings: {
-    description: 'Connect an OpenAI-compatible provider that supports chat completions and tool calls.',
+    description: 'Settings for the AI chatbot (site chat widget). Pick a model profile configured below or enter a custom OpenAI-compatible provider.',
+    modelProfile: 'Model profile',
+    manualProvider: 'Custom provider (manual)',
     baseUrl: 'Provider API base URL',
     baseUrlExample: 'https://api.openai.com/v1',
     model: 'Model',
