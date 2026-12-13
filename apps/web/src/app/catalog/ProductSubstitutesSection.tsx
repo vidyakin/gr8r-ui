@@ -21,7 +21,7 @@ interface ProductSubstituteRow {
   note: string;
 }
 
-export function ProductSubstitutesSection({ productId, canWrite }: { productId: string; canWrite: boolean }) {
+export function ProductSubstitutesSection({ productId, canWrite, bare = false }: { productId: string; canWrite: boolean; bare?: boolean }) {
   const ws = useWsId();
   const qc = useQueryClient();
   const key = ['ws', ws, 'catalog', 'product-substitutes', productId] as const;
@@ -58,8 +58,8 @@ export function ProductSubstitutesSection({ productId, canWrite }: { productId: 
   const used = new Set(items.map(i => i.substituteProductId));
   const options = (goods.data ?? []).filter(g => g.id !== productId && !used.has(g.id));
 
-  return (
-    <DrawerSection title={t('catalog.substitutes.title')} count={items.length || undefined}>
+  const body = (
+    <>
       {!items.length ? (
         <p className="muted" style={{ margin: '0 0 8px' }}>{t('catalog.substitutes.empty')}</p>
       ) : (
@@ -101,6 +101,13 @@ export function ProductSubstitutesSection({ productId, canWrite }: { productId: 
           </div>
         </div>
       )}
+    </>
+  );
+
+  if (bare) return body;
+  return (
+    <DrawerSection title={t('catalog.substitutes.title')} count={items.length || undefined}>
+      {body}
     </DrawerSection>
   );
 }

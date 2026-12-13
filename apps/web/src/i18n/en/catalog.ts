@@ -136,6 +136,7 @@ export const catalog = {
     salePrice: 'Sale price',
     purchasePrice: 'Purchase price',
     leadDays: 'Lead days',
+    weighted: 'Weighted',
     bulkDensity: 'Bulk density, t/m³',
     defaultSupplier: 'Default supplier',
     noSupplier: 'No supplier',

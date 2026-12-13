@@ -4,11 +4,11 @@ import * as React from 'react';
 import { ProductPricesBlock } from '../pricing/ProductPrices';
 import { useProductKinds } from '../positions/data';
 import { useIndustry } from '../industry/data';
-import { Barcode, Building2, Factory, CircleAlert, CircleDollarSign, FolderTree, Hash, Layers, Package, Percent, Power, Repeat, Ruler, Scale, ScanBarcode, Shapes, Star, Tag, Tags, Timer, Trash2, Truck, Upload, Wrench, type LucideIcon } from 'lucide-react';
+import { Barcode, Building2, Factory, CircleAlert, FolderTree, Hash, Layers, Package, Percent, Power, Repeat, Ruler, Scale, ScanBarcode, Shapes, Star, Tag, Tags, Timer, Trash2, Truck, Upload, Wrench, type LucideIcon } from 'lucide-react';
 import { MARKING_GROUPS, MARKING_KINDS, isValidGtin, getCountryPack, type MarkingGroup, PRODUCT_KINDS, validateRecord, type CountryPack, type ProductKind } from '@erp/shared';
 import { AttachmentsPanel } from '@/components/erp/attachments-panel';
 import { Button, ConfirmDialog, Dialog, DialogClose, DialogContent, Field, Input, IconButton, MenuItem, Segmented, Select, Switch, toast, Badge } from '@/components/ui';
-import { DrawerSection, EntityDrawer } from '@/components/erp/entity-drawer';
+import { EntityDrawer } from '@/components/erp/entity-drawer';
 import { fmtDate } from '../lib/dates';
 import { useHasModule, useLicense } from '../licensing/data';
 import { useCanWrite, useCustomRows } from '../meta/custom-fields';
@@ -85,22 +85,23 @@ export function UnitSelect({ value, onChange, id, label = t('catalog.product.uni
   const units = useUnits();
   const isAdmin = useIsAdmin();
   const [adding, setAdding] = React.useState(false);
+  const options = React.useMemo(() => {
+    const list = (units.data ?? [])
+      .filter(u => u.code)
+      .map(u => ({ value: u.code, label: `${u.symbol} — ${u.name} (${u.code})` }));
+    if (isAdmin) list.push({ value: NEW_UNIT, label: t('catalog.product.addUnit') });
+    return list;
+  }, [units.data, isAdmin]);
   return (
     <>
-      <select
-        className="select"
+      <Select
+        className="w-full min-w-0"
         id={id}
         aria-label={label}
         value={value}
-        onChange={e => (e.target.value === NEW_UNIT ? setAdding(true) : onChange(e.target.value))}
-      >
-        {(units.data ?? []).map(u => (
-          <option key={u.code} value={u.code}>
-            {u.symbol} — {u.name} ({u.code})
-          </option>
-        ))}
-        {isAdmin && <option value={NEW_UNIT}>{t('catalog.product.addUnit')}</option>}
-      </select>
+        onValueChange={v => (v === NEW_UNIT ? setAdding(true) : onChange(v))}
+        options={options}
+      />
       {adding && <UnitDialog onClose={() => setAdding(false)} onCreated={onChange} />}
     </>
   );
@@ -275,6 +276,10 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
   const pack = getCountryPack(organization?.country);
   const attrs = useAttributes(p.categoryId);
   const [confirm, setConfirm] = React.useState(false);
+  const [weighted, setWeighted] = React.useState(() => Number(p.weightKg ?? 0) > 0 || Number(p.bulkDensity ?? 0) > 0);
+  React.useEffect(() => {
+    setWeighted(Number(p.weightKg ?? 0) > 0 || Number(p.bulkDensity ?? 0) > 0);
+  }, [p.id]);
   const t = useT();
   const save = (patch: Record<string, unknown>) => m.update.mutate({ id: p.id, patch });
   const saveAttr = (a: MetaField, v: unknown) => {
@@ -370,8 +375,6 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
           },
           row(Ruler, t('catalog.product.unit'), <UnitSelect value={p.unitCode} onChange={unitCode => save({ unitCode })} />, p.unitCode),
           row(Percent, t('catalog.product.vat'), <VatSelect value={p.vatRate} onChange={vatRate => save({ vatRate })} pack={pack} disabled={orgPending} />, vatLabel(pack, p.vatRate)),
-          row(CircleDollarSign, t('catalog.product.salePrice'), <FieldInput field={F.price} value={Number(p.price)} onChange={v => save({ price: v ?? 0 })} />, p.price),
-          row(CircleDollarSign, t('catalog.product.purchasePrice'), <FieldInput field={F.purchasePrice} value={Number(p.purchasePrice)} onChange={v => save({ purchasePrice: v ?? 0 })} />, p.purchasePrice),
           { icon: Tags, label: t('pricing.card.title'), value: <ProductPricesBlock productId={p.id} /> },
           row(Timer, t('catalog.product.leadDays'), <FieldInput field={F.leadDays} value={p.leadDays ?? 0} onChange={v => save({ leadDays: v ?? 0 })} />, String(p.leadDays ?? 0)),
           {
@@ -402,19 +405,24 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
                         row(ScanBarcode, t('marking.enabled'), <Switch checked={!!p.markingEnabled} disabled={!canMark || (!p.markingEnabled && !groupToEnable)} aria-label={t('marking.enabled')} onChange={e => {
                           save(e.target.checked ? { markingEnabled: true, markingGroup: groupToEnable } : { markingEnabled: false });
                         }} />, p.markingEnabled ? t('common.yes') : t('common.no')),
-                        row(Tags, t('marking.groupLabel'), <Select value={group ?? ''} disabled={!canMark} aria-label={t('marking.groupLabel')}
-                          placeholder={t('marking.pickGroup')} onValueChange={v => save({ markingGroup: v as MarkingGroup })}
-                          options={markingGroups.map(value => ({ value, label: t(`marking.groups.${value}`) }))} />, p.markingGroup ? t(`marking.groups.${p.markingGroup}`) : '—'),
-                        row(Barcode, t('marking.gtin'), canMark ? <FieldInput field={F.gtin} value={p.gtin ?? ''} onChange={value => {
-                          const gtin = String(value ?? '').trim();
-                          if (gtin && !isValidGtin(gtin)) return void toast.error(t('marking.csvError.invalid_gtin'));
-                          save({ gtin: gtin || null });
-                        }} /> : p.gtin ?? '—', p.gtin ?? '—'),
-                        row(Package, t('marking.kindLabel'), <Select value={p.markingKind ?? 'unit'} disabled={!canMark} aria-label={t('marking.kindLabel')}
-                          onValueChange={markingKind => save({ markingKind })}
-                          options={MARKING_KINDS.map(value => ({ value, label: t(`marking.kind.${value}`) }))} />, t(`marking.kind.${p.markingKind ?? 'unit'}`)),
+                        ...(p.markingEnabled ? [
+                          row(Tags, t('marking.groupLabel'), <Select value={group ?? ''} disabled={!canMark} aria-label={t('marking.groupLabel')}
+                            placeholder={t('marking.pickGroup')} onValueChange={v => save({ markingGroup: v as MarkingGroup })}
+                            options={markingGroups.map(value => ({ value, label: t(`marking.groups.${value}`) }))} />, p.markingGroup ? t(`marking.groups.${p.markingGroup}`) : '—'),
+                          row(Barcode, t('marking.gtin'), canMark ? <FieldInput field={F.gtin} value={p.gtin ?? ''} onChange={value => {
+                            const gtin = String(value ?? '').trim();
+                            if (gtin && !isValidGtin(gtin)) return void toast.error(t('marking.csvError.invalid_gtin'));
+                            save({ gtin: gtin || null });
+                          }} /> : p.gtin ?? '—', p.gtin ?? '—'),
+                          row(Package, t('marking.kindLabel'), <Select value={p.markingKind ?? 'unit'} disabled={!canMark} aria-label={t('marking.kindLabel')}
+                            onValueChange={markingKind => save({ markingKind })}
+                            options={MARKING_KINDS.map(value => ({ value, label: t(`marking.kind.${value}`) }))} />, t(`marking.kind.${p.markingKind ?? 'unit'}`)),
+                        ] : []),
                       ] : []),
                       row(ScanBarcode, t('serials.product.track'), <Switch checked={p.trackSerials} aria-label={t('serials.product.track')} onChange={e => save({ trackSerials: e.target.checked })} />, p.trackSerials ? t('common.yes') : t('common.no')),
+                      ...(p.trackSerials
+                        ? [row(Timer, t('serials.product.warrantyMonths'), <FieldInput field={F.warrantyMonths} value={p.warrantyMonths ?? 0} onChange={v => save({ warrantyMonths: Number(v) ? Math.round(Number(v)) : null })} />, String(p.warrantyMonths ?? '—'))]
+                        : []),
                       ...(batchUi
                         ? [
                             row(Package, t('serials.product.trackBatches'), <Switch checked={p.trackBatches} disabled={requiresBatch} aria-label={t('serials.product.trackBatches')} onChange={e => save({ trackBatches: e.target.checked })} />, p.trackBatches ? t('common.yes') : t('common.no')),
@@ -425,9 +433,32 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
                   : []),
               ]
             : []),
-          row(Timer, t('serials.product.warrantyMonths'), <FieldInput field={F.warrantyMonths} value={p.warrantyMonths ?? 0} onChange={v => save({ warrantyMonths: Number(v) ? Math.round(Number(v)) : null })} />, String(p.warrantyMonths ?? '—')),
-          ...(p.kind === 'goods' ? [row(Truck, t('delivery.product.weight'), <FieldInput field={F.weightKg} value={Number(p.weightKg ?? 0)} onChange={v => save({ weightKg: Number(v) > 0 ? String(v) : null })} />, p.weightKg ? p.weightKg : '—')] : []),
-          ...(hasMining && p.kind === 'goods' ? [row(Scale, t('catalog.product.bulkDensity'), <FieldInput field={F.bulkDensity} value={Number(p.bulkDensity ?? 0)} onChange={v => save({ bulkDensity: Number(v) > 0 ? Number(v) : null })} />, p.bulkDensity ? p.bulkDensity : '—')] : []),
+          ...(p.kind === 'goods'
+            ? [
+                row(
+                  Scale,
+                  t('catalog.product.weighted'),
+                  <Switch
+                    checked={weighted}
+                    aria-label={t('catalog.product.weighted')}
+                    onChange={e => {
+                      const on = e.target.checked;
+                      setWeighted(on);
+                      if (!on && (p.weightKg != null || p.bulkDensity != null)) {
+                        save({ weightKg: null, ...(hasMining ? { bulkDensity: null } : {}) });
+                      }
+                    }}
+                  />,
+                  weighted ? t('common.yes') : t('common.no'),
+                ),
+                ...(weighted
+                  ? [
+                      row(Truck, t('delivery.product.weight'), <FieldInput field={F.weightKg} value={Number(p.weightKg ?? 0)} onChange={v => save({ weightKg: Number(v) > 0 ? String(v) : null })} />, p.weightKg ? p.weightKg : '—'),
+                      ...(hasMining ? [row(Scale, t('catalog.product.bulkDensity'), <FieldInput field={F.bulkDensity} value={Number(p.bulkDensity ?? 0)} onChange={v => save({ bulkDensity: Number(v) > 0 ? Number(v) : null })} />, p.bulkDensity ? p.bulkDensity : '—')] : []),
+                    ]
+                  : []),
+              ]
+            : []),
           row(Repeat, t('repeat.product.repeatDays'), <FieldInput field={F.repeatSaleDays} value={p.repeatSaleDays ?? 0} onChange={v => save({ repeatSaleDays: Number(v) ? Math.round(Number(v)) : null })} />, p.repeatSaleDays ? String(p.repeatSaleDays) : '—'),
           ...(p.kind === 'service'
             ? [row(Timer, t('appt.product.minutes'), <FieldInput field={F.appointmentMinutes} value={p.appointmentMinutes ?? 0} onChange={v => save({ appointmentMinutes: Number(v) ? Math.round(Number(v)) : null })} />, p.appointmentMinutes ? String(p.appointmentMinutes) : '—')]
@@ -459,86 +490,114 @@ export function ProductDrawer({ product: p, tree, onClose, onOpenCategory }: { p
               ]
             : []),
         ]}
+        tabs={[
+          {
+            id: 'characteristics',
+            label: t('catalog.product.characteristics'),
+            count: attrFields.length || undefined,
+            content: (
+              <div className="stack" style={{ gap: 12 }}>
+                {!p.categoryId ? (
+                  <p className="muted" style={{ margin: 0 }}>{t('catalog.product.chooseCategory')}</p>
+                ) : attrs.isPending ? (
+                  <p className="faint" style={{ margin: 0 }}>{t('common.loading')}</p>
+                ) : !attrFields.length ? (
+                  <p className="muted" style={{ margin: 0 }}>{t('catalog.product.noCharacteristics')}</p>
+                ) : (
+                  <dl className="kv" aria-label={t('catalog.product.characteristics')}>
+                    {attrFields.map(f => (
+                      <React.Fragment key={f.key}>
+                        <dt title={f.name}>
+                          {f.name}
+                          {f.required && <span className="faint"> *</span>}
+                        </dt>
+                        <dd>{canWrite ? <FieldInput field={f} value={p.attrs[f.key]} onChange={v => saveAttr(f, v)} /> : <FieldValue field={f} value={p.attrs[f.key]} />}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                )}
+                {!!custom.length && (
+                  <dl className="kv" aria-label={t('catalog.product.customFields')}>
+                    {custom.map(r => (
+                      <React.Fragment key={r.field.key}>
+                        <dt>
+                          <r.icon size={14} />
+                          {r.label}
+                        </dt>
+                        <dd>{r.node}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                )}
+              </div>
+            ),
+          },
+          {
+            id: 'files',
+            label: t('attachments.title'),
+            content: (
+              <div className="stack" style={{ gap: 12 }}>
+                <ProductGallery product={p} canWrite={canWrite} onSetMain={id => save({ imageAttachmentId: id })} />
+                <AttachmentsPanel entityType="product" entityId={p.id} />
+              </div>
+            ),
+          },
+          ...(p.kind === 'goods'
+            ? [
+                {
+                  id: 'substitutes',
+                  label: t('catalog.substitutes.title'),
+                  content: <ProductSubstitutesSection productId={p.id} canWrite={canWrite} bare />,
+                },
+              ]
+            : []),
+          ...(!p.parentProductId
+            ? [
+                {
+                  id: 'variants',
+                  label: t('catalog.product.variants'),
+                  count: variants.data?.length || undefined,
+                  content: (
+                    <div>
+                      <p className="muted" style={{ margin: '0 0 8px' }}>
+                        {t('catalog.product.variantsText')}
+                      </p>
+                      {canWrite && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={gen.isPending}
+                          onClick={() =>
+                            gen.mutate(p.id, {
+                              onSuccess: r => toast(t('catalog.product.variantsCreated', { created: r.created, total: r.total })),
+                              onError: e => toast.error(errorMessage(e)),
+                            })
+                          }
+                        >
+                          <Layers size={14} />
+                          {t('catalog.product.generateVariants')}
+                        </Button>
+                      )}
+                      {!!variants.data?.length && (
+                        <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                          {variants.data.map(v => (
+                            <li key={v.id}>
+                              {v.name} <span className="faint mono">{v.sku}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ),
+                },
+              ]
+            : []),
+        ]}
       >
-        <DrawerSection title={t('catalog.product.characteristics')} count={attrFields.length || undefined}>
-          {!p.categoryId ? (
-            <p className="muted" style={{ margin: 0 }}>{t('catalog.product.chooseCategory')}</p>
-          ) : attrs.isPending ? (
-            <p className="faint" style={{ margin: 0 }}>{t('common.loading')}</p>
-          ) : !attrFields.length ? (
-            <p className="muted" style={{ margin: 0 }}>{t('catalog.product.noCharacteristics')}</p>
-          ) : (
-            <dl className="kv" aria-label={t('catalog.product.characteristics')}>
-              {attrFields.map(f => (
-                <React.Fragment key={f.key}>
-                  <dt title={f.name}>
-                    {f.name}
-                    {f.required && <span className="faint"> *</span>}
-                  </dt>
-                  <dd>{canWrite ? <FieldInput field={f} value={p.attrs[f.key]} onChange={v => saveAttr(f, v)} /> : <FieldValue field={f} value={p.attrs[f.key]} />}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
-          )}
-        </DrawerSection>
         {p.kind === 'goods' && p.isKit && <ProductKitSection product={p} />}
         {p.kind === 'goods' && <ProductUnitsSection product={p} />}
-        {p.kind === 'goods' && <ProductSubstitutesSection productId={p.id} canWrite={canWrite} />}
         <StockLevelsTab productId={p.id} />
         <ProductPartnerArticles productId={p.id} baseUnit={p.unitCode} />
-        {!p.parentProductId && (
-          <DrawerSection title={t('catalog.product.variants')} count={variants.data?.length || undefined}>
-            <p className="muted" style={{ margin: '0 0 8px' }}>
-              {t('catalog.product.variantsText')}
-            </p>
-            {canWrite && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={gen.isPending}
-                onClick={() =>
-                  gen.mutate(p.id, {
-                    onSuccess: r => toast(t('catalog.product.variantsCreated', { created: r.created, total: r.total })),
-                    onError: e => toast.error(errorMessage(e)),
-                  })
-                }
-              >
-                <Layers size={14} />
-                {t('catalog.product.generateVariants')}
-              </Button>
-            )}
-            {!!variants.data?.length && (
-              <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-                {variants.data.map(v => (
-                  <li key={v.id}>
-                    {v.name} <span className="faint mono">{v.sku}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DrawerSection>
-        )}
-        {!!custom.length && (
-          <DrawerSection title={t('catalog.product.customFields')}>
-            <dl className="kv">
-              {custom.map(r => (
-                <React.Fragment key={r.field.key}>
-                  <dt>
-                    <r.icon size={14} />
-                    {r.label}
-                  </dt>
-                  <dd>{r.node}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
-          </DrawerSection>
-        )}
-        <DrawerSection title={t('catalog.product.gallery')}>
-          <ProductGallery product={p} canWrite={canWrite} onSetMain={id => save({ imageAttachmentId: id })} />
-        </DrawerSection>
-        <DrawerSection title={t('attachments.title')}>
-          <AttachmentsPanel entityType="product" entityId={p.id} />
-        </DrawerSection>
       </EntityDrawer>
       <ConfirmDialog
         open={confirm}
