@@ -10,6 +10,7 @@ import ModuleArchitecture from './ModuleArchitecture';
 import { ARCH_DATA } from './module-architecture-data';
 import LeadFormIsland from './LeadFormIsland';
 import ChatWidget from './ChatWidget';
+import StoriesWidget from './StoriesWidget';
 import { DEFAULT_LOCALE, useI18n, type Locale } from '../i18n';
 import '../demo/frame.css';
 import './home.css';
@@ -212,5 +213,6 @@ const jsonLd = [
 
     <SiteFooter locale={locale} />
   </div>
+  <StoriesWidget client:idle locale={locale} />
   <ChatWidget client:idle locale={locale} />
 </Base>
