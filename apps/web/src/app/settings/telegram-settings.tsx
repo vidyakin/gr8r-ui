@@ -1,7 +1,7 @@
 /* Settings → Integrations: токен бота Telegram (секрет `telegram.bot_token`, docs/architecture/secrets.md).
    Значение вводится один раз и не показывается; «Проверить» вызывает getMe на сервере. Только admin и owner. */
 import * as React from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TELEGRAM_TOKEN_SECRET } from '@erp/shared';
 import { Badge, Button, ConfirmDialog, Field, Input, toast } from '@/components/ui';
 import { useT } from '@/i18n';
@@ -17,6 +17,15 @@ export function TelegramSettings({ isSet, available }: { isSet: boolean; availab
   const [value, setValue] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [del, setDel] = React.useState(false);
+  const leadsNotify = useQuery({
+    queryKey: ['ws', ws, 'telegram-leads-notify'],
+    queryFn: () => call<{ chatId: string | null }>(ws, 'GET', '/secrets/telegram/leads'),
+    staleTime: 30_000,
+  });
+  const [chatId, setChatId] = React.useState('');
+  React.useEffect(() => {
+    if (leadsNotify.data) setChatId(leadsNotify.data.chatId ?? '');
+  }, [leadsNotify.data]);
 
   const run = async <T,>(method: string, path: string, body?: unknown): Promise<T | null> => {
     setBusy(true);
@@ -73,6 +82,48 @@ export function TelegramSettings({ isSet, available }: { isSet: boolean; availab
             <Button size="sm" variant="ghost" onClick={() => { setValue(''); setEditing(false); }}>{t('secrets.cancel')}</Button>
           </div>
         )}
+      </div>
+      <div className="srow" style={{ display: 'block', marginTop: 12 }}>
+        <SRow t={t('secrets.telegram.leadsTitle')} d={t('secrets.telegram.leadsHint')} />
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
+          <Field label={t('secrets.telegram.leadsChatId')}>
+            {p => (
+              <Input
+                {...p}
+                maxLength={64}
+                placeholder="-1001234567890"
+                value={chatId}
+                onChange={e => setChatId(e.target.value)}
+              />
+            )}
+          </Field>
+          <Button
+            size="sm"
+            disabled={busy || chatId.trim() === (leadsNotify.data?.chatId ?? '')}
+            onClick={async () => {
+              const res = await run<{ chatId: string | null }>('PUT', '/secrets/telegram/leads', { chatId: chatId.trim() || null });
+              if (res) {
+                void qc.invalidateQueries({ queryKey: ['ws', ws, 'telegram-leads-notify'] });
+                toast(t('secrets.telegram.leadsSaved'));
+              }
+            }}
+          >
+            {t('secrets.telegram.save')}
+          </Button>
+          {isSet && !!leadsNotify.data?.chatId && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={async () => {
+                const res = await run<{ messageId: number | null }>('POST', '/secrets/telegram/leads/test');
+                if (res) toast(t('secrets.telegram.leadsTestOk'));
+              }}
+            >
+              {t('secrets.telegram.leadsTest')}
+            </Button>
+          )}
+        </div>
       </div>
       <ConfirmDialog
         open={del}

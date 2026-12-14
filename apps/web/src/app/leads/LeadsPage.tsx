@@ -68,7 +68,7 @@ export function LeadsPage() {
   );
   const table = useDataTable(columns);
 
-  const kanbanColumns = (statuses.data ?? []).map(s => ({ id: s.id, name: s.name, title: <StatusBadge status={s} />, subtitle: String(rows.filter(l => l.statusId === s.id).length) }));
+  const kanbanColumns = (statuses.data ?? []).map(s => ({ id: s.id, name: s.name, title: <StatusBadge status={s} /> }));
 
   const move = async (l: Lead, col: string) => {
     if (l.convertedAt || col === l.statusId) return;
@@ -86,9 +86,9 @@ export function LeadsPage() {
   return (
     <div className="page flush">
       <div className="ph">
-        <div>
+        <div className="row" style={{ gap: 10, alignItems: 'baseline' }}>
           <h1>{t('leads.title')}</h1>
-          <p>{t('leads.summary', { count: all.length })}</p>
+          <span className="muted num" style={{ fontSize: 13 }}>{t('leads.summary', { count: all.length })}</span>
         </div>
         <div className="acts">
           <Button variant="primary" onClick={() => setOpen('new')}>
@@ -97,15 +97,7 @@ export function LeadsPage() {
           </Button>
         </div>
       </div>
-      <div className="row" style={{ gap: 8, padding: '0 var(--page-pad, 24px) 12px', flexWrap: 'wrap' }}>
-        <Input size="sm" value={q} onChange={e => setQ(e.target.value)} placeholder={t('leads.searchPlaceholder')} aria-label={t('leads.searchPlaceholder')} style={{ maxWidth: 260 }} />
-        <Select
-          size="sm"
-          value={owner}
-          onValueChange={setOwner}
-          aria-label={t('leads.col.owner')}
-          options={[{ value: 'all', label: t('leads.allOwners') }, { value: 'none', label: t('leads.noOwner') }, ...owners.map(m => ({ value: m.id, label: m.name }))]}
-        />
+      <div className="row" style={{ gap: 8, padding: '0 var(--page-pad, 24px) 12px', alignItems: 'center', flexWrap: 'wrap' }}>
         <Segmented
           value={mode}
           onValueChange={setMode}
@@ -114,6 +106,16 @@ export function LeadsPage() {
             { value: 'table', label: <span className="hide-m">{t('leads.viewTable')}</span>, icon: <Table2 size={13} />, 'aria-label': t('leads.viewTable') },
           ]}
         />
+        <Input size="sm" value={q} onChange={e => setQ(e.target.value)} placeholder={t('leads.searchPlaceholder')} aria-label={t('leads.searchPlaceholder')} style={{ width: 240 }} />
+        <div style={{ width: 200, flexShrink: 0 }}>
+          <Select
+            size="sm"
+            value={owner}
+            onValueChange={setOwner}
+            aria-label={t('leads.col.owner')}
+            options={[{ value: 'all', label: t('leads.allOwners') }, { value: 'none', label: t('leads.noOwner') }, ...owners.map(m => ({ value: m.id, label: m.name }))]}
+          />
+        </div>
       </div>
       {!all.length && !leadsQ.isPending && !q ? (
         <EmptyState icon={<UserPlus size={20} />} title={t('leads.empty')} action={<Button size="sm" variant="primary" onClick={() => setOpen('new')}><Plus size={14} />{t('leads.newLead')}</Button>}>

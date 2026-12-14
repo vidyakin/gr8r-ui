@@ -20,6 +20,7 @@ import {
   memberPositions,
   members,
   positions,
+  workspaces,
 } from './schema';
 
 export type LeadRow = typeof leads.$inferSelect;
@@ -375,4 +376,28 @@ export function parseFormToken(token: string): { workspaceId: string; secret: st
 export async function findEnabledForm(db: Db, secret: string) {
   const [f] = await db.select().from(leadForms).where(and(eq(leadForms.token, secret), eq(leadForms.enabled, true))).limit(1);
   return f ?? null;
+}
+
+/** Чат Telegram для мгновенных уведомлений о новых заявках с сайта (хранится в workspaces.settings.telegramLeadNotify) */
+export async function readTelegramLeadNotify(db: Db, workspaceId: string): Promise<{ chatId: string | null }> {
+  const [row] = await db
+    .select({ value: sql<unknown>`${workspaces.settings}->'telegramLeadNotify'` })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  const raw = row?.value as { chatId?: unknown } | null | undefined;
+  const chatId = typeof raw?.chatId === 'string' && raw.chatId.trim() ? raw.chatId.trim() : null;
+  return { chatId };
+}
+
+export async function saveTelegramLeadNotify(db: Db, workspaceId: string, chatId: string | null): Promise<{ chatId: string | null }> {
+  const normalized = chatId?.trim() || null;
+  await db
+    .update(workspaces)
+    .set({
+      settings: sql`${workspaces.settings} || ${JSON.stringify({ telegramLeadNotify: { chatId: normalized } })}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(eq(workspaces.id, workspaceId));
+  return { chatId: normalized };
 }
