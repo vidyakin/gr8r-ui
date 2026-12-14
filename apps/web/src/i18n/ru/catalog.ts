@@ -154,6 +154,7 @@ export const catalog: Widen<typeof C> = {
     salePrice: 'Цена',
     purchasePrice: 'Закупка',
     leadDays: 'Срок, дн.',
+    weighted: 'Весовой',
     bulkDensity: 'Насыпная плотность, т/м³',
     defaultSupplier: 'Поставщик',
     noSupplier: 'Не задан',

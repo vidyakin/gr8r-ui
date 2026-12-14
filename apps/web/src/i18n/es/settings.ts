@@ -51,6 +51,7 @@ export const settings: Widen<typeof S> = {
       edo: "EDO (Documentos electrónicos)",
       plm: 'PLM',
       production: 'Producción',
+      productionSettings: 'Ajustes',
       organizations: 'Organizaciones',
       warehouses: 'Almacenes',
       costItems: 'Conceptos de coste',

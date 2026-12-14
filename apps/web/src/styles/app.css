@@ -182,6 +182,10 @@ svg.logo {
   padding: 0 4px;
   font-weight: 600;
 }
+.sitem .ct.dotc.danger {
+  background: var(--red);
+  color: #fff;
+}
 .sitem .pico {
   width: 18px;
   height: 18px;

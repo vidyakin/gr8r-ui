@@ -2,11 +2,12 @@
    «заполнить по спецификации», «создать выпуск», состояние заказа и проведение. */
 import * as React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { CalendarRange, CircleAlert, FileText, Plus, Send, Trash2, Undo2, Wand2 } from 'lucide-react';
+import { CalendarRange, CircleAlert, FileText, Info, Plus, Send, Trash2, Undo2, Wand2 } from 'lucide-react';
 import { MATERIAL_OWNERS, MATERIAL_OWNER_LABELS, PRODUCTION_ORDER_STATES } from '@erp/shared';
-import { Alert, Badge, Button, ConfirmDialog, Dialog, DialogClose, DialogContent, EmptyState, Field, IconButton, Input, Select, Skeleton, toast } from '@/components/ui';
+import { Alert, Badge, Button, ConfirmDialog, Dialog, DialogClose, DialogContent, EmptyState, Field, IconButton, Input, Select, Skeleton, Tooltip, toast } from '@/components/ui';
 import { DocForm } from '@/components/erp/doc-form';
 import { DateInput } from '@/components/erp/date-picker';
+import { NumberField } from '@/components/erp/number-field';
 import { fmtDate } from '../lib/dates';
 import { useCanWrite } from '../meta/custom-fields';
 import { money, useIsAdmin } from '../catalog/data';
@@ -120,8 +121,12 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
     }
   };
 
+  const ops = useOrderOperations(order.id);
   const wasteRows = order.components.filter(c => c.kind === 'waste');
   const compositionRows = order.components.filter(c => c.kind !== 'waste');
+  const workRows = order.components.filter(c => c.kind === 'work');
+  const assignedCompIds = new Set((ops.data?.items ?? []).map(o => o.componentId));
+  const unassignedWorks = workRows.filter(w => !assignedCompIds.has(w.id));
   const remaining = order.items.map(i => Math.max(0, Number(i.qty) - Number(i.produced)));
 
   return (
@@ -166,7 +171,7 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
             </Button>
           )}
           {canWrite && order.status === 'draft' && (
-            <Button variant="primary" disabled={busy} onClick={() => void post()}>
+            <Button variant="primary" disabled={busy || !order.items.length} onClick={() => void post()}>
               <Send size={14} />
               {tt('production.common.post')}
             </Button>
@@ -212,7 +217,18 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
             />
           )}
         </Field>
-        <Field label={tt('production.field.finalWorkCenter')} hint={tt('production.order.hint.finalWorkCenter')}>
+        <Field
+          label={
+            <span className="inline-flex items-center gap-1">
+              {tt('production.field.finalWorkCenter')}
+              <Tooltip content={tt('production.order.hint.finalWorkCenter')}>
+                <span className="faint inline-flex cursor-help" tabIndex={0} aria-label={tt('production.order.hint.finalWorkCenter')}>
+                  <Info size={13} />
+                </span>
+              </Tooltip>
+            </span>
+          }
+        >
           {p => (
             <Select
               id={p.id}
@@ -238,6 +254,20 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
         />
       </section>
 
+      {order.status === 'draft' && !order.items.length && (
+        <Alert tone="warn" title={tt('production.order.emptySpecTitle')}>
+          {tt('production.order.emptySpecText')}
+        </Alert>
+      )}
+      {order.status !== 'cancelled' && workRows.length > 0 && !ops.isPending && unassignedWorks.length > 0 && (
+        <Alert tone="info" title={tt('production.order.noExecutorsAlertTitle', { unassigned: unassignedWorks.length, total: workRows.length })}>
+          {tt('production.order.noExecutorsAlertText')}{' '}
+          <Link className="link" to="/production/planner">
+            {tt('production.order.openPlannerLink')}
+          </Link>
+          .
+        </Alert>
+      )}
       {(() => {
         // изделия без товара каталога: выпуск на склад и разборка упадут — предупредить заранее
         const missing = order.items.filter(it => !it.productId && !snap.data?.items.find(s => s.id === it.itemId)?.productId);
@@ -303,7 +333,7 @@ function OrderView({ order }: { order: NonNullable<ReturnType<typeof useProducti
                           </td>
                           <td className="r">
                             {editable ? (
-                              <Input aria-label={tt('production.field.quantity')} inputMode="decimal" value={it.qty} onChange={e => changeItem(n, { qty: e.target.value })} />
+                              <NumberField compact decimal min={0} className="cell-num" aria-label={tt('production.field.quantity')} value={it.qty} onChange={v => changeItem(n, { qty: String(v) })} />
                             ) : (
                               <span className="num">{it.qty}</span>
                             )}
@@ -630,7 +660,7 @@ function AssignDialog({
             )}
           </Field>
           <Field label={tt('production.field.quantity')} error={err.qty} hint={tt('production.order.alreadyAssigned', { qty: used.toFixed(3) })}>
-            {p => <Input {...p} inputMode="decimal" value={qty} onChange={e => (setQty(e.target.value), setErr({}))} />}
+            {p => <NumberField id={p.id} compact decimal min={0} invalid={p.invalid} value={qty} onChange={v => (setQty(String(v)), setErr({}))} />}
           </Field>
           {current.length > 0 && (
             <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>

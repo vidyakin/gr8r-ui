@@ -7,7 +7,7 @@ import { handleNumericArrow } from '@/lib/numeric-step';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, Boxes, ChevronRight, CircleAlert, Ellipsis, ExternalLink, FileText, GitBranch, GitCompareArrows, GripVertical, Layers, Package, Pencil, Plus, Printer, Recycle, Trash2, Wrench } from 'lucide-react';
 import { dec, div, fmt, mul, type CostLine, type CostNode } from '@erp/shared';
-import { Alert, Badge, Button, ConfirmDialog, EmptyState, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton, toast } from '@/components/ui';
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Skeleton, toast } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../pages/PlaceholderPage';
 import { useCanWrite } from '../meta/custom-fields';
@@ -16,6 +16,7 @@ import { useWsId } from '../meta/data';
 import { useModuleReady } from '../licensing/data';
 import { money, unitSymbol, useUnits, type Unit } from '../catalog/data';
 import { UnitSelect } from '../catalog/product-ui';
+import { ProductCard } from '../docs/position-field';
 import { PRICE_SOURCE_LABEL, useCosting, useExplosion, useProductionMutations, useSnapshot, type BomLine, type Item, type Material, type NeedRow, type ProductionMutations, type Snapshot, type WorkCenter } from './data';
 import { parseNumber, t, useT } from '@/i18n';
 import { LineDialog } from './line-dialog';
@@ -27,8 +28,13 @@ import { AttachmentsPanel } from '@/components/erp/attachments-panel';
 import { NewRevisionDialog } from './NewRevisionDialog';
 import { RevisionCompareDialog } from './RevisionCompareDialog';
 
+const EMPTY_SELECT = '__empty__';
 const trimZeros = (s: string) => (s.includes('.') ? s.replace(/\.?0+$/, '') : s);
 const qtyText = (v: string) => trimZeros(Number(v).toFixed(3));
+const isSameItemFamily = (a: Item, b: Item) =>
+  (!!a.code && !!b.code && a.code.toLowerCase() === b.code.toLowerCase()) ||
+  (!!a.productId && !!b.productId && a.productId === b.productId) ||
+  (!a.code && !a.productId && !b.code && !b.productId && a.name.trim().toLowerCase() === b.name.trim().toLowerCase());
 
 interface Ctx {
   snap: Snapshot;
@@ -198,6 +204,22 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
   const [deleting, setDeleting] = React.useState(false);
   const [newRevOpen, setNewRevOpen] = React.useState(false);
   const [compareOpen, setCompareOpen] = React.useState(false);
+  const [openProductId, setOpenProductId] = React.useState<string | null>(null);
+  const [editingRev, setEditingRev] = React.useState(false);
+  React.useEffect(() => {
+    setEditingRev(false);
+  }, [item.id]);
+  const revisions = React.useMemo(
+    () => snap.items.filter(x => isSameItemFamily(item, x)).sort((a, b) => a.id.localeCompare(b.id)),
+    [snap.items, item],
+  );
+  const compareSiblings = React.useMemo(() => {
+    const revSet = new Set(revisions.map(r => r.id));
+    return [
+      ...revisions.filter(x => x.id !== item.id).reverse(),
+      ...snap.items.filter(x => x.id !== item.id && !revSet.has(x.id)),
+    ];
+  }, [revisions, snap.items, item.id]);
   const [needOn, setNeedOn] = React.useState(false);
   const [needQty, setNeedQty] = React.useState('1');
   const [open, setOpen] = React.useState<Set<string>>(() => new Set(item.lines.filter(l => l.kind === 'semi').map(l => l.id)));
@@ -390,7 +412,7 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         </div>
       </div>
 
-      {/* шапка в два ряда: 1-й — товар каталога (широкий), тип, код, ед.; 2-й — режим, числовые поля, вид производства */}
+      {/* шапка в два ряда: 1-й — товар каталога (широкий), тип, режим, код, ед.; 2-й — числовые поля, вид производства, даты действия, недействительна */}
       <div className="bom-params" aria-label={tt('production.params.title')}>
         <div className="bom-params-row r1">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
@@ -399,10 +421,31 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         </div>
         <label>
           <span className="label">{tt('production.field.type')}</span>
-          <select className="select" value={item.kind} disabled={!canWrite} aria-label={tt('production.field.type')} onChange={e => m.updateItem.mutate({ id: item.id, patch: { kind: e.target.value } })}>
-            <option value="product">{tt('production.line.kind.product')}</option>
-            <option value="semi">{tt('production.line.kind.semi')}</option>
-          </select>
+          <Select
+            className="w-full min-w-0"
+            value={item.kind}
+            disabled={!canWrite}
+            aria-label={tt('production.field.type')}
+            onValueChange={kind => m.updateItem.mutate({ id: item.id, patch: { kind } })}
+            options={[
+              { value: 'product', label: tt('production.line.kind.product') },
+              { value: 'semi', label: tt('production.line.kind.semi') },
+            ]}
+          />
+        </label>
+        <label>
+          <span className="label">{tt('production.item.mode')}</span>
+          <Select
+            className="w-full min-w-0"
+            value={item.mode ?? 'assembly'}
+            disabled={!canWrite}
+            aria-label={tt('production.item.mode')}
+            onValueChange={mode => m.updateItem.mutate({ id: item.id, patch: { mode } })}
+            options={[
+              { value: 'assembly', label: tt('productionEnums.operation.assembly') },
+              { value: 'disassembly', label: tt('productionEnums.operation.disassembly') },
+            ]}
+          />
         </label>
         <label>
           <span className="label">{tt('production.field.code')}</span>
@@ -414,13 +457,6 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         </label>
         </div>
         <div className="bom-params-row r2">
-        <label>
-          <span className="label">{tt('production.item.mode')}</span>
-          <select className="select" value={item.mode ?? 'assembly'} disabled={!canWrite} aria-label={tt('production.item.mode')} onChange={e => m.updateItem.mutate({ id: item.id, patch: { mode: e.target.value } })}>
-            <option value="assembly">{tt('productionEnums.operation.assembly')}</option>
-            <option value="disassembly">{tt('productionEnums.operation.disassembly')}</option>
-          </select>
-        </label>
         <label>
           <span className="label">{tt('production.item.batchQty')}</span>
           <NumParam label={tt('production.item.batchQty')} decimal min={0} value={Number(item.batchQty)} disabled={!canWrite} onCommit={v => v > 0 && m.updateItem.mutate({ id: item.id, patch: { batchQty: v } })} />
@@ -435,14 +471,17 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
         </label>
         <label>
           <span className="label">{tt('production.item.productionKind')}</span>
-          <select className="select" value={item.productionKindId ?? ''} disabled={!canWrite} aria-label={tt('production.item.productionKind')} onChange={e => m.updateItem.mutate({ id: item.id, patch: { productionKindId: e.target.value || null } })}>
-            <option value="">{tt('production.item.bomNoStages')}</option>
-            {snap.kinds.map(k => (
-              <option key={k.id} value={k.id}>
-                {k.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            className="w-full min-w-0"
+            value={item.productionKindId ?? EMPTY_SELECT}
+            disabled={!canWrite}
+            aria-label={tt('production.item.productionKind')}
+            onValueChange={v => m.updateItem.mutate({ id: item.id, patch: { productionKindId: v === EMPTY_SELECT ? null : v } })}
+            options={[
+              { value: EMPTY_SELECT, label: tt('production.item.bomNoStages') },
+              ...snap.kinds.map(k => ({ value: k.id, label: k.name })),
+            ]}
+          />
         </label>
         <label>
           <span className="label">{tt('production.item.bomNeedFor')}</span>
@@ -461,26 +500,57 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           <input type="checkbox" aria-label={tt('production.item.bomInvalid')} checked={!!item.isInvalid} disabled={!canWrite} onChange={e => m.updateItem.mutate({ id: item.id, patch: { isInvalid: e.currentTarget.checked } })} />
         </label>
         </div>
-        {(plm || !!item.revision || !!item.ecnNumber || (item.revisionStatus && item.revisionStatus !== 'approved')) && (
+        {(plm || !!item.revision || !!item.ecnNumber || (item.revisionStatus && item.revisionStatus !== 'approved') || revisions.length > 1) && (
           <div className="bom-params-row r2" style={{ alignItems: 'end' }}>
-            <label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
               <span className="label">{tt('production.plm.revision')}</span>
-              <ParamInput label={tt('production.plm.revision')} value={item.revision ?? ''} maxLength={64} disabled={!canWrite} onCommit={revision => m.updateItem.mutate({ id: item.id, patch: { revision } })} />
-            </label>
+              {revisions.length > 1 && !editingRev ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                  <Select
+                    className="w-full min-w-0"
+                    aria-label={tt('production.plm.revision')}
+                    value={item.id}
+                    onValueChange={nextId => {
+                      if (nextId !== item.id) navigate(`/production/${nextId}`);
+                    }}
+                    options={revisions.map(r => ({
+                      value: r.id,
+                      label: `${r.revision || '—'} · ${tt(`plm.revisions.status.${r.revisionStatus ?? 'approved'}`)}`,
+                    }))}
+                  />
+                  {canWrite && (
+                    <IconButton label={tt('common.edit')} onClick={() => setEditingRev(true)}>
+                      <Pencil size={13} />
+                    </IconButton>
+                  )}
+                </div>
+              ) : (
+                <ParamInput
+                  label={tt('production.plm.revision')}
+                  value={item.revision ?? ''}
+                  maxLength={64}
+                  disabled={!canWrite}
+                  autoFocus={editingRev}
+                  onCommit={revision => m.updateItem.mutate({ id: item.id, patch: { revision } })}
+                  onBlurDone={() => setEditingRev(false)}
+                />
+              )}
+            </div>
             <label>
               <span className="label">{tt('plm.revisions.statusLabel')}</span>
-              <select
-                className="select"
+              <Select
+                className="w-full min-w-0"
                 aria-label={tt('plm.revisions.statusLabel')}
                 value={item.revisionStatus ?? 'approved'}
                 disabled={!canWrite}
-                onChange={e => m.updateItem.mutate({ id: item.id, patch: { revisionStatus: e.target.value } })}
-              >
-                <option value="draft">{tt('plm.revisions.status.draft')}</option>
-                <option value="review">{tt('plm.revisions.status.review')}</option>
-                <option value="approved">{tt('plm.revisions.status.approved')}</option>
-                <option value="archived">{tt('plm.revisions.status.archived')}</option>
-              </select>
+                onValueChange={revisionStatus => m.updateItem.mutate({ id: item.id, patch: { revisionStatus } })}
+                options={[
+                  { value: 'draft', label: tt('plm.revisions.status.draft') },
+                  { value: 'review', label: tt('plm.revisions.status.review') },
+                  { value: 'approved', label: tt('plm.revisions.status.approved') },
+                  { value: 'archived', label: tt('plm.revisions.status.archived') },
+                ]}
+              />
             </label>
             <label>
               <span className="label">{tt('plm.revisions.ecnNumber')}</span>
@@ -491,7 +561,7 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
               <ParamInput label={tt('plm.revisions.ecnNote')} value={item.ecnNote ?? ''} maxLength={2000} disabled={!canWrite} onCommit={ecnNote => m.updateItem.mutate({ id: item.id, patch: { ecnNote } })} />
             </label>
             {plm && (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', gridColumn: 'span 2' }}>
                 {canWrite && (
                   <Button size="sm" variant="secondary" onClick={() => setNewRevOpen(true)}>
                     <GitBranch size={13} />
@@ -520,14 +590,16 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
               <label key={p.key}>
                 <span className="label">{p.name || p.key}</span>
                 {p.type === 'select' ? (
-                  <select className="select" aria-label={p.name} value={calcValue(p, calcValues)} onChange={e => setCalcValues(s => ({ ...s, [p.key]: e.target.value }))}>
-                    <option value="" />
-                    {(p.options?.choices ?? []).map(c => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    className="w-full min-w-0"
+                    aria-label={p.name}
+                    value={calcValue(p, calcValues) || EMPTY_SELECT}
+                    onValueChange={v => setCalcValues(s => ({ ...s, [p.key]: v === EMPTY_SELECT ? '' : v }))}
+                    options={[
+                      { value: EMPTY_SELECT, label: '—' },
+                      ...(p.options?.choices ?? []).map(c => ({ value: c.value, label: c.label })),
+                    ]}
+                  />
                 ) : p.type === 'boolean' ? (
                   <input type="checkbox" aria-label={p.name} checked={calcValue(p, calcValues) === 'true'} onChange={e => setCalcValues(s => ({ ...s, [p.key]: e.target.checked ? 'true' : 'false' }))} />
                 ) : (
@@ -647,9 +719,24 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
                   <span className={cn('bom-ico', l.kind)} title={kindLabel}>
                     <I size={13} aria-label={kindLabel} />
                   </span>
-                  <span className="trunc" style={{ fontWeight: root ? 450 : 400 }}>
-                    {lineTitle(l, ctx)}
-                  </span>
+                  {l.kind === 'semi' && l.childItemId ? (
+                    <Link to={`/production/${l.childItemId}`} className="trunc hover:underline" style={{ fontWeight: root ? 450 : 400, color: 'inherit' }}>
+                      {lineTitle(l, ctx)}
+                    </Link>
+                  ) : l.productId ? (
+                    <button
+                      type="button"
+                      className="trunc hover:underline"
+                      style={{ fontWeight: root ? 450 : 400, background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', textAlign: 'left', font: 'inherit' }}
+                      onClick={() => setOpenProductId(l.productId!)}
+                    >
+                      {lineTitle(l, ctx)}
+                    </button>
+                  ) : (
+                    <span className="trunc" style={{ fontWeight: root ? 450 : 400 }}>
+                      {lineTitle(l, ctx)}
+                    </span>
+                  )}
                   {setup > 0n && <Badge tone="gray">{tt('production.plm.setupValue', { value: trimZeros(fmt(setup, 3)) })}</Badge>}
                   {factor !== dec('1') && <Badge tone="gray" title={tt('production.plm.unitFactor')}>×{trimZeros(fmt(factor, 6))}</Badge>}
                   {f.cost.missingPrice && (
@@ -855,10 +942,7 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           <NewRevisionDialog item={item} open={newRevOpen} onOpenChange={setNewRevOpen} onCreated={newId => navigate(`/production/${newId}`)} />
           <RevisionCompareDialog
             item={item}
-            siblings={[
-              ...snap.items.filter(x => x.id !== item.id && ((item.code && x.code === item.code) || (item.productId && x.productId === item.productId))),
-              ...snap.items.filter(x => x.id !== item.id && !((item.code && x.code === item.code) || (item.productId && x.productId === item.productId))),
-            ]}
+            siblings={compareSiblings}
             open={compareOpen}
             onOpenChange={setCompareOpen}
           />
@@ -896,6 +980,7 @@ function ItemScreen({ snap, item }: { snap: Snapshot; item: Item }) {
           setDeleting(false);
         }}
       />
+      {openProductId && <ProductCard id={openProductId} onClose={() => setOpenProductId(null)} />}
     </div>
   );
 }
@@ -905,7 +990,7 @@ function countMissing(n: CostNode): number {
 }
 
 /** Поле параметра: черновик, значение уходит по Enter или потере фокуса */
-function ParamInput({ value, onCommit, label, numeric, disabled, maxLength }: { value: string; onCommit: (v: string) => void; label: string; numeric?: boolean; disabled?: boolean; maxLength?: number }) {
+function ParamInput({ value, onCommit, label, numeric, disabled, maxLength, autoFocus, onBlurDone }: { value: string; onCommit: (v: string) => void; label: string; numeric?: boolean; disabled?: boolean; maxLength?: number; autoFocus?: boolean; onBlurDone?: () => void }) {
   // дробь показываем через запятую, как в NumberField
   const shown = numeric ? value.replace('.', ',') : value;
   const [v, setV] = React.useState(shown);
@@ -917,9 +1002,16 @@ function ParamInput({ value, onCommit, label, numeric, disabled, maxLength }: { 
       inputMode={numeric ? 'decimal' : undefined}
       disabled={disabled}
       maxLength={maxLength}
+      autoFocus={autoFocus}
       value={v}
       onChange={e => setV(e.target.value)}
-      onBlur={() => v.trim() !== value && (v.trim() === '' && numeric ? setV(value) : onCommit(v.trim()))}
+      onBlur={() => {
+        if (v.trim() !== value) {
+          if (v.trim() === '' && numeric) setV(value);
+          else onCommit(v.trim());
+        }
+        onBlurDone?.();
+      }}
       onKeyDown={e => (e.key === 'Enter' ? e.currentTarget.blur() : numeric && handleNumericArrow(e))}
     />
   );

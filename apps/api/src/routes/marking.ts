@@ -1,23 +1,25 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
-  attachProductionMarkingCodes, attachShipmentCodes, attachWriteoffCodes, bulkUpdateProductMarking, cancelMarkingOrder,
+  attachProductionMarkingCodes, attachShipmentCodes, attachWriteoffCodes, applyMarkingGtin, bulkUpdateProductMarking, cancelMarkingOrder,
   createAuthChallenge, createMarkingOrder, exportMarkingCodes, exportShipmentUpdXml, importMarkingGtin, listMarkingCodeEvents,
   listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns, listUnintroduced,
-  markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder, prepareProductionMarking, prepareWriteoffRetire,
-  printMarkingCodes, productionMarkingState, sendProductionMarking, sendWriteoffRetire, shipmentMarkingView, submitMarkingOrder,
+  markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder, prepareMarkingOrderSubmit, prepareProductionMarking, prepareWriteoffRetire,
+  previewMarkingGtinTable, printMarkingCodes, productionMarkingState, sendProductionMarking, sendWriteoffRetire, shipmentMarkingView, submitMarkingOrder,
   syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature, writeoffRetireState,
 } from '@erp/db';
 import {
   idParam, markingAuthVerify, markingCodeEventsParams, markingCodeExport, markingCodePrint, markingCodesQuery,
-  markingDocumentsQuery, markingImportGtin, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery,
+  markingDocumentsQuery, markingImportGtin, markingImportGtinApply, markingImportGtinPreview, markingOrderBasisQuery, markingOrderCreate, markingOrdersQuery, markingOrderSubmit,
   markingOrganization, markingOverviewQuery, markingProductionAttach, markingProductionSend, markingProductsBulk, markingSettingsUpdate,
   markingShipmentAttach, markingShipmentParams, markingShipmentUpdQuery, markingSyncRunsQuery, markingUnintroducedQuery,
   markingWriteoffAttach, markingWriteoffParams, markingWriteoffSend,
 } from '@erp/shared';
 import { ctxOf, validationHook } from '../crud';
+import { AppError } from '../errors';
 import { requireRole } from '../middleware';
 import type { AppEnv } from '../types';
+import { readTable, XlsxError } from '../xlsx';
 
 const admin = requireRole('admin');
 // Синхронизацию запускает участник (кнопка «Синхронизировать сейчас»), гость — только чтение
@@ -32,13 +34,29 @@ export const markingRoutes = new Hono<AppEnv>()
   .post('/auth/challenge', admin, zValidator('json', markingOrganization, validationHook), async c =>
     c.json(await createAuthChallenge(c.var.db, ctxOf(c), c.req.valid('json').organizationId)))
   .post('/auth/verify', admin, zValidator('json', markingAuthVerify, validationHook), async c => {
-    const { organizationId, challengeId, signature } = c.req.valid('json');
-    return c.json(await verifyAuthSignature(c.var.db, ctxOf(c), organizationId, challengeId, signature));
+    const { organizationId, challengeId, signature, omsChallengeId, omsSignature } = c.req.valid('json');
+    return c.json(await verifyAuthSignature(c.var.db, ctxOf(c), organizationId, challengeId, signature, {
+      challengeId: omsChallengeId,
+      signature: omsSignature,
+    }));
   })
   .post('/products/bulk', admin, zValidator('json', markingProductsBulk, validationHook), async c =>
     c.json(await bulkUpdateProductMarking(c.var.db, ctxOf(c), c.req.valid('json'))))
   .post('/products/import-gtin', admin, zValidator('json', markingImportGtin, validationHook), async c =>
     c.json(await importMarkingGtin(c.var.db, ctxOf(c), c.req.valid('json').csv)))
+  .post('/products/import-gtin/preview', admin, zValidator('json', markingImportGtinPreview, validationHook), async c => {
+    const { fileName, data } = c.req.valid('json');
+    let rows: string[][];
+    try {
+      rows = readTable(fileName, new Uint8Array(Buffer.from(data, 'base64')), { maxRows: 5_050 });
+    } catch (error) {
+      if (error instanceof XlsxError && error.reason === 'xls') throw new AppError(422, 'import_file_xls', error.message);
+      throw new AppError(422, 'marking_csv_invalid', error instanceof Error ? error.message : 'Invalid spreadsheet file');
+    }
+    return c.json(await previewMarkingGtinTable(c.var.db, c.var.workspaceId, rows));
+  })
+  .post('/products/import-gtin/apply', admin, zValidator('json', markingImportGtinApply, validationHook), async c =>
+    c.json(await applyMarkingGtin(c.var.db, ctxOf(c), c.req.valid('json').items)))
   .get('/codes', zValidator('query', markingCodesQuery, validationHook), async c =>
     c.json(await listMarkingCodes(c.var.db, c.var.workspaceId, c.req.valid('query'))))
   // История событий кода: раскрывается из реестра (задача 1380)
@@ -63,8 +81,14 @@ export const markingRoutes = new Hono<AppEnv>()
     c.json(await markingOrderBasis(c.var.db, c.var.workspaceId, c.req.valid('query'))))
   .post('/orders', write, zValidator('json', markingOrderCreate, validationHook), async c =>
     c.json(await createMarkingOrder(c.var.db, ctxOf(c), c.req.valid('json')), 201))
-  .post('/orders/:id/submit', admin, zValidator('param', idParam, validationHook), async c =>
-    c.json(await submitMarkingOrder(c.var.db, ctxOf(c), c.req.valid('param').id)))
+  .post('/orders/:id/prepare', admin, zValidator('param', idParam, validationHook), async c =>
+    c.json(await prepareMarkingOrderSubmit(c.var.db, ctxOf(c), c.req.valid('param').id)))
+  .post('/orders/:id/submit', admin, zValidator('param', idParam, validationHook), async c => {
+    const raw = await c.req.json().catch(() => undefined);
+    const parsed = raw === undefined ? undefined : markingOrderSubmit.safeParse(raw);
+    if (parsed && !parsed.success) throw new AppError(400, 'validation_error', 'Invalid order signature payload');
+    return c.json(await submitMarkingOrder(c.var.db, ctxOf(c), c.req.valid('param').id, parsed?.data));
+  })
   // ручной опрос готовности: то же, что делает воркер по задаче marking.poll_order
   .post('/orders/:id/poll', admin, zValidator('param', idParam, validationHook), async c =>
     c.json(await pollMarkingOrder(c.var.db, c.var.workspaceId, c.req.valid('param').id, ctxOf(c).memberId)))

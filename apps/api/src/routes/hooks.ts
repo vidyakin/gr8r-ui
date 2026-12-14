@@ -6,8 +6,8 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { campaignByUtm, enqueueYooPayment, findEnabledCaseForm, findEnabledForm, insertLead, isUuid, parseFormToken, parsePriceToken, pickRoundRobin, publicPriceList, readMyModules, readMyReadableModules, submitCaseForm, withContext } from '@erp/db';
-import { caseWebhookBody, isHoneypotHit, leadWebhookBody, pickUtm, yooWebhookBody } from '@erp/shared';
+import { campaignByUtm, enqueueYooPayment, findEnabledCaseForm, findEnabledForm, insertLead, isUuid, parseFormToken, parsePriceToken, pickRoundRobin, publicPriceList, readMyModules, readMyReadableModules, readSecret, readTelegramLeadNotify, submitCaseForm, withContext } from '@erp/db';
+import { TELEGRAM_TOKEN_SECRET, caseWebhookBody, isHoneypotHit, leadWebhookBody, pickUtm, telegramSendMessage, yooWebhookBody } from '@erp/shared';
 import { AppError } from '../errors';
 import { allowPublicRequest as allow } from '../public-rate-limit';
 import { callLandingLlm, honeypotReply, landingChatBody, parseStageDirective, readSessionScriptState, saveLandingChatTurn } from '../landing-ai/chat';
@@ -16,6 +16,22 @@ import { DEFAULT_AI_CHAT_SETTINGS, readWorkspaceAiChatSettings } from '../landin
 import { createWidgetHandoffChat, isOriginAllowed, resolveWidgetWorkspace } from '../landing-ai/widget-handoff';
 import { isYooKassaIp } from '../yookassa-ip';
 import type { AppEnv } from '../types';
+
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function formatLeadTelegramText(formName: string, lead: { name?: string; company?: string; phone?: string; email?: string; comment?: string }, custom: Record<string, unknown>): string {
+  const lines = [`🔔 <b>Новая заявка с сайта</b>${formName ? ` (${escHtml(formName)})` : ''}`];
+  if (lead.name) lines.push(`<b>Имя:</b> ${escHtml(lead.name)}`);
+  if (lead.company) lines.push(`<b>Компания:</b> ${escHtml(lead.company)}`);
+  if (lead.phone) lines.push(`<b>Телефон:</b> ${escHtml(lead.phone)}`);
+  if (lead.email) lines.push(`<b>Email:</b> ${escHtml(lead.email)}`);
+  if (lead.comment) lines.push(`<b>Комментарий:</b> ${escHtml(lead.comment.slice(0, 1000))}`);
+  const utm = ['utm_source', 'utm_medium', 'utm_campaign']
+    .map(k => (typeof custom[k] === 'string' && custom[k] ? `${k}=${custom[k]}` : ''))
+    .filter(Boolean);
+  if (utm.length) lines.push(`<i>${escHtml(utm.join(' · '))}</i>`);
+  return lines.join('\n');
+}
 
 const widgetHandoffBody = z.object({
   sessionId: z.string().uuid().optional(),
@@ -94,6 +110,7 @@ export const hookRoutes = new Hono<AppEnv>()
 
     const raw = await readHookBody(c);
 
+    let notify: { token: string; chatId: string; text: string } | null = null;
     await withContext(sql, { workspaceId: parsed.workspaceId }, async db => {
       if (!(await readMyModules(db)).has('crm')) throw notFound(); // модуль выключен: как несуществующая форма
       const form = await findEnabledForm(db, parsed.secret);
@@ -114,7 +131,18 @@ export const hookRoutes = new Hono<AppEnv>()
         { workspaceId: parsed.workspaceId, memberId: null },
         { name: b.name || b.phone || b.email, companyName: b.company, phone: b.phone, email: b.email, comment: b.comment, ...attr, ownerId, formId: form.id, custom },
       );
+      const { chatId } = await readTelegramLeadNotify(db, parsed.workspaceId);
+      if (chatId) {
+        const token = await readSecret(db, parsed.workspaceId, TELEGRAM_TOKEN_SECRET);
+        if (token) notify = { token, chatId, text: formatLeadTelegramText(form.name, b, custom) };
+      }
     });
+    if (notify) {
+      const { token, chatId, text } = notify;
+      await telegramSendMessage(token, { chatId, text, parseMode: 'HTML' }).catch(err => {
+        console.warn('[hooks/leads] Telegram notification failed:', err instanceof Error ? err.message : String(err));
+      });
+    }
     return c.json({ ok: true as const }, 201);
   })
   // Форма обращений на сайте (docs/architecture/cases.md): токен и защита те же, что у форм лидов

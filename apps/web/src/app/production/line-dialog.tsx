@@ -3,7 +3,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Package, Search } from 'lucide-react';
 import { bomLineCreate, compileExpr, dec, ExprError } from '@erp/shared';
-import { Button, Dialog, DialogClose, DialogContent, Field, Input, toast } from '@/components/ui';
+import { Button, Dialog, DialogClose, DialogContent, Field, Input, Select, toast } from '@/components/ui';
 import { uuidv7 } from '../lib/uuid';
 import { searchProducts, unitSymbol, useUnits, type Product } from '../catalog/data';
 import { useWsId } from '../meta/data';
@@ -12,6 +12,7 @@ import { fmtNumber, useT } from '@/i18n';
 import { NumberField } from '@/components/erp/number-field';
 import { MoneyInput } from '@/components/erp/money-input';
 
+const EMPTY_SELECT = '__empty__';
 /** Быстрые значения часов работы */
 const QUICK_HOURS = [0.5, 1, 1.5, 2];
 import { canInclude, type BomLine, type Item, type Material, type ProductionMutations, type Snapshot } from './data';
@@ -212,14 +213,17 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
           {prodKind && (
             <Field label={tt('production.line.fields.stage')} hint={tt('production.line.hints.stage')} error={err.stageId}>
               {p => (
-                <select className="select" id={p.id} value={stageId} onChange={e => (setStageId(e.target.value), setErr({}))}>
-                  <option value="">{tt('production.line.chooseStage')}</option>
-                  {prodKind.stages.map(st => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  className="w-full min-w-0"
+                  id={p.id}
+                  invalid={!!err.stageId}
+                  value={stageId || EMPTY_SELECT}
+                  onValueChange={v => (setStageId(v === EMPTY_SELECT ? '' : v), setErr({}))}
+                  options={[
+                    { value: EMPTY_SELECT, label: tt('production.line.chooseStage') },
+                    ...prodKind.stages.map(st => ({ value: st.id, label: st.name })),
+                  ]}
+                />
               )}
             </Field>
           )}
@@ -242,16 +246,20 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
             <>
               <Field label={tt('production.line.fields.product')} error={err.childItemId} hint={tt('production.line.hints.semi')}>
                 {p => (
-                  <select className="select" id={p.id} value={childId} onChange={e => (setChildId(e.target.value), setErr({}))}>
-                    <option value="">{tt('production.line.chooseProduct')}</option>
-                    {candidates.map(i => (
-                      <option key={i.id} value={i.id}>
-                        {i.name}
-                        {i.code ? ` (${i.code})` : ''}
-                        {i.revision && ` · ${tt('production.plm.revisionValue', { value: i.revision })}`}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    className="w-full min-w-0"
+                    id={p.id}
+                    invalid={!!err.childItemId}
+                    value={childId || EMPTY_SELECT}
+                    onValueChange={v => (setChildId(v === EMPTY_SELECT ? '' : v), setErr({}))}
+                    options={[
+                      { value: EMPTY_SELECT, label: tt('production.line.chooseProduct') },
+                      ...candidates.map(i => ({
+                        value: i.id,
+                        label: `${i.name}${i.code ? ` (${i.code})` : ''}${i.revision ? ` · ${tt('production.plm.revisionValue', { value: i.revision })}` : ''}`,
+                      })),
+                    ]}
+                  />
                 )}
               </Field>
               <Field label={tt('production.field.quantity')} error={err.qty}>
@@ -259,10 +267,16 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
               </Field>
               <Field label={tt('production.line.fields.mode')} hint={tt('production.line.hints.semiMode')}>
                 {p => (
-                  <select className="select" id={p.id} value={mode} onChange={e => setMode(e.target.value as 'stock' | 'explode')}>
-                    <option value="stock">{tt('production.line.mode.stock')}</option>
-                    <option value="explode">{tt('production.line.mode.explode')}</option>
-                  </select>
+                  <Select
+                    className="w-full min-w-0"
+                    id={p.id}
+                    value={mode}
+                    onValueChange={v => setMode(v as 'stock' | 'explode')}
+                    options={[
+                      { value: 'stock', label: tt('production.line.mode.stock') },
+                      { value: 'explode', label: tt('production.line.mode.explode') },
+                    ]}
+                  />
                 )}
               </Field>
             </>
@@ -326,25 +340,26 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
             <>
               <Field label={tt('production.line.fields.operation')} hint={tt('production.line.hints.operation')} error={err.operation}>
                 {p => (
-                  <select
-                    className="select"
+                  <Select
+                    className="w-full min-w-0"
                     id={p.id}
-                    value={opProduct}
-                    onChange={e => {
-                      setOpProduct(e.target.value);
-                      const found = operations.data?.find(x => x.id === e.target.value);
+                    invalid={!!err.operation}
+                    value={opProduct || EMPTY_SELECT}
+                    onValueChange={v => {
+                      const next = v === EMPTY_SELECT ? '' : v;
+                      setOpProduct(next);
+                      const found = operations.data?.find(x => x.id === next);
                       if (found) setOperation(found.name);
                       setErr({});
                     }}
-                  >
-                    <option value="">{tt('production.line.operationNone')}</option>
-                    {(operations.data ?? []).map(o => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                        {o.sku ? ` (${o.sku})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: EMPTY_SELECT, label: tt('production.line.operationNone') },
+                      ...(operations.data ?? []).map(o => ({
+                        value: o.id,
+                        label: `${o.name}${o.sku ? ` (${o.sku})` : ''}`,
+                      })),
+                    ]}
+                  />
                 )}
               </Field>
               <Field label={tt('production.line.fields.operationName')} error={err.operation}>
@@ -352,16 +367,18 @@ export function LineDialog({ kind, item, line, snap, m, onClose }: { kind: BomLi
               </Field>
               <Field label={tt('production.line.fields.workCenter')} hint={centerObj ? tt('production.line.hints.centerRate', { rate: Number(centerObj.hourlyRate).toFixed(2) }) : tt('production.line.hints.workCenterNo')}>
                 {p => (
-                  <select className="select" id={p.id} value={center} onChange={e => setCenter(e.target.value)}>
-                    <option value="">{tt('production.line.noWorkCenter')}</option>
-                    {snap.workCenters
-                      .filter(w => !w.archivedAt || w.id === line?.workCenterId)
-                      .map(w => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                  </select>
+                  <Select
+                    className="w-full min-w-0"
+                    id={p.id}
+                    value={center || EMPTY_SELECT}
+                    onValueChange={v => setCenter(v === EMPTY_SELECT ? '' : v)}
+                    options={[
+                      { value: EMPTY_SELECT, label: tt('production.line.noWorkCenter') },
+                      ...snap.workCenters
+                        .filter(w => !w.archivedAt || w.id === line?.workCenterId)
+                        .map(w => ({ value: w.id, label: w.name })),
+                    ]}
+                  />
                 )}
               </Field>
               <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>

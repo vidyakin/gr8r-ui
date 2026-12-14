@@ -209,11 +209,28 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
   const levels: LevelRow[] = all.filter(l => (query.productId ? l.productId === query.productId : true) && (query.byWarehouse ? l.warehouseId !== null : l.warehouseId === null));
 
   const objectDemand = query.includeObjects !== false ? await loadObjectDemandFlows(db, query.productId) : [];
-  if (objectDemand.length) {
-    const mfgAll = await db.select({ productId: productManufacturing.productId, replenishment: productManufacturing.replenishment }).from(productManufacturing);
+  const openOrderRows = await db
+    .select({
+      productId: documentLines.productId,
+      warehouseId: documents.warehouseId,
+      qty: documentLines.qty,
+      shipped: sql<string>`coalesce((select sum(f.qty) from document_lines f join documents d2 on d2.id = f.document_id where f.origin_line_id = document_lines.id and d2.type = 'realization' and d2.status = 'posted'), 0)`,
+    })
+    .from(documentLines)
+    .innerJoin(documents, eq(documents.id, documentLines.documentId))
+    .where(and(eq(documents.type, 'customer_order'), eq(documents.status, 'posted'), ...(query.productId ? [eq(documentLines.productId, query.productId)] : [])));
+  const openOrderDemand = openOrderRows.filter(o => dec(o.qty) > dec(o.shipped));
+
+  // товары из проведённых заказов покупателей и спроса объектов попадают в расчёт даже без настроенной нормы запаса
+  if (objectDemand.length || openOrderDemand.length) {
+    const [mfgAll, activeItems] = await Promise.all([
+      db.select({ productId: productManufacturing.productId, replenishment: productManufacturing.replenishment }).from(productManufacturing),
+      db.select({ productId: manufacturedItems.productId }).from(manufacturedItems).where(isNull(manufacturedItems.archivedAt)),
+    ]);
     const mfgMode = new Map(mfgAll.map(m => [m.productId, m.replenishment]));
+    const itemProducts = new Set(activeItems.map(i => i.productId).filter((id): id is string => !!id));
     const existingKeys = new Set(levels.map(l => `${l.productId}:${l.warehouseId ?? ''}`));
-    for (const f of objectDemand) {
+    for (const f of [...objectDemand, ...openOrderDemand]) {
       const whId = query.byWarehouse ? (f.warehouseId ?? defaultWh) : null;
       if (query.byWarehouse && !whId) continue;
       const k = `${f.productId}:${whId ?? ''}`;
@@ -222,7 +239,7 @@ export async function calculateNeeds(db: Db, role: Role | undefined, query: Need
       levels.push({
         productId: f.productId,
         warehouseId: whId,
-        replenishment: mfgMode.get(f.productId) ?? 'purchase',
+        replenishment: mfgMode.get(f.productId) ?? (itemProducts.has(f.productId) ? 'production' : 'purchase'),
         sourceWarehouseId: null,
         minQty: '0.000',
         maxQty: '0.000',
@@ -735,6 +752,19 @@ export async function createNeedsDrafts(
       .filter(s => s.defaultItemId)
       .map(s => [s.productId, s.defaultItemId!] as const),
   );
+  // fallback: если в productManufacturing не задана defaultItemId, берём действующую спецификацию по productId (как в calculateNeeds)
+  const fallbackItems = await db
+    .select({ id: manufacturedItems.id, productId: manufacturedItems.productId, revisionStatus: manufacturedItems.revisionStatus })
+    .from(manufacturedItems)
+    .where(and(isNull(manufacturedItems.archivedAt), eq(manufacturedItems.isInvalid, false), sql`${manufacturedItems.productId} is not null`));
+  for (const it of fallbackItems) {
+    if (!it.productId || itemOf.has(it.productId)) continue;
+    if (it.revisionStatus === 'approved') itemOf.set(it.productId, it.id);
+  }
+  for (const it of fallbackItems) {
+    if (!it.productId || itemOf.has(it.productId)) continue;
+    itemOf.set(it.productId, it.id);
+  }
   const cal = await calendarContext(db, ctx.workspaceId);
   // дата поступления — дата дефицита, но не раньше «сегодня + срок + буфер» (поставки или изготовления): прошлую дату заказ не исполнит
   const prodIds = [...new Set(input.lines.map(l => l.productId))];

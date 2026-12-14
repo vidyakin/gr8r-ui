@@ -17,6 +17,7 @@ import { call } from '../meta/data';
 import { useLabelTemplates, type LabelTemplate } from '../labels/data';
 import { LabelEditorDialog } from '../labels/LabelEditorDialog';
 import { markingKey, type MarkingOrder, type MarkingOrderBasis, type MarkingSettings } from './data';
+import { MarkingOrderSendDialog, orderErrorMessage } from './MarkingOrderSendDialog';
 
 const PAGE_SIZE = 50;
 /** Статусы, в которых заказ можно отправить или отменить (совпадает с сервером) */
@@ -41,22 +42,35 @@ async function bodyOf<T extends ApiResponse>(response: T): Promise<T> {
   throw new ApiError(response.status, body?.error?.code ?? 'error', body?.error?.message ?? response.statusText, body?.error?.details);
 }
 
-/** Печать: окно открывается до запроса — иначе браузер блокирует всплывающее окно после await */
-function usePrintForm() {
-  const popup = React.useRef<Window | null>(null);
-  return {
-    open: () => { popup.current = window.open('', '_blank'); },
-    show: (html: string, name = 'marking-labels') => {
-      const url = URL.createObjectURL(new Blob([withPrintCsp(html)], { type: 'text/html;charset=utf-8' }));
-      const w = popup.current;
-      popup.current = null;
-      if (w) w.location.href = url;
-      else window.open(url, name);
-      // blob: освобождаем с запасом: окну нужно время, чтобы загрузить страницу
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    },
-    close: () => { popup.current?.close(); popup.current = null; },
-  };
+/** Предпросмотр готовых этикеток в текущем окне с печатью / сохранением в PDF */
+function MarkingPrintPreviewDialog({ html, count, onClose }: { html: string; count: number; onClose: () => void }) {
+  const t = useT();
+  const frame = React.useRef<HTMLIFrameElement>(null);
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent
+        title={t('catalog.labels.preview')}
+        description={t('marking.printDone', { count: fmtNumber(count) })}
+        className="max-w-3xl"
+        footer={
+          <>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button variant="primary" onClick={() => frame.current?.contentWindow?.print()}>
+              <Printer size={14} /> {t('catalog.labels.print')} / PDF
+            </Button>
+          </>
+        }
+      >
+        <iframe
+          ref={frame}
+          title={t('catalog.labels.preview')}
+          srcDoc={html}
+          sandbox="allow-same-origin allow-modals"
+          style={{ width: '100%', height: 480, border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }}
+        />
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 /** Статус заказа одной меткой: подпись берётся по коду статуса, цвет — по смыслу (ошибка красная, получено зелёное) */
@@ -74,15 +88,16 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
   const [sending, setSending] = React.useState<MarkingOrder | null>(null);
   const [editorOpen, setEditorOpen] = React.useState(false);
   const [printDialogOrder, setPrintDialogOrder] = React.useState<MarkingOrder | null>(null);
+  const [printPreview, setPrintPreview] = React.useState<{ html: string; count: number; truncated: boolean } | null>(null);
   const templates = useLabelTemplates('marking');
-  const printer = usePrintForm();
   const orders = useQuery({
     queryKey: [...markingKey(ws), 'orders', { offset }],
     queryFn: () => api.marking.orders.$get({ query: { limit: String(PAGE_SIZE), offset: String(offset) } }).then(bodyOf).then(r => r.json() as Promise<{ items: MarkingOrder[]; total: number }>),
   });
   const refresh = () => qc.invalidateQueries({ queryKey: markingKey(ws) });
   const submit = useMutation({
-    mutationFn: (id: string) => api.marking.orders[':id'].submit.$post({ param: { id } }).then(bodyOf).then(r => r.json()),
+    mutationFn: ({ id, body, signature }: { id: string; body: string; signature: string }) =>
+      call(ws, 'POST', `/marking/orders/${id}/submit`, { body, signature }),
     onSuccess: async () => { setSending(null); await refresh(); toast(t('marking.orderSent')); },
   });
   const poll = useMutation({
@@ -113,13 +128,12 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
         truncated: res.headers.get('X-Marking-Truncated') === '1',
       };
     },
-    onMutate: () => printer.open(),
     onSuccess: async ({ html, count, truncated }) => {
-      printer.show(html);
+      setPrintPreview({ html: withPrintCsp(html), count, truncated });
       await refresh();
       toast(t(truncated ? 'marking.printPartial' : 'marking.printDone', { count: fmtNumber(count) }));
     },
-    onError: e => { printer.close(); toast.error(errorMessage(e)); },
+    onError: e => { toast.error(errorMessage(e)); },
   });
   const exportCodes = useMutation({
     mutationFn: async ({ orderId, format }: { orderId: string; format: MarkingExportFormat }) => {
@@ -140,8 +154,44 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
   const columns: Column<MarkingOrder>[] = [
     { id: 'createdAt', header: t('marking.orderCreated'), width: 170, value: row => row.createdAt, cell: row => fmtDateTime(row.createdAt) },
     {
-      id: 'product', header: t('marking.orderProduct'), width: 280, grow: true, value: row => row.productName,
-      cell: row => <span><b>{row.productName}</b> <span className="muted">{row.productSku}</span></span>,
+      id: 'product', header: t('marking.orderProduct'), width: 320, grow: true, value: row => row.productName,
+      cell: row => {
+        const editable = EDITABLE.includes(row.status);
+        const inFlight = IN_FLIGHT.includes(row.status);
+        const printable = row.receivedCount > 0;
+        return (
+          <div className="flex items-center gap-2 min-w-0">
+            <Menu>
+              <MenuTrigger asChild>
+                <Button size="sm" variant="ghost" aria-label={t('marking.orderActions')}><MoreHorizontal size={14} /></Button>
+              </MenuTrigger>
+              <MenuContent align="start">
+                {isAdmin && editable && <MenuItem icon={<Send size={13} />} onSelect={() => setSending(row)}>{t('marking.send')}</MenuItem>}
+                {isAdmin && inFlight && <MenuItem icon={<RefreshCw size={13} />} onSelect={() => poll.mutate(row.id)}>{t('marking.poll')}</MenuItem>}
+                {isAdmin && editable && <MenuItem danger icon={<XCircle size={13} />} onSelect={() => cancel.mutate(row.id)}>{t('marking.cancelOrder')}</MenuItem>}
+                <MenuSeparator />
+                {MARKING_LABEL_FORMATS.map(format => (
+                  <MenuItem key={format} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, format })}>
+                    {t(`marking.printFormat.${format}` as 'marking.printFormat.a4')}
+                  </MenuItem>
+                ))}
+                {(templates.data ?? []).map(tpl => (
+                  <MenuItem key={tpl.id} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, templateId: tpl.id })}>
+                    {tpl.name} ({tpl.config.widthMm}×{tpl.config.heightMm})
+                  </MenuItem>
+                ))}
+                <MenuItem disabled={!printable} icon={<Sliders size={13} />} onSelect={() => setPrintDialogOrder(row)}>
+                  {t('labels.printByTemplate')}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'csv' })}>{t('marking.exportCsv')}</MenuItem>
+                <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'txt' })}>{t('marking.exportTxt')}</MenuItem>
+              </MenuContent>
+            </Menu>
+            <span className="truncate"><b>{row.productName}</b> <span className="muted">{row.productSku}</span></span>
+          </div>
+        );
+      },
     },
     { id: 'quantity', header: t('marking.quantity'), width: 110, align: 'right', value: row => row.quantity, cell: row => fmtNumber(row.quantity) },
     {
@@ -152,43 +202,6 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
     {
       id: 'basis', header: t('marking.productionOrder'), width: 170, value: row => row.productionOrderNumber,
       cell: row => row.productionOrderNumber ?? '—',
-    },
-    {
-      id: 'actions', header: '', width: 60, align: 'right', icon: true, mobile: false,
-      cell: row => {
-        const editable = EDITABLE.includes(row.status);
-        const inFlight = IN_FLIGHT.includes(row.status);
-        const printable = row.receivedCount > 0;
-        return (
-          <Menu>
-            <MenuTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label={t('marking.orderActions')}><MoreHorizontal size={14} /></Button>
-            </MenuTrigger>
-            <MenuContent align="end">
-              {isAdmin && editable && <MenuItem icon={<Send size={13} />} onSelect={() => setSending(row)}>{t('marking.send')}</MenuItem>}
-              {isAdmin && inFlight && <MenuItem icon={<RefreshCw size={13} />} onSelect={() => poll.mutate(row.id)}>{t('marking.poll')}</MenuItem>}
-              {isAdmin && editable && <MenuItem danger icon={<XCircle size={13} />} onSelect={() => cancel.mutate(row.id)}>{t('marking.cancelOrder')}</MenuItem>}
-              <MenuSeparator />
-              {MARKING_LABEL_FORMATS.map(format => (
-                <MenuItem key={format} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, format })}>
-                  {t(`marking.printFormat.${format}` as 'marking.printFormat.a4')}
-                </MenuItem>
-              ))}
-              {(templates.data ?? []).map(tpl => (
-                <MenuItem key={tpl.id} disabled={!printable} icon={<Printer size={13} />} onSelect={() => print.mutate({ orderId: row.id, templateId: tpl.id })}>
-                  {tpl.name} ({tpl.config.widthMm}×{tpl.config.heightMm})
-                </MenuItem>
-              ))}
-              <MenuItem disabled={!printable} icon={<Sliders size={13} />} onSelect={() => setPrintDialogOrder(row)}>
-                {t('labels.printByTemplate')}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'csv' })}>{t('marking.exportCsv')}</MenuItem>
-              <MenuItem disabled={!printable} icon={<Download size={13} />} onSelect={() => exportCodes.mutate({ orderId: row.id, format: 'txt' })}>{t('marking.exportTxt')}</MenuItem>
-            </MenuContent>
-          </Menu>
-        );
-      },
     },
   ];
   const table = useDataTable(columns);
@@ -203,7 +216,7 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
           {isAdmin && <Button variant="primary" onClick={() => setCreating(true)}><Send size={14} />{t('marking.newOrder')}</Button>}
         </div>
       </div>
-      {error && <Alert tone="danger">{errorMessage(error)}</Alert>}
+      {error && <Alert tone="danger">{orderErrorMessage(error)}</Alert>}
       {orders.isPending ? <Skeleton w="100%" h={120} /> : (
         <DataTable columns={columns} rows={orders.data?.items ?? []} table={table} getId={row => row.id} showTotals={false}
           aria-label={t('marking.tabs.orders')} empty={<EmptyState icon={<Send size={20} />} title={t('marking.noOrders')} />}
@@ -219,7 +232,16 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
         // сразу предлагаем отправить созданный заказ: количество кодов уже посчитано сервером
         setSending(order);
       }} />}
-      {sending && <SendDialog order={sending} busy={submit.isPending} onClose={() => setSending(null)} onConfirm={() => submit.mutate(sending.id)} />}
+      {sending && (
+        <MarkingOrderSendDialog
+          ws={ws}
+          order={sending}
+          busy={submit.isPending}
+          submitError={submit.error}
+          onClose={() => { submit.reset(); setSending(null); }}
+          onConfirm={({ body, signature }) => submit.mutate({ id: sending.id, body, signature })}
+        />
+      )}
       {editorOpen && <LabelEditorDialog kind="marking" onClose={() => setEditorOpen(false)} />}
       {printDialogOrder && (
         <MarkingPrintTemplateDialog
@@ -228,6 +250,13 @@ export function MarkingOrdersTab({ ws, isAdmin }: { ws: string; isAdmin: boolean
           onClose={() => setPrintDialogOrder(null)}
           onOpenEditor={() => { setPrintDialogOrder(null); setEditorOpen(true); }}
           onPrint={opts => { setPrintDialogOrder(null); print.mutate({ orderId: printDialogOrder.id, ...opts }); }}
+        />
+      )}
+      {printPreview && (
+        <MarkingPrintPreviewDialog
+          html={printPreview.html}
+          count={printPreview.count}
+          onClose={() => setPrintPreview(null)}
         />
       )}
     </div>
@@ -295,22 +324,6 @@ function MarkingPrintTemplateDialog({ order, templates, onClose, onOpenEditor, o
             </Field>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Подтверждение отправки: коды платные, СУЗ спишет их с лицевого счёта организации */
-function SendDialog({ order, busy, onClose, onConfirm }: { order: MarkingOrder; busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  const t = useT();
-  return (
-    <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-      <DialogContent title={t('marking.sendTitle')} description={order.productName} footer={<>
-        <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
-        <Button variant="primary" loading={busy} onClick={onConfirm}>{t('marking.send')}</Button>
-      </>}>
-        <Alert tone="warn">{t('marking.paidWarning', { count: fmtNumber(order.quantity) })}</Alert>
-        <p className="muted">{t('marking.sendHint')}</p>
       </DialogContent>
     </Dialog>
   );

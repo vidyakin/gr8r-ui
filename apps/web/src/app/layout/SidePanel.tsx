@@ -7,6 +7,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import { IconButton } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useSectionAccess } from '../positions/access';
+import { useNewLeadsCount } from '../leads/data';
 import { NAV_GROUPS, SECTIONS, navGroupOf, type NavGroupId, type NavGroupItem } from '../routes';
 import { t, useT } from '@/i18n';
 
@@ -26,15 +27,18 @@ interface PanelDef {
 function GroupItems({ id }: { id: NavGroupId }) {
   const access = useSectionAccess();
   const items: NavGroupItem[] = NAV_GROUPS[id].items.filter(it => access.id(it.id)); // скрытые должностями разделы не показываем
+  const newLeadsCount = useNewLeadsCount(items.some(it => it.id === 'crmLeads'));
   return (
     <>
       {items.map(it => {
         const s = SECTIONS[it.id];
         const end = items.some(o => SECTIONS[o.id].path.startsWith(s.path + '/'));
+        const count = it.id === 'crmLeads' ? newLeadsCount : 0;
         return (
           <NavLink key={it.id} to={s.path} end={end} className={({ isActive }) => cn('sitem', isActive && 'on')}>
             <s.icon size={16} />
             <span className="trunc">{it.label ? t(it.label) : s.name}</span>
+            {!!count && <span className="ct dotc danger">{count}</span>}
           </NavLink>
         );
       })}

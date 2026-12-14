@@ -3,6 +3,7 @@
    способ пополнения, методика, шаг и число периодов, начало горизонта, учёт по складам или по компании.
    Вкладка «Production orders» — сводная потребность этапа 3 по материалам заказов на производство. */
 import * as React from 'react';
+import { Link } from 'react-router';
 import { handleNumericArrow } from '@/lib/numeric-step';
 import { CircleAlert, Factory, PackageSearch, RotateCw, Send, Truck } from 'lucide-react';
 import { Badge, Button, Checkbox, EmptyState, Select, Skeleton, toast } from '@/components/ui';
@@ -11,7 +12,8 @@ import { call, useWsId } from '../meta/data';
 import { useCanWrite } from '../meta/custom-fields';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { NEEDS_METHOD_LABELS, STOCK_REPLENISHMENT_LABELS, type NeedsMethod, type StockReplenishment } from '@erp/shared';
-import { useWarehouses } from '../docs/data';
+import { typeLabel, useWarehouses } from '../docs/data';
+import { ProductCard } from '../docs/position-field';
 import { useWorkCenters } from '../catalog/data';
 import { fmtDate, parse } from '../lib/dates';
 import { needsKey, useProductionNeeds, type NeedsRow as ProductionNeedsRow, type SupplierOrdersResult } from './orders-data';
@@ -53,8 +55,33 @@ const DEFAULT_PARAMS: NeedsCalcParams = {
   multilevel: false,
 };
 
+/** Форматирование количества (остаток, резерв, мин/макс) с 1 знаком после точки */
+const fmtQty1 = (v: string | number | null | undefined): string => {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) ? n.toFixed(1) : '0.0';
+};
+
 /** Значение «Все склады» в списке: Radix Select не принимает пустую строку */
 const ALL_WAREHOUSES = '__all__';
+
+type CreatedDraft = { id: string; type: string; number: string | null; date: string };
+
+function readSession<T>(key: string, fallback: T): T {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSession(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota/privacy errors
+  }
+}
 
 export function ProductionNeedsPage() {
   const ws = useWsId();
@@ -64,9 +91,11 @@ export function ProductionNeedsPage() {
   const warehouses = useWarehouses();
   const workCenters = useWorkCenters();
   const drafts = useNeedsDraftsApi();
+  const draftsKey = `gr8r:needs:${ws}:drafts`;
+  const stateKey = `gr8r:needs:${ws}:state`;
   const [tab, setTab] = React.useState<'stock' | 'production' | 'signals'>('stock');
-  const [step, setStep] = React.useState<Step>('recommendations');
-  const [params, setParams] = React.useState<NeedsCalcParams>(DEFAULT_PARAMS);
+  const [step, setStep] = React.useState<Step>(() => readSession<{ step?: Step }>(stateKey, {}).step ?? 'recommendations');
+  const [params, setParams] = React.useState<NeedsCalcParams>(() => ({ ...DEFAULT_PARAMS, ...readSession<{ params?: Partial<NeedsCalcParams> }>(stateKey, {}).params }));
   const [from, setFrom] = React.useState('');
   const [sel, setSel] = React.useState<Record<string, boolean>>({});
   const [qty, setQty] = React.useState<Record<string, string>>({});
@@ -75,7 +104,10 @@ export function ProductionNeedsPage() {
   const [edits, setEdits] = React.useState<Record<string, LineEdit>>({});
   const [singleDate, setSingleDate] = React.useState(false);
   const [perCustomerOrder, setPerCustomerOrder] = React.useState(false);
-  const [created, setCreated] = React.useState<{ id: string; type: string; number: string | null; date: string }[]>([]);
+  const [created, setCreated] = React.useState<CreatedDraft[]>(() => readSession<CreatedDraft[]>(draftsKey, []));
+  const [openProductId, setOpenProductId] = React.useState<string | null>(null);
+  React.useEffect(() => writeSession(stateKey, { step, params }), [stateKey, step, params]);
+  React.useEffect(() => writeSession(draftsKey, created), [draftsKey, created]);
   const calc = useNeedsCalculation(params, tab === 'stock');
   const rows = calc.data?.rows ?? [];
   const withOrder = rows.filter(r => Number(r.recommendation) > 0);
@@ -209,7 +241,7 @@ export function ProductionNeedsPage() {
         </button>
       </nav>
 
-      {tab === 'production' ? <ProductionOrdersNeeds /> : tab === 'signals' ? <MrpSignalsTab /> : (
+      {tab === 'production' ? <ProductionOrdersNeeds onOpenProduct={setOpenProductId} /> : tab === 'signals' ? <MrpSignalsTab /> : (
         <>
           <nav className="tabs doc-tabs" aria-label={tt('production.needs.stepsLabel')}>
             {STEPS.map(s => (
@@ -311,7 +343,24 @@ export function ProductionNeedsPage() {
               <table className="dtbl wth" aria-label={tt('production.needs.table')}>
                 <thead>
                   <tr>
-                    {step === 'planning' && <th style={{ width: 34 }} />}
+                    {step === 'planning' && (
+                      <th style={{ width: 34 }}>
+                        {withOrder.length > 0 && canWrite && (
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label={tt('production.needs.sourceAll')}
+                            checked={selected.length === withOrder.length}
+                            onChange={e => {
+                              const checked = e.currentTarget.checked;
+                              const next: Record<string, boolean> = {};
+                              if (checked) for (const r of withOrder) next[keyOf(r)] = true;
+                              setSel(next);
+                            }}
+                          />
+                        )}
+                      </th>
+                    )}
                     <th>{tt('production.needs.col.product')}</th>
                     <th style={{ width: 120 }}>{tt('production.needs.col.warehouse')}</th>
                     <th style={{ width: 110 }}>{tt('production.needs.col.replenishment')}</th>
@@ -330,7 +379,7 @@ export function ProductionNeedsPage() {
                     <th style={{ width: 84 }} className="r">
                       {tt('production.needs.col.overdue')}
                     </th>
-                    <th style={{ width: step === 'planning' ? 144 : 116 }}>{tt('production.needs.col.due')}</th>
+                    <th style={{ width: step === 'planning' ? 164 : 152 }}>{tt('production.needs.col.due')}</th>
                     <th style={{ width: 80 }} className="r col-aux">
                       {tt('production.needs.col.amount')}
                     </th>
@@ -354,7 +403,20 @@ export function ProductionNeedsPage() {
                                 {tt('production.needs.levelBadge', { level: r.bomLevel })}
                               </Badge>
                             )}
-                            {r.productName}
+                            {r.itemId && r.replenishment === 'production' ? (
+                              <Link to={`/production/${r.itemId}`} className="hover:underline" style={{ color: 'inherit' }}>
+                                {r.productName}
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                className="hover:underline"
+                                style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', textAlign: 'left', font: 'inherit' }}
+                                onClick={() => setOpenProductId(r.productId)}
+                              >
+                                {r.productName}
+                              </button>
+                            )}
                           </td>
                           <td className="trunc muted">
                             {r.warehouseName ?? tt('production.needs.company')}
@@ -377,10 +439,10 @@ export function ProductionNeedsPage() {
                               tEnum('replenishment', r.replenishment, STOCK_REPLENISHMENT_LABELS[r.replenishment])
                             )}
                           </td>
-                          <td className="r num">{r.balance}</td>
-                          <td className="r num muted col-aux">{r.reserved}</td>
+                          <td className="r num">{fmtQty1(r.balance)}</td>
+                          <td className="r num muted col-aux">{fmtQty1(r.reserved)}</td>
                           <td className="r num muted col-aux">
-                            {r.minQty} / {r.maxQty}
+                            {fmtQty1(r.minQty)} / {fmtQty1(r.maxQty)}
                           </td>
                           <td className="r num">
                             {step === 'planning' ? (
@@ -397,7 +459,7 @@ export function ProductionNeedsPage() {
                               <span className="faint">—</span>
                             )}
                             {r.rawRecommendation !== r.recommendation && (
-                              <div className="faint" style={{ fontSize: 11, marginTop: 2 }}>
+                              <div className="faint" style={{ fontSize: 11, marginTop: 2, whiteSpace: 'nowrap' }}>
                                 {tt('production.needs.rawDeficitHint', { qty: r.rawRecommendation })}
                               </div>
                             )}
@@ -413,7 +475,7 @@ export function ProductionNeedsPage() {
                               '—'
                             )}
                             {(r.orderDate || r.safetyLeadDays > 0) && (
-                              <div className="faint" style={{ fontSize: 11, marginTop: 2 }}>
+                              <div className="faint" style={{ fontSize: 11, marginTop: 2, whiteSpace: 'nowrap' }}>
                                 {r.orderDate ? `${tt('production.needs.col.orderDate')}: ${fmtDate(parse(r.orderDate))}` : ''}
                                 {r.safetyLeadDays > 0 ? `${r.orderDate ? ' · ' : ''}${tt('production.needs.bufferDays', { days: r.safetyLeadDays })}` : ''}
                               </div>
@@ -459,10 +521,10 @@ export function ProductionNeedsPage() {
                           </td>
                         </tr>
                         {step === 'recommendations' && (r.incoming.length > 0 || r.demand.length > 0 || (r.pegging?.length ?? 0) > 0) && (
-                          <tr className="sub">
-                            <td colSpan={12}>
+                          <tr className="needs-sub">
+                            <td colSpan={12} style={{ paddingTop: 4, paddingBottom: 8, background: 'var(--surface-2)' }}>
                               <details>
-                                <summary>
+                                <summary style={{ cursor: 'pointer', fontSize: 12, color: 'var(--text-3)' }}>
                                   {tt('production.needs.docsSummary', { incoming: r.incoming.length, demand: r.demand.length })}
                                   {r.pegging && r.pegging.length > 0 ? ` · ${tt('production.needs.peggingSummary', { count: r.pegging.length })}` : ''}
                                 </summary>
@@ -528,6 +590,15 @@ export function ProductionNeedsPage() {
           )}
         </>
       )}
+      {openProductId && (
+        <ProductCard
+          id={openProductId}
+          onClose={() => {
+            setOpenProductId(null);
+            void calc.refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -572,7 +643,7 @@ function OrdersStep({ drafts, onPost }: { drafts: { id: string; type: string; nu
             <tbody>
               {docs.map((d: { id: string; type: string; number: string | null; status: string; date: string }) => (
                 <tr key={d.id}>
-                  <td>{d.type}</td>
+                  <td>{typeLabel(d.type)}</td>
                   <td>
                     <a className="crm-link" href={`/documents/${d.id}`}>
                       {d.number ?? tt('production.common.draft')}
@@ -601,16 +672,22 @@ function useDraftList(ids: string[]) {
     queryKey: ['ws', ws, 'needs-drafts', ids],
     queryFn: async () => {
       const out: { id: string; type: string; number: string | null; status: string; date: string }[] = [];
-      for (const id of ids) out.push(await call<{ id: string; type: string; number: string | null; status: string; date: string }>(ws, 'GET', `/documents/${id}`));
+      for (const id of ids) {
+        try {
+          out.push(await call<{ id: string; type: string; number: string | null; status: string; date: string }>(ws, 'GET', `/documents/${id}`));
+        } catch {
+          // удалённый документ пропускаем
+        }
+      }
       return { items: out };
     },
     enabled: ids.length > 0,
-    staleTime: Infinity,
+    staleTime: 0,
   });
 }
 
 /** Вкладка этапа 3: сводная потребность по материалам заказов на производство */
-function ProductionOrdersNeeds() {
+function ProductionOrdersNeeds({ onOpenProduct }: { onOpenProduct: (id: string) => void }) {
   const ws = useWsId();
   const qc = useQueryClient();
   const canWrite = useCanWrite();
@@ -685,7 +762,16 @@ function ProductionOrdersNeeds() {
                 <td>
                   {Number(r.deficit) > 0 && canWrite && <input type="checkbox" className="check" aria-label={tt('production.needs.selectRow', { name: r.productName })} checked={!!sel[r.productId]} onChange={() => setSel(prev => ({ ...prev, [r.productId]: !prev[r.productId] }))} />}
                 </td>
-                <td className="trunc">{r.productName}</td>
+                <td className="trunc">
+                  <button
+                    type="button"
+                    className="hover:underline"
+                    style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', textAlign: 'left', font: 'inherit' }}
+                    onClick={() => onOpenProduct(r.productId)}
+                  >
+                    {r.productName}
+                  </button>
+                </td>
                 <td className="r num">{r.need}</td>
                 <td className="r num">{r.reserved}</td>
                 <td className="r num">{r.placed}</td>

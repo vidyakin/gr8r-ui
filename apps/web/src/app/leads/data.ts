@@ -88,9 +88,23 @@ export interface ConvertBody {
 
 export const leadsKey = (ws: string, ...rest: unknown[]) => ['ws', ws, 'leads', ...rest] as const;
 
-export function useLeadStatuses() {
+export function useLeadStatuses(enabled = true) {
   const ws = useWsId();
-  return useQuery({ queryKey: leadsKey(ws, 'statuses'), queryFn: async () => (await call<{ items: LeadStatus[] }>(ws, 'GET', '/lead-statuses?limit=200&sort=sortOrder')).items, staleTime: Infinity });
+  return useQuery({ queryKey: leadsKey(ws, 'statuses'), enabled, queryFn: async () => (await call<{ items: LeadStatus[] }>(ws, 'GET', '/lead-statuses?limit=200&sort=sortOrder')).items, staleTime: Infinity });
+}
+
+/** Число новых лидов в первой колонке канбана (для бейджа в левом меню) */
+export function useNewLeadsCount(enabled: boolean) {
+  const ws = useWsId();
+  const statuses = useLeadStatuses(enabled);
+  const firstStatusId = statuses.data?.[0]?.id ?? null;
+  const q = useQuery({
+    queryKey: leadsKey(ws, 'new-count', firstStatusId),
+    enabled: enabled && !!firstStatusId,
+    queryFn: () => call<{ items: Lead[]; total: number }>(ws, 'GET', `/leads?statusId=${firstStatusId}&limit=1`),
+    staleTime: Infinity,
+  });
+  return q.data?.total ?? 0;
 }
 
 export function useLeadForms() {

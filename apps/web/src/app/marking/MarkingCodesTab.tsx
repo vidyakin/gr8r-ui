@@ -110,7 +110,7 @@ export function MarkingCodesTab() {
 
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <form className="flex flex-wrap items-center gap-2" onSubmit={e => {
+      <form className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto] items-center" onSubmit={e => {
         e.preventDefault();
         // ИНН владельца — 10 или 12 цифр: иначе сервер отклонит запрос, лучше подсказать сразу
         const owner = ownerInn.trim();
@@ -121,18 +121,18 @@ export function MarkingCodesTab() {
         setOwnerFilter(owner);
         setOffset(0);
       }}>
-        <Input aria-label={tr('marking.searchCode')} placeholder={tr('marking.searchCodeOrGtin')} value={search} maxLength={256}
+        <Input className="w-full min-w-0" aria-label={tr('marking.searchCode')} placeholder={tr('marking.searchCodeOrGtin')} value={search} maxLength={256}
           onChange={e => { setSearch(e.target.value); if (!e.target.value) { setQ(''); setOffset(0); } }} />
-        <Select aria-label={tr('common.status')} value={status} onValueChange={v => { setStatus(v as typeof status); setOffset(0); }}
+        <Select className="w-full min-w-0" aria-label={tr('common.status')} value={status} onValueChange={v => { setStatus(v as typeof status); setOffset(0); }}
           options={[{ value: 'all', label: tr('marking.allStatuses') }, ...MARKING_CODE_STATUSES.map(value => ({ value, label: tr(`marking.status.${value}`) }))]} />
-        <Select aria-label={tr('marking.groupLabel')} value={group} onValueChange={v => { setGroup(v as typeof group); setOffset(0); }}
+        <Select className="w-full min-w-0" aria-label={tr('marking.groupLabel')} value={group} onValueChange={v => { setGroup(v as typeof group); setOffset(0); }}
           options={[{ value: 'all', label: tr('marking.allGroups') }, ...MARKING_GROUP_IDS.map(value => ({ value, label: tr(`marking.groups.${value}`) }))]} />
-        <Select aria-label={tr('marking.product')} value={productId} onValueChange={v => { setProductId(v); setOffset(0); }}
+        <Select className="w-full min-w-0" aria-label={tr('marking.product')} value={productId} onValueChange={v => { setProductId(v); setOffset(0); }}
           options={[{ value: 'all', label: tr('marking.allProducts') }, ...(products.data ?? []).map(product => ({ value: product.id, label: product.name }))]} />
-        <Input aria-label={tr('marking.ownerInn')} placeholder={tr('marking.ownerInnFilter')} value={ownerInn} inputMode="numeric" maxLength={12}
+        <Input className="w-full min-w-0" aria-label={tr('marking.ownerInn')} placeholder={tr('marking.ownerInnFilter')} value={ownerInn} inputMode="numeric" maxLength={12}
           aria-invalid={ownerInvalid || undefined}
           onChange={e => { setOwnerInn(e.target.value.replace(/\D/g, '')); if (!e.target.value) { setOwnerFilter(''); setOwnerInvalid(false); } }} />
-        <Button type="submit"><Search size={14} /> {tr('sections.search')}</Button>
+        <Button type="submit" className="whitespace-nowrap"><Search size={14} /> {tr('sections.search')}</Button>
       </form>
       {ownerInvalid && <Alert tone="warn">{tr('marking.ownerInnInvalid')}</Alert>}
       {codes.isError ? <Alert tone="danger">{errorMessage(codes.error)}</Alert> : codes.isPending ? <Skeleton w="100%" h={60} /> : (

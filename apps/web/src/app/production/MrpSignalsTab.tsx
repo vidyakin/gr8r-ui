@@ -5,6 +5,7 @@ import { BellRing, Check, RotateCw, X } from 'lucide-react';
 import { Badge, Button, EmptyState, Select, Skeleton, toast } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useCanWrite } from '../meta/custom-fields';
+import { ProductCard } from '../docs/position-field';
 import { useMrpSignals, useMrpSignalsApi, type MrpSignalKind, type MrpSignalSeverity, type MrpSignalsFilter } from './plans-data';
 
 const ALL = '__all__';
@@ -19,6 +20,7 @@ export function MrpSignalsTab() {
   const tt = useT();
   const canWrite = useCanWrite();
   const [filter, setFilter] = React.useState<MrpSignalsFilter>({ status: 'open' });
+  const [openProductId, setOpenProductId] = React.useState<string | null>(null);
   const list = useMrpSignals(filter, true);
   const api = useMrpSignalsApi();
   const rows = list.data ?? [];
@@ -140,7 +142,14 @@ export function MrpSignalsTab() {
                   <td><Badge tone={SEVERITY_TONE[r.severity]}>{kindLabel(r.kind)}</Badge></td>
                   <td><Badge tone={SEVERITY_TONE[r.severity]}>{severityLabel(r.severity)}</Badge></td>
                   <td className="trunc">
-                    {r.productName}
+                    <button
+                      type="button"
+                      className="hover:underline"
+                      style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', textAlign: 'left', font: 'inherit' }}
+                      onClick={() => setOpenProductId(r.productId)}
+                    >
+                      {r.productName}
+                    </button>
                     {r.productSku && <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>{r.productSku}</span>}
                   </td>
                   <td className="trunc muted">{r.warehouseName ?? tt('production.needs.company')}</td>
@@ -173,6 +182,7 @@ export function MrpSignalsTab() {
           </table>
         </div>
       )}
+      {openProductId && <ProductCard id={openProductId} onClose={() => setOpenProductId(null)} />}
     </div>
   );
 }

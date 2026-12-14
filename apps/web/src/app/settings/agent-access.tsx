@@ -344,7 +344,7 @@ function ServiceMemberDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
 /* ---------- экран ---------- */
 
-export function AgentAccessSection({ title }: { title: string }) {
+export function AgentAccessSection({ title, embedded = false }: { title: string; embedded?: boolean }) {
   const t = useT();
   const isAdmin = useIsAdmin();
   const tokens = useApiTokens();
@@ -432,7 +432,7 @@ export function AgentAccessSection({ title }: { title: string }) {
 
   return (
     <>
-      <SettingsHead title={title} lead={t('agentTokens.lead')} />
+      {embedded ? <p className="muted" style={{ margin: '0 0 12px' }}>{t('agentTokens.lead')}</p> : <SettingsHead title={title} lead={t('agentTokens.lead')} />}
       <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <Button variant="primary" onClick={() => setIssueOpen(true)}>
           <Plus size={14} />

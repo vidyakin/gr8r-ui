@@ -5,6 +5,7 @@ import { secretSet } from './secrets';
 export const AI_AGENT_API_KEY = 'ai_agent.api_key';
 
 export const aiAgentSettings = z.object({
+  modelProfileId: z.string().uuid().nullish().transform(value => value || null),
   baseUrl: z.string().trim().max(1024).url().refine(value => {
     const url = URL.parse(value);
     return url !== null && url.protocol === 'https:' && !url.username && !url.password && !/[?#]/.test(value);
@@ -12,10 +13,18 @@ export const aiAgentSettings = z.object({
   model: z.string().trim().min(1).max(200),
   dailyTokenLimit: z.number().int().min(0).max(1_000_000_000).nullish().transform(value => value || null),
 });
-export const aiAgentSettingsUpdate = aiAgentSettings.extend({
-  apiKey: secretSet.shape.value.trim().min(1).regex(/^[!-~]+$/).nullish(),
-});
+export const aiAgentSettingsUpdate = z.union([
+  z.object({
+    modelProfileId: z.string().uuid(),
+    dailyTokenLimit: aiAgentSettings.shape.dailyTokenLimit,
+  }),
+  aiAgentSettings.extend({
+    modelProfileId: z.null().optional(),
+    apiKey: secretSet.shape.value.trim().min(1).regex(/^[!-~]+$/).nullish(),
+  }),
+]);
 export type AiAgentSettings = z.output<typeof aiAgentSettings>;
+export type AiAgentSettingsUpdate = z.input<typeof aiAgentSettingsUpdate>;
 
 export const aiAgentPrompt = z.object({
   content: z.string().trim().min(1).max(8000),

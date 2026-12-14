@@ -101,16 +101,16 @@ describe('Маркировка «Честный ЗНАК»', () => {
     expect(blocked.status).toBe(422);
     expect(blocked.body.error.code).toBe('marking_food_required');
     expect((await owner.patch(`/workspaces/${owner.workspaceId}`, { industryOptions: ['food'] })).status).toBe(200);
-    const values = { omsId: 'private-oms-id', omsConnection: 'private-connection', omsToken: 'private-token', apiKey: 'private-api-key' };
+    const values = { omsId: 'private-oms-id', omsConnection: 'private-connection', apiKey: 'private-api-key' };
     const saved = await manager.put(settingsPath(), { ...values, enabledGroups: ['milk', 'cosmetics'], syncHour: 8, orderReservePct: 12 });
     expect(saved.status).toBe(200);
-    expect(saved.body).toMatchObject({ hasOmsId: true, hasOmsConnection: true, hasOmsToken: true, hasApiKey: true, hasTrueToken: false });
+    expect(saved.body).toMatchObject({ hasOmsId: true, hasOmsConnection: true, hasOmsToken: false, hasApiKey: true, hasTrueToken: false });
     const list = await owner.get('/marking/settings');
     for (const value of Object.values(values)) expect(JSON.stringify([saved.body, list.body])).not.toContain(value);
-    const key = `crpt.${organizationId}.oms_token`;
+    const key = `crpt.${organizationId}.oms_connection`;
     const [secret] = await admin`select ciphertext from workspace_secrets where workspace_id = ${owner.workspaceId} and key = ${key}`;
-    expect(secret!.ciphertext).not.toContain(values.omsToken);
-    expect(decryptSecret(owner.workspaceId!, key, secret!.ciphertext)).toBe(values.omsToken);
+    expect(secret!.ciphertext).not.toContain(values.omsConnection);
+    expect(decryptSecret(owner.workspaceId!, key, secret!.ciphertext)).toBe(values.omsConnection);
     expect((await owner.get('/secrets')).body.items.some((row: { key: string }) => row.key === key)).toBe(false);
     expect((await owner.put(`/secrets/${key}`, { value: 'replacement' })).body.error.code).toBe('secret_reserved');
     expect((await owner.del(`/secrets/${key}`)).body.error.code).toBe('secret_reserved');
@@ -121,7 +121,13 @@ describe('Маркировка «Честный ЗНАК»', () => {
     const res = await owner.post('/marking/auth/challenge', { organizationId });
     expect(res.status).toBe(200);
     expect(res.body.simulated).toBe(true);
-    const verify = { organizationId, challengeId: res.body.challengeId, signature: res.body.dataBase64 };
+    const verify = {
+      organizationId,
+      challengeId: res.body.challengeId,
+      signature: res.body.dataBase64,
+      omsChallengeId: res.body.omsChallenge.challengeId,
+      omsSignature: res.body.omsChallenge.dataBase64,
+    };
     expect((await manager.post('/marking/auth/verify', verify)).body.error.code).toBe('marking_challenge_invalid');
     expect((await outsider.post('/marking/auth/verify', verify)).status).toBe(404);
     expect((await owner.post('/marking/auth/verify', { ...verify, signature: 'd3Jvbmc=' })).body.error.code).toBe('marking_connection_failed');
@@ -136,7 +142,7 @@ describe('Маркировка «Честный ЗНАК»', () => {
     }
     const checked = await owner.post('/marking/auth/verify', verify);
     expect(checked.status).toBe(200);
-    expect(checked.body).toMatchObject({ hasTrueToken: true, simulated: true, lastSyncAt: null });
+    expect(checked.body).toMatchObject({ hasTrueToken: true, hasOmsToken: true, simulated: true, lastSyncAt: null });
     expect(Date.parse(checked.body.trueTokenExpiresAt) - Date.now()).toBeGreaterThan(35_990_000);
     expect(crpt.pings).toBe(2);
     const [saved] = await admin`select ciphertext from workspace_secrets where workspace_id = ${owner.workspaceId} and key = ${`crpt.${organizationId}.true_token`}`;

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { ContentInfo, EncapsulatedContent, id_data, id_signedData, SignedData } from '@peculiar/asn1-cms';
 import { AsnParser, AsnSerializer, OctetString } from '@peculiar/asn1-schema';
-import { isValidGtin, MARKING_GROUPS, parseMarkingCode, type MarkingDocumentType, type MarkingEnv, type MarkingGroup, type MarkingRetireReason, type MarkingSerialMethod } from '@erp/shared';
+import { isValidGtin, MARKING_GROUPS, parseMarkingCode, type MarkingDocumentType, type MarkingEnv, type MarkingGroup, type MarkingKind, type MarkingRetireReason, type MarkingSerialMethod } from '@erp/shared';
 
 export interface CrptConnection {
   env: MarkingEnv;
@@ -23,13 +23,43 @@ export interface CrptToken {
   expiresIn: number;
 }
 
-/** Заказ кодов в СУЗ: товар, количество и способ серийного номера. Названия полей — как в СУЗ-Облаке. */
+/** Заказ кодов в СУЗ 3.0: товар, группа, количество, способ серийного номера и подписанное тело заказа. */
 export interface CrptEmissionOrder {
   gtin: string;
   quantity: number;
   serialMethod: MarkingSerialMethod;
   /** ИНН участника: СУЗ сверяет заказ с подключением */
   inn: string;
+  markingGroup?: MarkingGroup;
+  markingKind?: MarkingKind;
+  contactPerson?: string | null;
+  /** Точная JSON-строка тела заказа, подписанная в браузере (чтобы X-Signature совпала побайтно) */
+  body?: string;
+  /** Откреплённая подпись CAdES-BES в base64 для заголовка X-Signature */
+  signature?: string;
+}
+
+/** Каноническое JSON-тело заказа кодов маркировки для POST /api/v3/order в СУЗ 3.0. */
+export function buildEmissionOrderBody(
+  order: Pick<CrptEmissionOrder, 'gtin' | 'quantity' | 'serialMethod' | 'markingGroup' | 'markingKind' | 'contactPerson'>,
+): string {
+  const group = MARKING_GROUPS[order.markingGroup ?? 'cosmetics'];
+  const payload = {
+    productGroup: group.crptPg,
+    attributes: {
+      ...(order.contactPerson?.trim() ? { contactPerson: order.contactPerson.trim() } : {}),
+      releaseMethodType: 'PRODUCTION',
+      createMethodType: 'SELF_MADE',
+    },
+    products: [{
+      gtin: order.gtin,
+      quantity: order.quantity,
+      serialNumberType: order.serialMethod.toUpperCase(),
+      cisType: order.markingKind === 'set' ? 'SET' : 'UNIT',
+      templateId: group.omsTemplateId,
+    }],
+  };
+  return JSON.stringify(payload);
 }
 
 /** Состояние заказа в СУЗ. Коды забираются только после `done`; `failed` — СУЗ отказал (текст в error). */
@@ -101,13 +131,14 @@ export interface CrptClient {
   readonly simulated?: boolean;
   createAuthChallenge(connection: CrptConnection, nonce: string): Promise<CrptChallenge>;
   verifyAuthSignature(connection: CrptConnection, challenge: CrptChallenge, signature: string): Promise<CrptToken>;
+  verifyOmsAuthSignature(connection: CrptConnection, challenge: CrptChallenge, signature: string): Promise<CrptToken>;
   ping(connection: CrptConnection): Promise<void>;
   cisesInfo(connection: CrptConnection, group: MarkingGroup, codes: string[], token?: string): Promise<unknown[]>;
   /** Создать заказ кодов (списывается с лицевого счёта участника) */
   createEmissionOrder(connection: CrptConnection, order: CrptEmissionOrder, nonce: string): Promise<{ orderId: string; bufferStatus?: string }>;
-  getOrderStatus(connection: CrptConnection, orderId: string): Promise<CrptOrderState>;
+  getOrderStatus(connection: CrptConnection, orderId: string, gtin?: string): Promise<CrptOrderState>;
   /** Забрать блок кодов заказа: from — смещение, count — размер блока */
-  fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number }): Promise<string[]>;
+  fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number; gtin?: string }): Promise<string[]>;
   /** Отчёт о нанесении в СУЗ-Облако: подпись CAdES-BES строит браузер пользователя (УКЭП), ключи у нас не хранятся */
   submitUtilisation(connection: CrptConnection, document: CrptMarkingDocument, signature: string): Promise<CrptDocumentResult>;
   /** Ввод в оборот в True API: авторизация токеном (постоянный из ЛК либо полученный подписью днём), подпись не нужна */
@@ -125,25 +156,77 @@ const URLS = {
 };
 const TOKEN_TTL = 10 * 60 * 60;
 
+export type CrptReasonCode = 'http_error' | 'network_error' | 'timeout' | 'invalid_cms' | 'invalid_response' | 'missing_oms_credentials';
+
+export class CrptError extends Error {
+  constructor(
+    message: string,
+    public readonly reasonCode: CrptReasonCode,
+    public readonly httpStatus?: number,
+    public readonly detail?: string,
+  ) {
+    super(message);
+    this.name = 'CrptError';
+  }
+}
+
 // True API требует присоединённый CMS. Подпись браузера сохраняется, в CMS добавляется исходная строка.
 function attachCmsContent(signature: string, dataBase64: string): string {
-  const info = AsnParser.parse(Buffer.from(signature, 'base64'), ContentInfo);
-  if (info.contentType !== id_signedData) throw new Error('Expected signed CMS data');
-  const signed = AsnParser.parse(info.content, SignedData);
-  if (signed.encapContentInfo.eContentType !== id_data || signed.encapContentInfo.eContent || !signed.signerInfos.length) {
-    throw new Error('Expected a detached CMS signature');
+  try {
+    const info = AsnParser.parse(Buffer.from(signature, 'base64'), ContentInfo);
+    if (info.contentType !== id_signedData) throw new Error('Expected signed CMS data');
+    const signed = AsnParser.parse(info.content, SignedData);
+    if (signed.encapContentInfo.eContentType !== id_data || signed.encapContentInfo.eContent || !signed.signerInfos.length) {
+      throw new Error('Expected a detached CMS signature');
+    }
+    signed.encapContentInfo.eContent = new EncapsulatedContent({ single: new OctetString(Buffer.from(dataBase64, 'base64')) });
+    info.content = AsnSerializer.serialize(signed);
+    return Buffer.from(AsnSerializer.serialize(info)).toString('base64');
+  } catch (error) {
+    throw new CrptError(error instanceof Error ? error.message : 'Invalid CMS signature', 'invalid_cms');
   }
-  signed.encapContentInfo.eContent = new EncapsulatedContent({ single: new OctetString(Buffer.from(dataBase64, 'base64')) });
-  info.content = AsnSerializer.serialize(signed);
-  return Buffer.from(AsnSerializer.serialize(info)).toString('base64');
 }
 
 export class HttpCrptClient implements CrptClient {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
 
   private async request(url: string, init?: RequestInit): Promise<Response> {
-    const res = await this.fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error(`CRPT HTTP ${res.status}`);
+    let res: Response;
+    try {
+      res = await this.fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    } catch (error) {
+      const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      throw new CrptError(
+        error instanceof Error ? error.message : 'CRPT network error',
+        isTimeout ? 'timeout' : 'network_error',
+      );
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const text = (await res.text()).trim();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text) as Record<string, unknown>;
+            const msg = parsed.error_message ?? parsed.errorMessage ?? parsed.message ?? parsed.description ?? parsed.error;
+            detail = typeof msg === 'string' && msg.trim() ? msg.trim() : text;
+          } catch {
+            detail = text;
+          }
+        }
+      } catch {
+        /* тело ответа недоступно */
+      }
+      const cleanDetail = detail && !/^<!doctype|^<html/i.test(detail)
+        ? detail.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').slice(0, 240)
+        : undefined;
+      throw new CrptError(
+        `CRPT HTTP ${res.status}${cleanDetail ? `: ${cleanDetail}` : ''}`,
+        'http_error',
+        res.status,
+        cleanDetail,
+      );
+    }
     return res;
   }
 
@@ -167,8 +250,26 @@ export class HttpCrptClient implements CrptClient {
     return { token: value, expiresIn };
   }
 
+  /** Динамический клиентский токен СУЗ 3.0 (действует 10 часов): выдаётся по УКЭП через /auth/simpleSignIn/{omsConnection}. */
+  async verifyOmsAuthSignature(connection: CrptConnection, challenge: CrptChallenge, signature: string): Promise<CrptToken> {
+    if (!connection.omsConnection) throw new CrptError('Missing OMS connection ID', 'missing_oms_credentials');
+    const res = await this.request(
+      `${URLS[connection.env].true}/api/v3/true-api/auth/simpleSignIn/${encodeURIComponent(connection.omsConnection)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uuid: challenge.id, data: attachCmsContent(signature, challenge.dataBase64) }),
+      },
+    );
+    const { token, uuidToken, expireDate } = await res.json() as { token?: string; uuidToken?: string; expireDate?: string };
+    const value = token || uuidToken;
+    const expiresIn = expireDate ? Math.min(TOKEN_TTL, Math.floor((Date.parse(expireDate) - Date.now()) / 1000)) : TOKEN_TTL;
+    if (typeof value !== 'string' || !value || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error('Invalid CRPT OMS token response');
+    return { token: value, expiresIn };
+  }
+
   async ping(connection: CrptConnection): Promise<void> {
-    if (!connection.omsId || !connection.omsToken) throw new Error('Missing OMS credentials');
+    if (!connection.omsId || !connection.omsToken) throw new CrptError('Missing OMS credentials', 'missing_oms_credentials');
     const query = new URLSearchParams({ omsId: connection.omsId });
     await this.request(`${URLS[connection.env].oms}/api/v3/ping?${query}`, {
       headers: { clientToken: connection.omsToken },
@@ -190,45 +291,67 @@ export class HttpCrptClient implements CrptClient {
     return data;
   }
 
-  /** Заголовки СУЗ: заказ создаётся и читается с клиентским токеном подключения */
-  private oms(connection: CrptConnection, path: string): { url: string; headers: Record<string, string> } {
-    if (!connection.omsId || !connection.omsToken) throw new Error('Missing OMS credentials');
-    return { url: `${URLS[connection.env].oms}/api/v3${path}`, headers: { clientToken: connection.omsToken } };
+  /** Заголовки и URL СУЗ 3.0: во всех запросах обязательны query-параметр omsId и заголовок clientToken. */
+  private oms(connection: CrptConnection, path: string, params?: Record<string, string>): { url: string; headers: Record<string, string> } {
+    if (!connection.omsId || !connection.omsToken) throw new CrptError('Missing OMS credentials', 'missing_oms_credentials');
+    const query = new URLSearchParams({ omsId: connection.omsId, ...params });
+    return {
+      url: `${URLS[connection.env].oms}/api/v3${path}?${query}`,
+      headers: { clientToken: connection.omsToken, Accept: 'application/json' },
+    };
   }
 
-  /** Заказ кодов. Способ серийного номера OPERATOR — серийники генерирует ЦРПТ (план, п. 7).
-      Точные имена полей и путь сверяются в песочнице (шаг 0 плана) — здесь они по открытым SDK. */
+  /** Заказ кодов в СУЗ 3.0: POST /api/v3/order?omsId=... с откреплённой подписью УКЭП в X-Signature. */
   async createEmissionOrder(connection: CrptConnection, order: CrptEmissionOrder): Promise<{ orderId: string; bufferStatus?: string }> {
     const { url, headers } = this.oms(connection, '/order');
+    const body = order.body ?? buildEmissionOrderBody(order);
     const res = await this.request(url, {
       method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ gtin: order.gtin, quantity: order.quantity, serialNumberType: order.serialMethod.toUpperCase(), inn: order.inn }),
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        ...(order.signature ? { 'X-Signature': order.signature } : {}),
+      },
+      body,
     });
     const data = await res.json() as { orderId?: unknown; bufferStatus?: unknown };
     if (typeof data.orderId !== 'string' || !data.orderId) throw new Error('Invalid CRPT order response');
     return { orderId: data.orderId, bufferStatus: typeof data.bufferStatus === 'string' ? data.bufferStatus : undefined };
   }
 
-  /** Состояние заказа по статусу буфера выдачи: закрыт — коды готовы, отказ и ошибка — заказ не выдан */
-  async getOrderStatus(connection: CrptConnection, orderId: string): Promise<CrptOrderState> {
-    const { url, headers } = this.oms(connection, `/order/${encodeURIComponent(orderId)}`);
-    const data = await this.request(url, { headers }).then(res => res.json()) as { bufferStatus?: unknown; codesCount?: unknown; errorMessage?: unknown };
-    const bufferStatus = typeof data.bufferStatus === 'string' ? data.bufferStatus : undefined;
-    const status = !bufferStatus ? 'processing' : /CLOSED|DONE|PROCESSED/.test(bufferStatus) ? 'done'
-      : /DECLINED|ERROR|CANCELLED/.test(bufferStatus) ? 'failed' : 'processing';
+  /** Состояние буфера заказа в СУЗ 3.0: GET /api/v3/order/status?omsId=...&orderId=...&gtin=... */
+  async getOrderStatus(connection: CrptConnection, orderId: string, gtin?: string): Promise<CrptOrderState> {
+    const { url, headers } = this.oms(connection, '/order/status', { orderId, ...(gtin ? { gtin } : {}) });
+    const raw = await this.request(url, { headers }).then(res => res.json()) as unknown;
+    const item = (Array.isArray(raw) ? raw[0] : raw) as {
+      bufferStatus?: unknown;
+      availableCodes?: unknown;
+      totalCodes?: unknown;
+      codesCount?: unknown;
+      rejectionReason?: unknown;
+      errorMessage?: unknown;
+    } | undefined;
+    const bufferStatus = typeof item?.bufferStatus === 'string' ? item.bufferStatus : undefined;
+    const available = typeof item?.availableCodes === 'number' && Number.isFinite(item.availableCodes) ? item.availableCodes
+      : typeof item?.codesCount === 'number' && Number.isFinite(item.codesCount) ? item.codesCount : undefined;
+    const failed = !!bufferStatus && /REJECT|DECLINED|ERROR|CANCELLED|EXPIRED/.test(bufferStatus);
+    const done = !failed && !!bufferStatus && (/CLOSED|DONE|PROCESSED|EXHAUSTED/.test(bufferStatus) || (bufferStatus === 'ACTIVE' && (available === undefined || available > 0)));
+    const errText = asString(item?.rejectionReason) ?? asString(item?.errorMessage);
     return {
-      status,
+      status: failed ? 'failed' : done ? 'done' : 'processing',
       bufferStatus,
-      codesCount: typeof data.codesCount === 'number' && Number.isFinite(data.codesCount) ? data.codesCount : undefined,
-      error: typeof data.errorMessage === 'string' && data.errorMessage ? data.errorMessage.slice(0, 500) : undefined,
+      codesCount: available,
+      error: errText ? errText.slice(0, 500) : undefined,
     };
   }
 
-  /** Блок кодов заказа. СУЗ отдаёт коды страницами: start — смещение, count — размер блока */
-  async fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number }): Promise<string[]> {
-    const query = new URLSearchParams({ start: String(block.from), count: String(block.count) });
-    const { url, headers } = this.oms(connection, `/order/${encodeURIComponent(orderId)}/codes?${query}`);
+  /** Блок кодов заказа в СУЗ 3.0: GET /api/v3/codes?omsId=...&orderId=...&gtin=...&quantity=... */
+  async fetchOrderCodes(connection: CrptConnection, orderId: string, block: { from: number; count: number; gtin?: string }): Promise<string[]> {
+    const { url, headers } = this.oms(connection, '/codes', {
+      orderId,
+      ...(block.gtin ? { gtin: block.gtin } : {}),
+      quantity: String(block.count),
+    });
     const data = await this.request(url, { headers }).then(res => res.json()) as { codes?: unknown };
     if (!Array.isArray(data.codes)) throw new Error('Invalid CRPT codes response');
     return data.codes.flatMap(item => {
@@ -310,6 +433,14 @@ export class FakeCrptClient implements CrptClient {
     if (connection.env !== 'sandbox' || signature !== challenge.dataBase64) throw new Error('Invalid fake signature');
     const hash = createHash('sha256').update(challenge.id).digest('hex');
     return { token: `fake-crpt.${hash}`, expiresIn: TOKEN_TTL };
+  }
+
+  async verifyOmsAuthSignature(connection: CrptConnection, challenge: CrptChallenge, signature: string): Promise<CrptToken> {
+    if (connection.env !== 'sandbox' || !connection.omsConnection || signature !== challenge.dataBase64) {
+      throw new Error('Invalid fake OMS signature');
+    }
+    const hash = createHash('sha256').update(`oms:${connection.omsConnection}:${challenge.id}`).digest('hex');
+    return { token: `fake-oms.${hash}`, expiresIn: TOKEN_TTL };
   }
 
   async ping({ env }: CrptConnection): Promise<void> {

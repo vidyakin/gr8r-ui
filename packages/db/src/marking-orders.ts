@@ -11,7 +11,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   isValidGtin, MARKING_EXPORT_MAX_CODES, MARKING_ORDER_EDITABLE_STATUSES, MARKING_PRINT_MAX_CODES, markingOrderQuantity, parseMarkingCode,
   type MarkingCodeExport, type MarkingCodePrint, type MarkingOrderCreate, type MarkingOrderStatus,
-  type MarkingOrdersQuery,
+  type MarkingOrderSubmit, type MarkingOrdersQuery,
 } from '@erp/shared';
 import { toCsv } from '@erp/shared/spreadsheet-export';
 import type { Db } from './client';
@@ -19,6 +19,7 @@ import type { DocCtx } from './documents';
 import { DomainError } from './errors';
 import { recordEvent, recordEvents } from './events';
 import { assertMarkableProduct, crptConnectionOf } from './marking';
+import { buildEmissionOrderBody, CrptError } from './marking/crpt';
 import { getLabelTemplate } from './label-templates';
 import { renderMarkingLabels, renderMarkingLabelsWithTemplate, type MarkingLabelItem } from './marking/labels';
 import {
@@ -180,21 +181,77 @@ export async function createMarkingOrder(db: Db, ctx: DocCtx, input: MarkingOrde
   return orderDetail(db, ctx.workspaceId, order!.id);
 }
 
-/** Отправка заказа в СУЗ. Коды платные — маршрут требует admin; повторная отправка допустима после ошибки. */
-export async function submitMarkingOrder(db: Db, ctx: DocCtx, id: string) {
+function crptOrderErrorDetails(error: unknown, step: 'oms_order' | 'oms_order_status' | 'oms_codes') {
+  const details: Record<string, unknown> = { step };
+  if (error instanceof CrptError) {
+    details.reasonCode = error.reasonCode;
+    if (error.httpStatus) details.httpStatus = error.httpStatus;
+    if (error.detail) details.remoteMessage = error.detail;
+  }
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn('[marking] CRPT order request failed', {
+      ...details,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return details;
+}
+
+/** Подготовка тела заказа на эмиссию для подписи УКЭП в браузере (заголовок X-Signature в СУЗ 3.0). */
+export async function prepareMarkingOrderSubmit(db: Db, ctx: DocCtx, id: string) {
   const order = await lockOrder(db, ctx.workspaceId, id);
   if (!MARKING_ORDER_EDITABLE_STATUSES.some(status => status === order.status)) {
     throw new DomainError(422, 'marking_order_not_sendable', 'Only a draft or failed order can be sent');
   }
   const { client, connection, org } = await crptConnectionOf(db, ctx, order.organizationId);
+  const [product] = await db.select({ markingKind: products.markingKind }).from(products)
+    .where(and(eq(products.workspaceId, ctx.workspaceId), eq(products.id, order.productId))).limit(1);
+  const body = buildEmissionOrderBody({
+    gtin: order.gtin,
+    quantity: order.quantity,
+    serialMethod: order.serialMethod,
+    markingGroup: order.markingGroup,
+    markingKind: product?.markingKind ?? 'unit',
+    contactPerson: org.name,
+  });
+  return {
+    orderId: order.id,
+    env: connection.env,
+    body,
+    dataBase64: Buffer.from(body, 'utf8').toString('base64'),
+    simulated: !!client.simulated,
+  };
+}
+
+/** Отправка заказа в СУЗ. Коды платные — маршрут требует admin; повторная отправка допустима после ошибки. */
+export async function submitMarkingOrder(db: Db, ctx: DocCtx, id: string, signed?: MarkingOrderSubmit) {
+  const order = await lockOrder(db, ctx.workspaceId, id);
+  if (!MARKING_ORDER_EDITABLE_STATUSES.some(status => status === order.status)) {
+    throw new DomainError(422, 'marking_order_not_sendable', 'Only a draft or failed order can be sent');
+  }
+  const { client, connection, org } = await crptConnectionOf(db, ctx, order.organizationId);
+  const [product] = await db.select({ markingKind: products.markingKind }).from(products)
+    .where(and(eq(products.workspaceId, ctx.workspaceId), eq(products.id, order.productId))).limit(1);
   let external: { orderId: string; bufferStatus?: string };
   try {
     external = await client.createEmissionOrder(connection, {
-      gtin: order.gtin, quantity: order.quantity, serialMethod: order.serialMethod, inn: org.inn,
+      gtin: order.gtin,
+      quantity: order.quantity,
+      serialMethod: order.serialMethod,
+      inn: org.inn,
+      markingGroup: order.markingGroup,
+      markingKind: product?.markingKind ?? 'unit',
+      contactPerson: org.name,
+      body: signed?.body,
+      signature: signed?.signature,
     }, uuidv7());
-  } catch {
-    // Текст внешней системы не пробрасываем: в ответе только код, разбор — в журнале воркера
-    throw new DomainError(422, 'marking_order_submit_failed', 'The CRPT order station did not accept the order');
+  } catch (error) {
+    throw new DomainError(
+      422,
+      'marking_order_submit_failed',
+      'The CRPT order station did not accept the order',
+      crptOrderErrorDetails(error, 'oms_order'),
+    );
   }
   await db.update(markingOrders).set({
     externalOrderId: external.orderId,
@@ -261,9 +318,9 @@ export async function pollMarkingOrder(db: Db, workspaceId: string, orderId: str
   const { client, connection } = await crptConnectionOf(db, ctx, order.organizationId);
   let state;
   try {
-    state = await client.getOrderStatus(connection, order.externalOrderId);
-  } catch {
-    throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed');
+    state = await client.getOrderStatus(connection, order.externalOrderId, order.gtin);
+  } catch (error) {
+    throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed', crptOrderErrorDetails(error, 'oms_order_status'));
   }
 
   if (state.status === 'processing') {
@@ -290,19 +347,23 @@ export async function pollMarkingOrder(db: Db, workspaceId: string, orderId: str
   // СУЗ отдаёт коды страницами; блоков не больше, чем нужно для заказа, плюс один — на случай округления у ЦРПТ.
   // Опрос идёт внутри транзакции с блокировкой заказа: число внешних вызовов здесь ограничено, чтобы долгий СУЗ
   // не держал блокировку и соединение (при росте объёмов опрос выносят в отдельные короткие транзакции).
-  const maxBlocks = Math.min(MAX_BLOCKS, Math.ceil(order.quantity / CODE_BLOCK) + 1);
+  const target = state.codesCount !== undefined ? Math.min(state.codesCount, order.quantity) : order.quantity;
+  const maxBlocks = Math.min(MAX_BLOCKS, Math.ceil(target / CODE_BLOCK) + 1);
   for (let block = 0; block < maxBlocks; block++) {
+    const remaining = target - fetched;
+    if (remaining <= 0) break;
+    const blockCount = Math.min(CODE_BLOCK, remaining);
     let codes: string[];
     try {
-      codes = await client.fetchOrderCodes(connection, order.externalOrderId, { from, count: CODE_BLOCK });
-    } catch {
-      throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed');
+      codes = await client.fetchOrderCodes(connection, order.externalOrderId, { from, count: blockCount, gtin: order.gtin });
+    } catch (error) {
+      throw new DomainError(422, 'marking_connection_failed', 'The CRPT connection check failed', crptOrderErrorDetails(error, 'oms_codes'));
     }
     if (!codes.length) break;
     fetched += codes.length;
     inserted += (await storeOrderCodes(db, workspaceId, order, product?.markingKind ?? 'unit', codes)).length;
     from += codes.length;
-    if (codes.length < CODE_BLOCK) break;
+    if (codes.length < blockCount) break;
   }
 
   const [{ total }] = await db.select({ total: count() }).from(markingCodes)

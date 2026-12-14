@@ -502,6 +502,11 @@ export const production: Widen<typeof C> = {
   /** Ficha de orden de producción */
   order: {
     noProductTitle: 'Algunos productos no están vinculados al catálogo',
+    emptySpecTitle: 'No se han añadido productos (especificación)',
+    emptySpecText: 'Añada al menos una línea de producto abajo — no se puede contabilizar una orden vacía.',
+    noExecutorsAlertTitle: 'Sin ejecutores asignados en operaciones ({unassigned} de {total})',
+    noExecutorsAlertText: 'Puede contabilizar la orden sin ejecutores, pero asígnelos en la pestaña Operaciones para planificar. Puede gestionar la carga en el',
+    openPlannerLink: 'Planificador de recursos',
     noProductText: 'No pueden emitirse al almacén ni desmontarse. Vincule un producto del catálogo en la ficha del artículo:',
     noSpecForProduct: '{name} no tiene especificación válida para esta operación',
     chooseSpecTitle: 'Elegir especificación',

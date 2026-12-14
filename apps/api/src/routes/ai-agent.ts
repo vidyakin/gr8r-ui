@@ -1,7 +1,7 @@
 import {
   aiAgentDailyUsage, aiAgentMessages, appendAiAgentTurn, confirmAiAgentMessage, createAiAgentSession,
   deleteSecret, drizzleOf, getAiAgentMessage, getAiAgentSession, listAiAgentMessages, listAiAgentSessions, lockAiAgentDocuments,
-  listSecrets, readAiAgentSettings, readSecret, recordEvent, saveAiAgentSettings, secretsAvailable, setSecret, type Tx,
+  listSecrets, readAiAgentSettings, readSecret, recordEvent, resolveAiModelProfile, saveAiAgentSettings, secretsAvailable, setSecret, type Tx,
 } from '@erp/db';
 import { AI_AGENT_API_KEY, aiAgentPrompt, aiAgentSettings, aiAgentSettingsUpdate, LOCALES, type AiAgentSettings } from '@erp/shared';
 import { Hono, type Context } from 'hono';
@@ -38,7 +38,11 @@ async function settingsOf(c: Context<AppEnv>, lock?: 'share' | 'update') {
   return result.success ? result.data : null;
 }
 
-async function keySet(c: Context<AppEnv>) {
+async function keySet(c: Context<AppEnv>, settings?: AiAgentSettings | null) {
+  if (settings?.modelProfileId) {
+    const resolved = await resolveAiModelProfile(c.var.db, c.var.workspaceId, settings.modelProfileId);
+    return !!resolved?.hasApiKey;
+  }
   return (await listSecrets(c.var.db)).some(item => item.key === AI_AGENT_API_KEY);
 }
 
@@ -70,15 +74,31 @@ export function limitAiAgentTurns() {
 
 export function aiAgentRoutes(getApp: () => Hono<AppEnv>, complete: AiAgentComplete) {
   return new Hono<AppEnv>()
-    .get('/settings', admin, async c => c.json({
-      settings: await settingsOf(c), keySet: await keySet(c), available: secretsAvailable(),
-    }))
+    .get('/settings', admin, async c => {
+      const settings = await settingsOf(c);
+      return c.json({ settings, keySet: await keySet(c, settings), available: secretsAvailable() });
+    })
     .put('/settings', admin, zValidator('json', aiAgentSettingsUpdate, validationHook), async c => {
-      const { apiKey, ...settings } = c.req.valid('json');
+      const body = c.req.valid('json');
       const ctx = ctxOf(c);
+      if ('modelProfileId' in body && body.modelProfileId) {
+        const resolved = await resolveAiModelProfile(ctx.db, ctx.workspaceId, body.modelProfileId);
+        if (!resolved) throw new AppError(422, 'not_found', 'AI model profile not found or provider is inactive');
+        const settings: AiAgentSettings = {
+          modelProfileId: resolved.profileId,
+          baseUrl: resolved.baseUrl,
+          model: resolved.model,
+          dailyTokenLimit: body.dailyTokenLimit,
+        };
+        await saveAiAgentSettings(ctx.db, ctx.workspaceId, settings);
+        await recordEvent(ctx.db, { workspaceId: ctx.workspaceId, actorId: ctx.memberId, entity: 'ai_agent', type: 'ai_agent.settings_updated', payload: {} });
+        return c.json({ settings, keySet: resolved.hasApiKey, available: secretsAvailable() });
+      }
+      const { apiKey, ...rest } = body as Extract<typeof body, { baseUrl: string }>;
+      const settings: AiAgentSettings = { ...rest, modelProfileId: null };
       const previous = await settingsOf(c, 'update');
       const hasKey = await keySet(c);
-      if (hasKey && previous?.baseUrl !== settings.baseUrl && apiKey === undefined)
+      if (hasKey && !previous?.modelProfileId && previous?.baseUrl !== settings.baseUrl && apiKey === undefined)
         throw new AppError(422, 'ai_agent_key_required', 'Replace or remove the API key when changing the provider URL');
       if (apiKey) await setSecret(ctx.db, ctx, AI_AGENT_API_KEY, apiKey);
       if (apiKey === null && hasKey) await deleteSecret(ctx.db, ctx, AI_AGENT_API_KEY);
@@ -88,7 +108,7 @@ export function aiAgentRoutes(getApp: () => Hono<AppEnv>, complete: AiAgentCompl
     })
     .get('/status', async c => {
       const settings = await settingsOf(c);
-      return c.json({ configured: !!settings && secretsAvailable() && await keySet(c), ...await usageOf(c, settings) });
+      return c.json({ configured: !!settings && secretsAvailable() && await keySet(c, settings), ...await usageOf(c, settings) });
     })
     .get('/sessions', async c => c.json({ items: await listAiAgentSessions(c.var.db, ctxOf(c)) }))
     .post('/sessions', async c => c.json(await createAiAgentSession(c.var.db, ctxOf(c)), 201))
@@ -101,7 +121,18 @@ export function aiAgentRoutes(getApp: () => Hono<AppEnv>, complete: AiAgentCompl
       const session = await getAiAgentSession(ctx.db, ctx, c.req.valid('param').id, true);
       const settings = await settingsOf(c, 'share');
       if (!settings || !secretsAvailable()) throw unavailable();
-      const apiKey = await readSecret(ctx.db, ctx.workspaceId, AI_AGENT_API_KEY);
+      let providerBaseUrl = settings.baseUrl;
+      let providerModel = settings.model;
+      let apiKey: string | null = null;
+      if (settings.modelProfileId) {
+        const resolved = await resolveAiModelProfile(ctx.db, ctx.workspaceId, settings.modelProfileId);
+        if (!resolved || !resolved.secretName) throw unavailable();
+        providerBaseUrl = resolved.baseUrl;
+        providerModel = resolved.model;
+        apiKey = await readSecret(ctx.db, ctx.workspaceId, resolved.secretName);
+      } else {
+        apiKey = await readSecret(ctx.db, ctx.workspaceId, AI_AGENT_API_KEY);
+      }
       if (!apiKey) throw unavailable();
       const { content, locale } = c.req.valid('json');
       const signal = AbortSignal.timeout(Math.min(24_000, Math.max(1, c.var.config.txTimeoutMs - 3000)));
@@ -125,7 +156,7 @@ export function aiAgentRoutes(getApp: () => Hono<AppEnv>, complete: AiAgentCompl
         return result;
       };
       const reply = await runAiAgentTurn({
-        provider: { ...settings, apiKey }, complete, history: await listAiAgentMessages(ctx.db, session.id, 16),
+        provider: { ...settings, baseUrl: providerBaseUrl, model: providerModel, apiKey }, complete, history: await listAiAgentMessages(ctx.db, session.id, 16),
         prompt: content, locale: locale ?? z.enum(LOCALES).safeParse(c.var.user.locale).data ?? 'en',
         readOnly: !hasRole(c, 'member'), call, signal,
       });

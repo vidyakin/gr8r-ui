@@ -13,8 +13,8 @@ const RH = 36;
 
 /** Масштаб: день, неделя, месяц — производство планируется по дням */
 type Scale = 'day' | 'week' | 'month';
-const SCALE_DAYS: Record<Scale, number> = { day: 21, week: 28, month: 42 };
-const SCALE_WIDTH: Record<Scale, number> = { day: 30, week: 16, month: 8 };
+const SCALE_DAYS: Record<Scale, number> = { day: 31, week: 42, month: 60 };
+const SCALE_WIDTH: Record<Scale, number> = { day: 44, week: 28, month: 18 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

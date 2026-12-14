@@ -351,3 +351,6 @@
 .srow {
   grid-template-columns: minmax(130px, 1fr) auto;
 }
+.srow > .row {
+  min-width: 0;
+}

@@ -9,6 +9,7 @@ import { ago, minsAgo } from '../lib/dates';
 import { MemberAvatar, MemberStack } from '../components/workspace';
 import { NamedIcon } from '../components/icons';
 import { MemberMenu, MemberStatus, RoleCell, useMemberActions } from '../components/member';
+import { MemberPositions } from '../positions/MemberPositions';
 import { useInvite, useTeamForm } from '../overlays';
 import { WorkerDialog } from '../shifts/MemberLabour';
 import { useIsAdmin } from '../catalog/data';
@@ -179,6 +180,7 @@ export function MembersPage() {
                   <tr>
                     <th style={{ paddingLeft: 14 }}>{t('pages.members.colMember')}</th>
                     <th style={{ textAlign: 'left' }}>{t('pages.members.colRole')}</th>
+                    <th style={{ textAlign: 'left' }}>{t('positions.member.title')}</th>
                     <th style={{ textAlign: 'left' }}>{t('pages.members.colTeam')}</th>
                     <th>{t('pages.members.colActiveProjects')}</th>
                     <th>{t('pages.members.colTasks')}</th>
@@ -217,6 +219,9 @@ export function MembersPage() {
                         </td>
                         <td style={{ textAlign: 'left' }}>
                           <RoleCell m={m} actions={actions} />
+                        </td>
+                        <td style={{ textAlign: 'left' }}>
+                          <MemberPositions memberId={m.id} compact />
                         </td>
                         <td style={{ textAlign: 'left' }}>
                           {team && (

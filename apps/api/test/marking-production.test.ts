@@ -118,7 +118,15 @@ beforeAll(async () => {
 
   expect((await owner.put(`/marking/settings/${organizationId}`, {
     enabledGroups: ['milk', 'cosmetics'],
-    omsId: 'OMS-ID', omsConnection: 'OMS-CONNECTION', omsToken: 'OMS-TOKEN',
+    omsId: 'OMS-ID', omsConnection: 'OMS-CONNECTION',
+  })).status).toBe(200);
+  const auth = await owner.post('/marking/auth/challenge', { organizationId });
+  expect((await owner.post('/marking/auth/verify', {
+    organizationId,
+    challengeId: auth.body.challengeId,
+    signature: auth.body.dataBase64,
+    omsChallengeId: auth.body.omsChallenge.challengeId,
+    omsSignature: auth.body.omsChallenge.dataBase64,
   })).status).toBe(200);
 
   productId = (await owner.post('/products', { name: 'Кефир 1%', sku: 'KEFIR-1' })).body.id;

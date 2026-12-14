@@ -27,6 +27,7 @@ import { groupPanelId, useSidePanel } from './SidePanel';
 import { useWorkspace } from '../data/store';
 import { useSession } from '../data/session';
 import { useSectionAccess } from '../positions/access';
+import { useNewLeadsCount } from '../leads/data';
 import { NewWorkspaceDialog } from '../overlays/new-workspace';
 import { PROJECT_STATUS, allTasks, projectColor, visibleProjects } from '../data/selectors';
 import { diffDays, parse, today } from '../lib/dates';
@@ -47,6 +48,7 @@ interface ItemProps {
   icon: React.ReactNode;
   count?: number | string;
   dot?: boolean;
+  danger?: boolean;
   collapsed: boolean;
   end?: boolean;
 }
@@ -58,12 +60,12 @@ function SideLink({ className, ...props }: Omit<React.ComponentProps<typeof NavL
 }
 
 /** Пункт навигации (sItem). В свёрнутом режиме подпись уходит в тултип справа. */
-function Item({ to, label, icon, count, dot, collapsed, end }: ItemProps) {
+function Item({ to, label, icon, count, dot, danger, collapsed, end }: ItemProps) {
   const link = (
     <SideLink to={to} end={end} aria-label={collapsed ? label : undefined}>
       {icon}
       <span className="trunc">{label}</span>
-      {!!count && <span className={cn('ct', dot && 'dotc')}>{count}</span>}
+      {!!count && <span className={cn('ct', dot && 'dotc', danger && 'danger')}>{count}</span>}
     </SideLink>
   );
   return collapsed ? (
@@ -77,11 +79,11 @@ function Item({ to, label, icon, count, dot, collapsed, end }: ItemProps) {
 
 const CRM_IDS = ['crm', 'crmLeads', 'crmCases', 'crmAiChats', 'crmAds', 'crmDeals', 'crmFunnel', 'crmCompanies', 'crmContacts', 'email', 'crmCalls', 'crmActivities', 'crmSalesPlan', 'crmAppointments', 'crmQuoteTemplates'] as const;
 
-function SectionItem({ id, collapsed, count, dot }: { id: SectionId; collapsed: boolean; count?: number; dot?: boolean }) {
+function SectionItem({ id, collapsed, count, dot, danger }: { id: SectionId; collapsed: boolean; count?: number; dot?: boolean; danger?: boolean }) {
   const s = SECTIONS[id];
   const access = useSectionAccess();
   if (!access.id(id)) return null; // раздел скрыт должностями (задача 1172)
-  return <Item to={s.path} label={s.name} icon={<s.icon size={16} />} count={count} dot={dot} collapsed={collapsed} end={s.path === '/' || s.path === '/projects' || s.path === '/members' || s.path === '/crm'} />;
+  return <Item to={s.path} label={s.name} icon={<s.icon size={16} />} count={count} dot={dot} danger={danger} collapsed={collapsed} end={s.path === '/' || s.path === '/projects' || s.path === '/members' || s.path === '/crm'} />;
 }
 
 /** Строка группы меню: подпункты открываются во второй панели. Подсвечена, если текущий адрес — в этой группе. */
@@ -228,6 +230,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const t = useT();
   const access = useSectionAccess();
   const showProjects = access.section('projects');
+  const newLeadsCount = useNewLeadsCount(access.section('crm') && access.id('crmLeads'));
   /** Пункт раздела с другой подписью или без особых правил end — как SectionItem */
   const item = (id: SectionId, label?: string) => !access.id(id) ? null : <Item to={SECTIONS[id].path} label={label ?? SECTIONS[id].name} icon={React.createElement(SECTIONS[id].icon, { size: 16 })} collapsed={collapsed} />;
 
@@ -300,7 +303,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           <div className="sgroup">
             <div className="sgroup-h">{t('nav.groups.crm')}</div>
             {CRM_IDS.map(id => (
-              <SectionItem key={id} id={id} collapsed={collapsed} />
+              <SectionItem key={id} id={id} collapsed={collapsed} count={id === 'crmLeads' ? newLeadsCount : undefined} dot={id === 'crmLeads'} danger={id === 'crmLeads'} />
             ))}
           </div>
         )}

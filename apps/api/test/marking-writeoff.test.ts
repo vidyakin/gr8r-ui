@@ -78,8 +78,16 @@ beforeAll(async () => {
   expect((await owner.patch(`/workspaces/${owner.workspaceId}`, { industryOptions: ['food'] })).status).toBe(200);
   // Доступы СУЗ нужны FakeCrpt: документ вывода из оборота он принимает только у подключённой организации
   await ok(await owner.put(`/marking/settings/${organizationId}`, {
-    enabledGroups: ['milk', 'cosmetics'], omsId: 'oms-1381', omsConnection: 'conn-1381', omsToken: 'token-1381',
+    enabledGroups: ['milk', 'cosmetics'], omsId: 'oms-1381', omsConnection: 'conn-1381',
   }), 'settings');
+  const auth = await ok(await owner.post('/marking/auth/challenge', { organizationId }), 'challenge');
+  await ok(await owner.post('/marking/auth/verify', {
+    organizationId,
+    challengeId: auth.challengeId,
+    signature: auth.dataBase64,
+    omsChallengeId: auth.omsChallenge.challengeId,
+    omsSignature: auth.omsChallenge.dataBase64,
+  }), 'verify');
   milk = await newProduct(owner, 'Молоко 3.2% 1381', 'MILK-1381', gtin);
   cream = await newProduct(owner, 'Крем 1381', 'CREAM-1381', creamGtin);
   expect((await owner.post('/marking/products/bulk', { productIds: [milk], markingEnabled: true, markingGroup: 'milk' })).status).toBe(200);

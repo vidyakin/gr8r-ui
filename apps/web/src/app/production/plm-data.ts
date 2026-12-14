@@ -464,6 +464,8 @@ export function useCompareRevisions(leftId: string | undefined, rightId: string 
   return useQuery({
     queryKey: ['ws', ws, 'plm', 'compare', leftId, rightId],
     enabled,
+    staleTime: 0,
+    gcTime: 0,
     queryFn: () =>
       ok<RevisionCompareResult>(
         apiFor(ws).plm.items[':id'].compare.$get({
