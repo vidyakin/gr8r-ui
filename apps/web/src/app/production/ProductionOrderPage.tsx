@@ -660,7 +660,7 @@ function AssignDialog({
             )}
           </Field>
           <Field label={tt('production.field.quantity')} error={err.qty} hint={tt('production.order.alreadyAssigned', { qty: used.toFixed(3) })}>
-            {p => <NumberField id={p.id} compact decimal min={0} invalid={p.invalid} value={qty} onChange={v => (setQty(String(v)), setErr({}))} />}
+            {p => <NumberField id={p.id} compact decimal min={0} className={p.invalid ? 'is-error' : undefined} value={qty} onChange={v => (setQty(String(v)), setErr({}))} />}
           </Field>
           {current.length > 0 && (
             <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>

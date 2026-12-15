@@ -85,7 +85,7 @@ export function WasteTab({ rows, editable, seeCost, onSave }: { rows: WasteCompo
                   <span className="trunc">{r.productName}</span>
                 </td>
                 <td className="r">
-                  {editable ? <NumberField compact decimal min={0} className="cell-num" aria-label={t('production.waste.colQty')} value={r.qty} invalid={!isNum(r.qty)} onChange={v => patch(r.id, { qty: String(v) })} onBlur={() => commit()} /> : <span className="num">{r.qty}</span>}
+                  {editable ? <NumberField compact decimal min={0} className={!isNum(r.qty) ? 'cell-num is-error' : 'cell-num'} aria-label={t('production.waste.colQty')} value={r.qty} onChange={v => patch(r.id, { qty: String(v) })} onBlur={() => commit()} /> : <span className="num">{r.qty}</span>}
                 </td>
                 {seeCost && (
                   <>
