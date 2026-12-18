@@ -3,10 +3,11 @@
    Токен = `<workspace_id>.<секрет формы>`: воркспейс нужен для контекста RLS (данные пишутся под ним, роль app_user), секрет
    сверяется с активной формой воркспейса. Любая ошибка токена — один и тот же 404, ответ успеха не содержит данных воркспейса.
    Защита: лимит частоты по IP и по форме (таблица rate_limits), размер тела ≤ 32 КБ, CORS для форм любых сайтов. */
+import { timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
-import { campaignByUtm, enqueueYooPayment, findEnabledCaseForm, findEnabledForm, insertLead, isUuid, parseFormToken, parsePriceToken, pickRoundRobin, publicPriceList, readMyModules, readMyReadableModules, readSecret, readTelegramLeadNotify, submitCaseForm, withContext } from '@erp/db';
+import { addTelegramLeadRecipient, campaignByUtm, enqueueYooPayment, findEnabledCaseForm, findEnabledForm, insertLead, isUuid, parseFormToken, parsePriceToken, pickRoundRobin, publicPriceList, readMyModules, readMyReadableModules, readSecret, readTelegramLeadNotify, removeTelegramLeadRecipient, submitCaseForm, withContext } from '@erp/db';
 import { TELEGRAM_TOKEN_SECRET, caseWebhookBody, isHoneypotHit, leadWebhookBody, pickUtm, telegramSendMessage, yooWebhookBody } from '@erp/shared';
 import { AppError } from '../errors';
 import { allowPublicRequest as allow } from '../public-rate-limit';
@@ -18,6 +19,24 @@ import { isYooKassaIp } from '../yookassa-ip';
 import type { AppEnv } from '../types';
 
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+function formatTelegramChatLabel(msg: {
+  chat?: { title?: string; first_name?: string; last_name?: string; username?: string };
+  from?: { first_name?: string; last_name?: string; username?: string };
+}): string | undefined {
+  if (msg.chat?.title?.trim()) return msg.chat.title.trim();
+  const u = msg.from ?? msg.chat;
+  const full = [u?.first_name, u?.last_name].filter(Boolean).join(' ').trim();
+  const handle = u?.username ? `@${u.username}` : '';
+  if (full && handle) return `${full} (${handle})`;
+  return full || handle || undefined;
+}
 
 function formatLeadTelegramText(formName: string, lead: { name?: string; company?: string; phone?: string; email?: string; comment?: string }, custom: Record<string, unknown>): string {
   const lines = [`🔔 <b>Новая заявка с сайта</b>${formName ? ` (${escHtml(formName)})` : ''}`];
@@ -110,13 +129,12 @@ export const hookRoutes = new Hono<AppEnv>()
 
     const raw = await readHookBody(c);
 
-    let notify: { token: string; chatId: string; text: string } | null = null;
-    await withContext(sql, { workspaceId: parsed.workspaceId }, async db => {
+    const notify = await withContext(sql, { workspaceId: parsed.workspaceId }, async db => {
       if (!(await readMyModules(db)).has('crm')) throw notFound(); // модуль выключен: как несуществующая форма
       const form = await findEnabledForm(db, parsed.secret);
       if (!form) throw notFound();
       // ловушка для ботов — до проверки полей: бот получает обычный успех и не узнаёт, что заявка отброшена
-      if (isHoneypotHit(raw, form.honeypotField)) return;
+      if (isHoneypotHit(raw, form.honeypotField)) return null;
       const body = leadWebhookBody.safeParse(raw);
       if (!body.success) throw new AppError(400, 'validation_error', 'Invalid fields');
       const b = body.data;
@@ -131,19 +149,78 @@ export const hookRoutes = new Hono<AppEnv>()
         { workspaceId: parsed.workspaceId, memberId: null },
         { name: b.name || b.phone || b.email, companyName: b.company, phone: b.phone, email: b.email, comment: b.comment, ...attr, ownerId, formId: form.id, custom },
       );
-      const { chatId } = await readTelegramLeadNotify(db, parsed.workspaceId);
-      if (chatId) {
-        const token = await readSecret(db, parsed.workspaceId, TELEGRAM_TOKEN_SECRET);
-        if (token) notify = { token, chatId, text: formatLeadTelegramText(form.name, b, custom) };
-      }
+      const { recipients } = await readTelegramLeadNotify(db, parsed.workspaceId);
+      if (!recipients.length) return null;
+      const token = await readSecret(db, parsed.workspaceId, TELEGRAM_TOKEN_SECRET);
+      return token ? { token, chatIds: recipients.map(r => r.chatId), text: formatLeadTelegramText(form.name, b, custom) } : null;
     });
     if (notify) {
-      const { token, chatId, text } = notify;
-      await telegramSendMessage(token, { chatId, text, parseMode: 'HTML' }).catch(err => {
-        console.warn('[hooks/leads] Telegram notification failed:', err instanceof Error ? err.message : String(err));
-      });
+      const { token, chatIds, text } = notify;
+      const results = await Promise.allSettled(chatIds.map(chatId => telegramSendMessage(token, { chatId, text, parseMode: 'HTML' })));
+      for (const r of results) {
+        if (r.status === 'rejected') console.warn('[hooks/leads] Telegram notification failed:', r.reason instanceof Error ? r.reason.message : String(r.reason));
+      }
     }
     return c.json({ ok: true as const }, 201);
+  })
+  // Вебхук Telegram-бота для подписки сотрудников на заявки по invite-ссылке (/start leads_<код>) и отписки (/stop)
+  .post('/telegram/:workspaceId', async c => {
+    const workspaceId = c.req.param('workspaceId');
+    if (!isUuid(workspaceId)) throw notFound();
+    const secretHeader = c.req.header('x-telegram-bot-api-secret-token')?.trim() ?? '';
+    if (!secretHeader) return c.json({ ok: false }, 403);
+    const update = (await c.req.json().catch(() => null)) as {
+      message?: {
+        text?: string;
+        chat?: { id?: number | string; title?: string; first_name?: string; last_name?: string; username?: string };
+        from?: { first_name?: string; last_name?: string; username?: string };
+      };
+    } | null;
+    const msg = update?.message;
+    const chatId = msg?.chat?.id != null ? String(msg.chat.id) : null;
+    const text = typeof msg?.text === 'string' ? msg.text.trim() : '';
+
+    const outcome = await withContext(c.get('sql'), { workspaceId }, async db => {
+      const settings = await readTelegramLeadNotify(db, workspaceId);
+      if (!settings.webhookSecret || !safeEqual(secretHeader, settings.webhookSecret)) return { authorized: false as const, reply: null };
+      if (!chatId || !text) return { authorized: true as const, reply: null };
+      const token = await readSecret(db, workspaceId, TELEGRAM_TOKEN_SECRET);
+      const startMatch = /^\/start(?:@[A-Za-z0-9_]+)?(?:\s+(.+))?$/i.exec(text);
+      if (startMatch) {
+        const arg = (startMatch[1] ?? '').trim();
+        if (arg.startsWith('leads_')) {
+          const code = arg.slice('leads_'.length);
+          if (settings.inviteCode && safeEqual(code, settings.inviteCode)) {
+            await addTelegramLeadRecipient(db, workspaceId, { chatId, label: formatTelegramChatLabel(msg!) });
+            return {
+              authorized: true as const,
+              reply: token ? { token, chatId, text: '✅ <b>Вы подписаны на уведомления о новых заявках с сайта.</b>\nЧтобы отписаться, отправьте /stop.' } : null,
+            };
+          }
+          return {
+            authorized: true as const,
+            reply: token ? { token, chatId, text: '❌ Ссылка-приглашение устарела. Запросите новую у администратора в настройках ERP.' } : null,
+          };
+        }
+        return { authorized: true as const, reply: null };
+      }
+      if (/^\/stop(?:@[A-Za-z0-9_]+)?$/i.test(text)) {
+        await removeTelegramLeadRecipient(db, workspaceId, chatId);
+        return {
+          authorized: true as const,
+          reply: token ? { token, chatId, text: '🔕 Вы отписаны от уведомлений о новых заявках.' } : null,
+        };
+      }
+      return { authorized: true as const, reply: null };
+    });
+    if (!outcome.authorized) return c.json({ ok: false }, 403);
+    if (outcome.reply) {
+      const { token, chatId: targetChat, text: replyText } = outcome.reply;
+      await telegramSendMessage(token, { chatId: targetChat, text: replyText, parseMode: 'HTML' }).catch(err => {
+        console.warn('[hooks/telegram] Reply failed:', err instanceof Error ? err.message : String(err));
+      });
+    }
+    return c.json({ ok: true as const });
   })
   // Форма обращений на сайте (docs/architecture/cases.md): токен и защита те же, что у форм лидов
   .post('/cases/:token', async c => {

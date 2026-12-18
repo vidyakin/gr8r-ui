@@ -52,3 +52,8 @@ export async function telegramSendMessage(token: string, a: { chatId: string; te
   const r = await telegramCall(token, 'sendMessage', body, o);
   return { messageId: typeof r.message_id === 'number' ? r.message_id : null };
 }
+
+/** setWebhook: регистрация HTTPS-вебхука бота с проверкой секретного заголовка */
+export async function telegramSetWebhook(token: string, a: { url: string; secretToken: string }, o?: TelegramOpts): Promise<void> {
+  await telegramCall(token, 'setWebhook', { url: a.url, secret_token: a.secretToken, allowed_updates: ['message'] }, o);
+}

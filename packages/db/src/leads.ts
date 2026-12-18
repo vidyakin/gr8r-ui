@@ -378,26 +378,115 @@ export async function findEnabledForm(db: Db, secret: string) {
   return f ?? null;
 }
 
-/** Чат Telegram для мгновенных уведомлений о новых заявках с сайта (хранится в workspaces.settings.telegramLeadNotify) */
-export async function readTelegramLeadNotify(db: Db, workspaceId: string): Promise<{ chatId: string | null }> {
+export interface TelegramLeadRecipient {
+  chatId: string;
+  label?: string;
+  addedAt?: string;
+}
+
+export interface TelegramLeadNotifySettings {
+  /** Первый chatId (для обратной совместимости) */
+  chatId: string | null;
+  recipients: TelegramLeadRecipient[];
+  inviteCode: string | null;
+  webhookSecret: string | null;
+  botUsername: string | null;
+}
+
+function parseTelegramLeadNotify(raw: unknown): TelegramLeadNotifySettings {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const list: TelegramLeadRecipient[] = [];
+  const seen = new Set<string>();
+  const push = (id: unknown, label?: unknown, addedAt?: unknown) => {
+    if (typeof id !== 'string') return;
+    const chatId = id.trim();
+    if (!chatId || seen.has(chatId)) return;
+    seen.add(chatId);
+    const rec: TelegramLeadRecipient = { chatId };
+    if (typeof label === 'string' && label.trim()) rec.label = label.trim().slice(0, 120);
+    if (typeof addedAt === 'string' && addedAt.trim()) rec.addedAt = addedAt.trim();
+    list.push(rec);
+  };
+  if (Array.isArray(obj.recipients)) {
+    for (const r of obj.recipients) {
+      if (r && typeof r === 'object') {
+        const item = r as Record<string, unknown>;
+        push(item.chatId, item.label, item.addedAt);
+      }
+    }
+  }
+  if (!list.length && typeof obj.chatId === 'string') push(obj.chatId);
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    chatId: list[0]?.chatId ?? null,
+    recipients: list,
+    inviteCode: str(obj.inviteCode),
+    webhookSecret: str(obj.webhookSecret),
+    botUsername: str(obj.botUsername),
+  };
+}
+
+/** Настройки Telegram-уведомлений о новых заявках с сайта (хранятся в workspaces.settings.telegramLeadNotify) */
+export async function readTelegramLeadNotify(db: Db, workspaceId: string): Promise<TelegramLeadNotifySettings> {
   const [row] = await db
     .select({ value: sql<unknown>`${workspaces.settings}->'telegramLeadNotify'` })
     .from(workspaces)
     .where(eq(workspaces.id, workspaceId))
     .limit(1);
-  const raw = row?.value as { chatId?: unknown } | null | undefined;
-  const chatId = typeof raw?.chatId === 'string' && raw.chatId.trim() ? raw.chatId.trim() : null;
-  return { chatId };
+  return parseTelegramLeadNotify(row?.value);
 }
 
-export async function saveTelegramLeadNotify(db: Db, workspaceId: string, chatId: string | null): Promise<{ chatId: string | null }> {
-  const normalized = chatId?.trim() || null;
+async function writeTelegramLeadNotify(db: Db, workspaceId: string, next: TelegramLeadNotifySettings): Promise<TelegramLeadNotifySettings> {
+  const payload = {
+    chatId: next.recipients[0]?.chatId ?? null,
+    recipients: next.recipients,
+    inviteCode: next.inviteCode,
+    webhookSecret: next.webhookSecret,
+    botUsername: next.botUsername,
+  };
   await db
     .update(workspaces)
     .set({
-      settings: sql`${workspaces.settings} || ${JSON.stringify({ telegramLeadNotify: { chatId: normalized } })}::jsonb`,
+      settings: sql`${workspaces.settings} || ${JSON.stringify({ telegramLeadNotify: payload })}::jsonb`,
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspaceId));
-  return { chatId: normalized };
+  return payload;
+}
+
+export async function saveTelegramLeadNotify(
+  db: Db,
+  workspaceId: string,
+  patch: Partial<Pick<TelegramLeadNotifySettings, 'recipients' | 'inviteCode' | 'webhookSecret' | 'botUsername'>>,
+): Promise<TelegramLeadNotifySettings> {
+  const cur = await readTelegramLeadNotify(db, workspaceId);
+  const next: TelegramLeadNotifySettings = {
+    ...cur,
+    ...patch,
+    chatId: (patch.recipients ?? cur.recipients)[0]?.chatId ?? null,
+  };
+  return writeTelegramLeadNotify(db, workspaceId, next);
+}
+
+export async function addTelegramLeadRecipient(db: Db, workspaceId: string, recipient: TelegramLeadRecipient): Promise<TelegramLeadNotifySettings> {
+  const chatId = recipient.chatId.trim();
+  if (!chatId) return readTelegramLeadNotify(db, workspaceId);
+  const cur = await readTelegramLeadNotify(db, workspaceId);
+  const existing = cur.recipients.find(r => r.chatId === chatId);
+  const updated: TelegramLeadRecipient = {
+    chatId,
+    label: recipient.label?.trim().slice(0, 120) || existing?.label,
+    addedAt: existing?.addedAt ?? recipient.addedAt ?? new Date().toISOString(),
+  };
+  const recipients = existing
+    ? cur.recipients.map(r => (r.chatId === chatId ? updated : r))
+    : [...cur.recipients, updated];
+  return writeTelegramLeadNotify(db, workspaceId, { ...cur, recipients });
+}
+
+export async function removeTelegramLeadRecipient(db: Db, workspaceId: string, chatId: string): Promise<TelegramLeadNotifySettings> {
+  const target = chatId.trim();
+  const cur = await readTelegramLeadNotify(db, workspaceId);
+  const recipients = cur.recipients.filter(r => r.chatId !== target);
+  return writeTelegramLeadNotify(db, workspaceId, { ...cur, recipients });
 }
