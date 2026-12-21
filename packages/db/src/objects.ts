@@ -308,7 +308,7 @@ export interface ObjectTreeNode extends ObjectView {
 
 /** Список объектов: поиск по коду, названию и адресу, фильтр по статусу, родителю, архив (по умолчанию без него) */
 export async function listObjects(db: Db, workspaceId: string, p: ObjectListParams): Promise<{ items: ObjectView[]; total: number }> {
-  const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId)];
+  const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId), eq(objects.isTenderDraft, false)];
   if (p.archived === 'only') conds.push(isNotNull(objects.archivedAt));
   else if (p.archived !== 'include') conds.push(isNull(objects.archivedAt));
   if (p.status) conds.push(eq(objects.status, p.status as ObjectRow['status']));
@@ -330,7 +330,7 @@ export async function listObjectsTree(
   p: Pick<ObjectListParams, 'status' | 'q' | 'archived'>,
   role: Role,
 ): Promise<{ items: ObjectTreeNode[]; total: number }> {
-  const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId)];
+  const conds: (SQL | undefined)[] = [eq(objects.workspaceId, workspaceId), eq(objects.isTenderDraft, false)];
   if (p.archived === 'only') conds.push(isNotNull(objects.archivedAt));
   else if (p.archived !== 'include') conds.push(isNull(objects.archivedAt));
   const rows = await db.select().from(objects).where(and(...conds)).orderBy(asc(objects.number), asc(objects.id));

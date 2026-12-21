@@ -43,6 +43,7 @@ import { attachments } from './attachments';
 import { views } from './views';
 import { help } from './help';
 import { objects } from './objects';
+import { tenders } from './tenders';
 import { estimates } from './estimates';
 import { supplierRating } from './supplier-rating';
 import { supplierPortal } from './supplier-portal';
@@ -65,5 +66,5 @@ import { plm } from './plm';
 import { wms } from './wms';
 import { labels } from './labels';
 
-export const en = { wms, labels, marking, plm, icLinks, icExport, icExchange, icSync, aiAgent, aiEmployees, telephony, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };
+export const en = { wms, labels, marking, plm, icLinks, icExport, icExchange, icSync, aiAgent, aiEmployees, telephony, common, dates, ui, sections, projectTabs, nav, settings, languages, catalog, enums, production, productionEnums, docs, errors, finance, crm, automations, meta, views, overlays, pages, serviceReports, serials, batches, landedCosts, repeat, appt, delivery, positions, departments, approvals, projectTemplates, leads, cases, aiChats, ads, secrets, email, money, payroll, pricing, loyalty, licensing, fleet, trips, transport, help, attachments, objects, tenders, estimates, supplierRating, supplierPortal, supplierPrices, shifts, agentTokens, whiteboards, kb, chats, mining };
 

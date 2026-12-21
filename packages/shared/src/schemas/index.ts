@@ -40,6 +40,7 @@ export * from './transport-analytics';
 export * from './routing';
 export * from './loyalty';
 export * from './objects';
+export * from './tenders';
 export * from './estimates';
 export * from './object-shifts';
 export * from './object-forecast';

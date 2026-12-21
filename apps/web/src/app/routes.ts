@@ -18,6 +18,7 @@ import {
   ArrowLeftRight,
   Bell,
   Building2,
+  Gavel,
   Calendar,
   CalendarClock,
   ChartGantt,
@@ -209,6 +210,7 @@ export const SECTIONS = {
   transportAnalytics: { path: '/trips/analytics', name: 'Transport analytics', icon: ChartNoAxesCombined },
   // Договоры и биллинг
   objects: { path: '/objects', name: 'Objects', icon: Building2 },
+  tenders: { path: '/tenders', name: 'Tenders', icon: Gavel },
   // Прогноз прибыли по объектам (задача 1275): портфель — только owner/admin, остальным сервер отвечает 403
   objectsForecast: { path: '/objects/forecast', name: 'Profit forecast', icon: ChartNoAxesCombined },
   // Табель прораба (задача 1271): смены бригады на объекте
@@ -412,6 +414,7 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   servicesReports: 'services',
   contracts: 'services',
   objects: 'trade',
+  tenders: 'trade',
   shift: 'trade',
   brigades: 'trade',
   devTemplates: 'trade',

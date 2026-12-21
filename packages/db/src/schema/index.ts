@@ -43,6 +43,7 @@ export * from './transport-orders';
 export * from './loyalty';
 export * from './attachments';
 export * from './objects';
+export * from './tenders';
 export * from './api-tokens';
 export * from './supplier-prices';
 export * from './approvals';

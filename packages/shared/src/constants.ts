@@ -39,6 +39,17 @@ export type UnitKind = (typeof UNIT_KINDS)[number];
 /** Статус отделки/готовности единицы объекта */
 export const UNIT_STATUSES = ['pending', 'in_progress', 'inspection', 'accepted', 'handed_over'] as const;
 export type UnitStatus = (typeof UNIT_STATUSES)[number];
+/** Тендеры: тип закупки, стадия воронки, виды обеспечений и раундов переторжки */
+export const TENDER_TYPES = ['commercial', 'fz44', 'fz223'] as const;
+export type TenderType = (typeof TENDER_TYPES)[number];
+export const TENDER_STAGES = ['new', 'prep', 'calculating', 'approval', 'submitted', 'rebidding', 'won', 'lost', 'cancelled'] as const;
+export type TenderStage = (typeof TENDER_STAGES)[number];
+export const TENDER_SECURITY_KINDS = ['none', 'cash', 'bank_guarantee'] as const;
+export type TenderSecurityKind = (typeof TENDER_SECURITY_KINDS)[number];
+export const TENDER_ROUND_KINDS = ['initial', 'rebid', 'final'] as const;
+export type TenderRoundKind = (typeof TENDER_ROUND_KINDS)[number];
+export const TENDER_ROUND_STATUSES = ['draft', 'submitted', 'accepted', 'rejected'] as const;
+export type TenderRoundStatus = (typeof TENDER_ROUND_STATUSES)[number];
 /** База параметрического расчёта объёма в шаблоне отделки (задача 1536) */
 export const FINISH_CALC_BASES = ['per_total_m2', 'per_floor_m2', 'per_wall_m2', 'per_ceiling_m2', 'per_wet_m2', 'per_room', 'fixed_per_unit'] as const;
 export type FinishCalcBasis = (typeof FINISH_CALC_BASES)[number];

@@ -102,6 +102,24 @@ export async function listKbTree(db: Db, wsId: string): Promise<{ folders: KbFol
       .where(and(eq(kbItems.workspaceId, wsId), isNull(kbItems.archivedAt)))
       .orderBy(desc(kbItems.updatedAt), asc(kbItems.title)),
   ]);
+  // Скрываем служебную корневую папку `tenders`, все её подпапки и файлы из общего раздела «Документы»
+  const hiddenFolderIds = new Set(folders.filter(f => f.parentId === null && f.name === 'tenders').map(f => f.id));
+  if (hiddenFolderIds.size > 0) {
+    let added = true;
+    while (added) {
+      added = false;
+      for (const f of folders) {
+        if (f.parentId && hiddenFolderIds.has(f.parentId) && !hiddenFolderIds.has(f.id)) {
+          hiddenFolderIds.add(f.id);
+          added = true;
+        }
+      }
+    }
+    return {
+      folders: folders.filter(f => !hiddenFolderIds.has(f.id)),
+      items: items.filter(i => !i.folderId || !hiddenFolderIds.has(i.folderId)),
+    };
+  }
   return { folders, items };
 }
 

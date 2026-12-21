@@ -102,6 +102,7 @@ export const sections: Widen<typeof S> = {
   weighings: 'Pesajes',
   fleetFines: 'Multas',
   objects: 'Obras',
+  tenders: 'Licitaciones',
   objectsForecast: 'Previsión de beneficios',
   shift: 'Turno de capataz',
   brigades: 'Brigadas',
