@@ -69,6 +69,7 @@ export const TOKEN_PATH_SECTIONS: Map<string, PositionSection[]> = new Map<strin
   ['/serials', ['stock', 'services']],
   ['/doc-templates', ['trade']],
   ['/objects', ['trade']],
+  ['/tenders', ['trade']],
   ['/supplier-ratings', ['trade']],
   ['/estimates', ['trade']],
   ['/shifts', ['trade']],

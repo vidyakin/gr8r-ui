@@ -100,6 +100,7 @@ export const sections = {
   weighings: 'Weighings',
   fleetFines: 'Fines',
   objects: 'Objects',
+  tenders: 'Tenders',
   objectsForecast: 'Profit forecast',
   shift: 'Foreman shift',
   brigades: 'Brigades',

@@ -51,6 +51,8 @@ export const objects = pgTable(
     lzkPolicy: text('lzk_policy', { enum: ['none', 'warn', 'block'] }).notNull().default('warn'),
     /** Политика проверки открытых дефектов в актах субподрядчика */
     defectActPolicy: text('defect_act_policy', { enum: ['none', 'warn', 'block'] }).notNull().default('warn'),
+    /** Черновой объект для расчёта сметы тендера: скрыт из основного списка объектов до конверсии */
+    isTenderDraft: boolean('is_tender_draft').notNull().default(false),
     note: text('note').notNull().default(''),
     archivedAt: archivedAt(),
     createdAt: createdAt(),

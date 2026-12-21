@@ -1310,6 +1310,20 @@
       "when": 1800327600000,
       "tag": "0197_plm_revision_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1800500400000,
+      "tag": "0199_tenders",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1800586800000,
+      "tag": "0200_tender_platforms",
+      "breakpoints": true
     }
   ]
 }

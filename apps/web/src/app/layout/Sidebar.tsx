@@ -294,7 +294,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
 
         <div className="sgroup">
           <div className="sgroup-h">{t('nav.groups.workspace')}</div>
-          {(['overview', 'objects', 'projects', 'tasks', 'whiteboards', 'documents', 'ai_employees', 'chats', 'calendar', 'timeline', 'members', 'activity'] as const).map(id => (
+          {(['overview', 'tenders', 'objects', 'projects', 'tasks', 'whiteboards', 'documents', 'ai_employees', 'chats', 'calendar', 'timeline', 'members', 'activity'] as const).map(id => (
             <SectionItem key={id} id={id} collapsed={collapsed} />
           ))}
         </div>
