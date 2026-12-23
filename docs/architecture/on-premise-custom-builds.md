@@ -1,7 +1,7 @@
 # Развёртывание кастомных on-premise сборок и защита исходного кода
 
 Дата: 2026-12-04  
-Связанные документы: [deploy.md](./deploy.md), [licensing.md](./licensing.md)
+Связанные документы: [deploy.md](./deploy.md), [licensing.md](./licensing.md), [extensions.md](./extensions.md)
 
 ## 1. Цель и реалистичная модель угроз
 

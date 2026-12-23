@@ -1,5 +1,6 @@
 export * from './domain';
 export * from './constants';
+export * from './extensions';
 export * from './schemas';
 export * from './fields';
 export * from './decimal';
