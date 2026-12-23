@@ -129,7 +129,7 @@ export const MODULES: readonly ModuleDef[] = [
     id: 'money',
     requires: ['trade'],
     paths: ['/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/investments'],
-    sections: ['money', 'moneyCalendar', 'moneyRequests', 'moneyOpening', 'moneyBalances', 'moneyCashFlow', 'moneyReceivables', 'moneyPayables', 'moneyBankImport', 'moneyReferences', 'investments', 'investmentsPlanFact'],
+    sections: ['money', 'moneyCalendar', 'moneyRequests', 'moneyOpening', 'moneyBalances', 'moneyCashFlow', 'moneyPnl', 'moneyBalance', 'moneyReceivables', 'moneyPayables', 'moneyBankImport', 'moneyReferences', 'investments', 'investmentsPlanFact'],
     nodes: ['trigger.payment_posted', 'trigger.document_paid'],
   }),
   def({

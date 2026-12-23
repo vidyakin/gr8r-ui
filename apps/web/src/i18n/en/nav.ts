@@ -126,6 +126,8 @@ export const sections = {
   payslip: 'My payslip',
   moneyBalances: 'Cash balances',
   moneyCashFlow: 'Cash flow',
+  moneyPnl: 'P&L',
+  moneyBalance: 'Balance sheet',
   moneyReceivables: 'Receivables',
   moneyPayables: 'Payables',
   moneyBankImport: 'Bank statement',

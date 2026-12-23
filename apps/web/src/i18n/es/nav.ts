@@ -128,6 +128,8 @@ export const sections: Widen<typeof S> = {
   payslip: 'Mi recibo de nómina',
   moneyBalances: 'Saldos de caja',
   moneyCashFlow: 'Flujo de caja',
+  moneyPnl: 'Resultados (P&L)',
+  moneyBalance: 'Balance de gestión',
   moneyReceivables: 'Cuentas por cobrar',
   moneyPayables: 'Cuentas por pagar',
   moneyBankImport: 'Extracto bancario',

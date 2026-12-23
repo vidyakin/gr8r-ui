@@ -92,6 +92,7 @@ export * from './departments';
 export * from './project-templates';
 export * from './settlements';
 export * from './payments';
+export * from './management-reports';
 export * from './payment-requests';
 export * from './opening-balances';
 export * from './payroll';

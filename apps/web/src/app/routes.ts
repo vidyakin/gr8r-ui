@@ -242,6 +242,8 @@ export const SECTIONS = {
   payslip: { path: '/payroll/payslip', name: 'My payslip', icon: ReceiptText },
   moneyBalances: { path: '/money/balances', name: 'Cash balances', icon: Wallet },
   moneyCashFlow: { path: '/money/cash-flow', name: 'Cash flow', icon: ArrowDownUp },
+  moneyPnl: { path: '/money/pnl', name: 'P&L', icon: ChartNoAxesCombined },
+  moneyBalance: { path: '/money/balance', name: 'Balance sheet', icon: Scale },
   moneyReceivables: { path: '/money/receivables', name: 'Receivables', icon: HandCoins },
   moneyPayables: { path: '/money/payables', name: 'Payables', icon: CreditCard },
   moneyBankImport: { path: '/money/bank-import', name: 'Bank statement', icon: FileUp },
@@ -313,7 +315,7 @@ export const NAV_GROUPS = {
   },
   finance: {
     icon: Landmark,
-    items: [{ id: 'money' }, { id: 'moneyRequests' }, { id: 'moneyCalendar' }, { id: 'moneyBalances' }, { id: 'moneyOpening' }, { id: 'payroll' }, { id: 'payrollStatements' }, { id: 'payrollEmployees' }, { id: 'payrollReports' }, { id: 'payslip' }, { id: 'moneyCashFlow' }, { id: 'moneyReceivables' }, { id: 'moneyPayables' }, { id: 'moneyBankImport' }, { id: 'moneyReferences' }, { id: 'investments' }, { id: 'investmentsPlanFact' }],
+    items: [{ id: 'money' }, { id: 'moneyRequests' }, { id: 'moneyCalendar' }, { id: 'moneyBalances' }, { id: 'moneyOpening' }, { id: 'payroll' }, { id: 'payrollStatements' }, { id: 'payrollEmployees' }, { id: 'payrollReports' }, { id: 'payslip' }, { id: 'moneyCashFlow' }, { id: 'moneyPnl' }, { id: 'moneyBalance' }, { id: 'moneyReceivables' }, { id: 'moneyPayables' }, { id: 'moneyBankImport' }, { id: 'moneyReferences' }, { id: 'investments' }, { id: 'investmentsPlanFact' }],
   },
 } satisfies Record<string, NavGroup>;
 
@@ -434,6 +436,8 @@ const POSITION_SECTION_OF: Partial<Record<SectionId, PositionSection>> = {
   payrollReports: 'finance',
   payslip: 'finance',
   moneyCashFlow: 'finance',
+  moneyPnl: 'finance',
+  moneyBalance: 'finance',
   moneyReceivables: 'finance',
   moneyPayables: 'finance',
   moneyBankImport: 'finance',

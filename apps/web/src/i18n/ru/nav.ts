@@ -128,6 +128,8 @@ export const sections: Widen<typeof S> = {
   payslip: 'Мой расчётный листок',
   moneyBalances: 'Остатки денег',
   moneyCashFlow: 'Движение денег',
+  moneyPnl: 'ОПиУ (P&L)',
+  moneyBalance: 'Управленческий баланс',
   moneyReceivables: 'Дебиторская задолженность',
   moneyPayables: 'Кредиторская задолженность',
   moneyBankImport: 'Банковская выписка',

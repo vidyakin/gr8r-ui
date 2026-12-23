@@ -18,9 +18,11 @@ import {
   ensureCashFlowItems,
   jobs,
   listPayments,
+  managementBalanceReport,
   organizations,
   paymentDetail,
   paymentStatuses,
+  pnlReport,
   renderDocumentHtml,
   settlementActData,
   settlementCard,
@@ -28,6 +30,7 @@ import {
 } from '@erp/db';
 import {
   balancesQuery,
+  isoDate,
   cashFlowItemCreate,
   cashFlowItemQuery,
   cashFlowItemUpdate,
@@ -95,6 +98,18 @@ export const paymentRoutes = new Hono<AppEnv>()
     const ctx = ctxOf(c);
     const q = c.req.valid('query');
     return c.json(await debtReport(ctx.db, ctx.workspaceId, 'supplier', q.asOf ?? today(), q.companyId));
+  })
+  .get(
+    '/reports/pnl',
+    zValidator('query', z.object({ from: isoDate, to: isoDate, organizationId: uuid.optional() }), validationHook),
+    async c => {
+      const ctx = ctxOf(c);
+      return c.json(await pnlReport(ctx.db, ctx.workspaceId, c.req.valid('query')));
+    },
+  )
+  .get('/reports/balance-sheet', zValidator('query', balancesQuery, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await managementBalanceReport(ctx.db, ctx.workspaceId, c.req.valid('query').asOf ?? today()));
   })
   // «оплачено / к оплате» для списка документов
   .get('/status', zValidator('query', settlementStatusQuery, validationHook), async c => {

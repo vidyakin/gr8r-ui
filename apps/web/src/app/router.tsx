@@ -127,6 +127,8 @@ const PayrollReportsPage = lazyPage(() => import('./payroll/PayrollAdminPages'),
 const PayslipPage = lazyPage(() => import('./payroll/PayrollAdminPages'), 'PayslipPage');
 const BalancesPage = lazyPage(() => import('./money/ReportPages'), 'BalancesPage');
 const CashFlowPage = lazyPage(() => import('./money/ReportPages'), 'CashFlowPage');
+const PnlPage = lazyPage(() => import('./money/ManagementReportsPage'), 'PnlPage');
+const BalanceSheetPage = lazyPage(() => import('./money/ManagementReportsPage'), 'BalanceSheetPage');
 const DebtsPage = lazyPage(() => import('./money/ReportPages'), 'DebtsPage');
 const MoneyReferencesPage = lazyPage(() => import('./money/ReportPages'), 'MoneyReferencesPage');
 const PlanFactPage = lazyPage(() => import('./finance/PlanFactPage'), 'PlanFactPage');
@@ -309,6 +311,8 @@ const shellPages: RouteObject[] = [
   { path: `${SECTIONS.payroll.path}/:id`, element: <PayrollPage /> },
   { path: SECTIONS.moneyBalances.path, element: <BalancesPage /> },
   { path: SECTIONS.moneyCashFlow.path, element: <CashFlowPage /> },
+  { path: SECTIONS.moneyPnl.path, element: <PnlPage /> },
+  { path: SECTIONS.moneyBalance.path, element: <BalanceSheetPage /> },
   { path: SECTIONS.moneyReceivables.path, element: <DebtsPage side="customer" /> },
   { path: SECTIONS.moneyPayables.path, element: <DebtsPage side="supplier" /> },
   { path: SECTIONS.moneyBankImport.path, element: <BankImportPage /> },
