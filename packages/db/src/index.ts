@@ -46,6 +46,7 @@ export * from './materials';
 export * from './material-transfer';
 export * from './needs';
 export * from './production-plans';
+export * from './schedule-calc';
 export * from './stock-levels';
 export * from './replenishment';
 export * from './mrp-signals';

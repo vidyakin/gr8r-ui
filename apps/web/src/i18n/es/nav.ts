@@ -51,6 +51,7 @@ export const sections: Widen<typeof S> = {
   productionWorkbench: 'Registro de producción',
   productionNeeds: 'Necesidades',
   productionPlans: 'Planes de producción',
+  productionScheduleCalc: 'Cálculo de plazos y compras',
   productionPlanOrders: 'Órdenes según plan',
   productionStages: 'Etapas de producción',
   productionPiecework: 'Trabajo a destajo',

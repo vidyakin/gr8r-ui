@@ -49,6 +49,7 @@ export const sections = {
   productionWorkbench: 'Production release',
   productionNeeds: 'Needs',
   productionPlans: 'Production plans',
+  productionScheduleCalc: 'Schedule & purchases',
   productionPlanOrders: 'Orders by plan',
   productionStages: 'Production stages',
   productionPiecework: 'Piecework',

@@ -4,6 +4,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import {
+  calculateProductionSchedule,
   canSeeCost,
   createOrdersByPlan,
   createProductionPlan,
@@ -17,7 +18,7 @@ import {
   removePlanSemi,
   updateProductionPlan,
 } from '@erp/db';
-import { idParam, planWorkbenchQuery, productionPlanCreate, productionPlanFill, productionPlanOrders, productionPlanQuery, productionPlanSemi, productionPlanUpdate } from '@erp/shared';
+import { idParam, planWorkbenchQuery, productionPlanCreate, productionPlanFill, productionPlanOrders, productionPlanQuery, productionPlanSemi, productionPlanUpdate, scheduleCalcInput } from '@erp/shared';
 import { ctxOf, validationHook, type Ctx } from '../crud';
 import { requireRole } from '../middleware';
 import type { AppEnv } from '../types';
@@ -32,6 +33,10 @@ async function needs(ctx: Ctx, id: string) {
 }
 
 export const productionPlanRoutes = new Hono<AppEnv>()
+  .post('/schedule-calc', zValidator('json', scheduleCalcInput, validationHook), async c => {
+    const ctx = ctxOf(c);
+    return c.json(await calculateProductionSchedule(ctx.db, ctx.workspaceId, c.req.valid('json')));
+  })
   // рабочее место «Заказы по плану»: утверждённые планы и строки с остатком (путь конкретный — раньше /:id)
   .get('/workbench', zValidator('query', planWorkbenchQuery, validationHook), async c => {
     const ctx = ctxOf(c);
