@@ -1,11 +1,18 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import {
   attachProductionMarkingCodes, attachShipmentCodes, attachWriteoffCodes, applyMarkingGtin, bulkUpdateProductMarking, cancelMarkingOrder,
   createAuthChallenge, createMarkingOrder, exportMarkingCodes, exportShipmentUpdXml, importMarkingGtin, listMarkingCodeEvents,
   listMarkingCodes, listMarkingDocuments, listMarkingOrders, listMarkingSettings, listMarkingSyncRuns, listUnintroduced,
   markingOrderBasis, markingOverview, pollMarkingDocumentById, pollMarkingOrder, prepareMarkingOrderSubmit, prepareProductionMarking, prepareWriteoffRetire,
   previewMarkingGtinTable, printMarkingCodes, productionMarkingState, sendProductionMarking, sendWriteoffRetire, shipmentMarkingView, submitMarkingOrder,
+  confirmWriteoffShipment,
+  listExpiringCodes,
+  listWriteoffQueue,
+  lookupMarkingCode,
+  remarkMarkingCode,
+  returnMarkingCodeToCirculation,
   syncOrganizationMarkingCodes, updateMarkingSettings, verifyAuthSignature, writeoffRetireState,
 } from '@erp/db';
 import {
@@ -130,7 +137,25 @@ export const markingRoutes = new Hono<AppEnv>()
   // Отчёт «Не введено в оборот»: проведённые выпуски, где коды ещё не introduced
   .get('/unintroduced', zValidator('query', markingUnintroducedQuery, validationHook), async c =>
     c.json(await listUnintroduced(c.var.db, c.var.workspaceId, c.req.valid('query'))))
+  // Монитор «сгорающих» кодов (заказаны, но долго не введены в оборот)
+  .get('/expiring', zValidator('query', z.object({
+    warnDays: z.coerce.number().int().min(1).max(365).default(30),
+    criticalDays: z.coerce.number().int().min(1).max(365).default(60),
+  }), validationHook), async c => {
+    const q = c.req.valid('query');
+    return c.json(await listExpiringCodes(c.var.db, c.var.workspaceId, q.warnDays, q.criticalDays));
+  })
+  // Поиск кода по DataMatrix / shortCode, возврат в оборот и пометка на перемаркировку
+  .post('/codes/lookup', zValidator('json', z.object({ code: z.string().trim().min(1).max(256) }), validationHook), async c =>
+    c.json(await lookupMarkingCode(c.var.db, c.var.workspaceId, c.req.valid('json').code)))
+  .post('/codes/:id/return', write, zValidator('param', idParam, validationHook), zValidator('json', z.object({ reason: z.string().max(400).optional() }), validationHook), async c =>
+    c.json(await returnMarkingCodeToCirculation(c.var.db, ctxOf(c), c.req.valid('param').id, c.req.valid('json').reason)))
+  .post('/codes/:id/remark', write, zValidator('param', idParam, validationHook), zValidator('json', z.object({ reason: z.string().max(400).optional() }), validationHook), async c =>
+    c.json(await remarkMarkingCode(c.var.db, ctxOf(c), c.req.valid('param').id, c.req.valid('json').reason)))
   /* ---------- вывод из оборота при списании и браке ОТК (п. 10 плана, задача 1381) ---------- */
+  // Очередь документов «На погашение» для мобильного сканирования
+  .get('/writeoff-queue', async c =>
+    c.json({ items: await listWriteoffQueue(c.var.db, c.var.workspaceId) }))
   // Вкладка маркировки в документе списания: причина, привязанные коды, что можно подобрать, документы ЧЗ
   .get('/writeoff/:docId', zValidator('param', markingWriteoffParams, validationHook), async c =>
     c.json(await writeoffRetireState(c.var.db, c.var.workspaceId, c.req.valid('param').docId)))
@@ -138,6 +163,9 @@ export const markingRoutes = new Hono<AppEnv>()
   .post('/writeoff/:docId/attach', write, zValidator('param', markingWriteoffParams, validationHook),
     zValidator('json', markingWriteoffAttach, validationHook), async c =>
       c.json(await attachWriteoffCodes(c.var.db, ctxOf(c), c.req.valid('param').docId, c.req.valid('json'))))
+  // Подтверждение отправки с телефона: исходящий webhook `marking.shipment_confirmed` для 2-го чека в магазине
+  .post('/writeoff/:docId/confirm-shipment', write, zValidator('param', markingWriteoffParams, validationHook), async c =>
+    c.json(await confirmWriteoffShipment(c.var.db, ctxOf(c), c.req.valid('param').docId)))
   // Подготовка тела документа вывода из оборота: base64 для подписи УКЭП в браузере
   .post('/writeoff/:docId/prepare', write, zValidator('param', markingWriteoffParams, validationHook), async c =>
     c.json(await prepareWriteoffRetire(c.var.db, ctxOf(c), c.req.valid('param').docId)))

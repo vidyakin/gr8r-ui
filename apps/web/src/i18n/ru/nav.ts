@@ -44,6 +44,7 @@ export const sections: Widen<typeof S> = {
   production: 'Продукция',
   marking: "Маркировка",
   markingCodes: "Коды маркировки",
+  markingScanQueue: "Сканер и погашение",
   plm: 'PLM',
   suppliers: 'Поставщики',
   productionOrders: 'Заказы на производство',

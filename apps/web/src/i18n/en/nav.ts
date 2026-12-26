@@ -42,6 +42,7 @@ export const sections = {
   production: 'Products',
   marking: "Product marking",
   markingCodes: "Marking codes",
+  markingScanQueue: "Scan queue",
   plm: 'PLM',
   suppliers: 'Suppliers',
   productionOrders: 'Production orders',

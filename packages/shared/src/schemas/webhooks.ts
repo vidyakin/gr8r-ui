@@ -23,6 +23,7 @@ export const WEBHOOK_EVENTS = [
   'lead.created',
   'lead.updated',
   'payment.posted',
+  'marking.shipment_confirmed',
   '*',
 ] as const;
 

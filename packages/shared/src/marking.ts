@@ -37,6 +37,7 @@ export const MARKING_RETIRE_REASONS = {
   samples: { name: 'Образцы, испытания', crptCode: 'SAMPLE' },
   own_needs: { name: 'Собственные нужды', crptCode: 'OWN_USE' },
   loss: { name: 'Утрата', crptCode: 'LOSS' },
+  distance_sale: { name: 'Дистанционная продажа', crptCode: 'DISTANCE' },
 } as const;
 export type MarkingRetireReason = keyof typeof MARKING_RETIRE_REASONS;
 export const MARKING_RETIRE_REASON_IDS = Object.keys(MARKING_RETIRE_REASONS) as [MarkingRetireReason, ...MarkingRetireReason[]];

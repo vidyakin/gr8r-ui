@@ -12,6 +12,7 @@ import { errorMessage } from '../data/api';
 import { useSession } from '../data/session';
 import { useIsAdmin } from '../catalog/data';
 import { useMarkingOverview, useRunMarkingSync, type MarkingOverview, type MarkingSyncRun } from './data';
+import { MarkingExpiringWidget } from './MarkingExpiringWidget';
 
 export const CODE_STATUS_TONE: Record<MarkingCodeStatus, 'neutral' | 'accent' | 'green' | 'amber' | 'red' | 'violet' | 'gray'> = {
   received: 'gray',
@@ -170,6 +171,7 @@ export function MarkingOverviewTab() {
           </div>
         ))}
       </div>
+      <MarkingExpiringWidget />
     </div>
   );
 }

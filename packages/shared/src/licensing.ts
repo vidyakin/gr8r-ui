@@ -106,7 +106,7 @@ export const MODULES: readonly ModuleDef[] = [
     id: 'marking',
     requires: ['production'],
     paths: ['/marking'],
-    sections: ['marking', 'markingOrders', 'markingCodes', 'markingDocs', 'markingSync'],
+    sections: ['marking', 'markingOrders', 'markingCodes', 'markingScanQueue', 'markingDocs', 'markingSync'],
     settings: ['marking'],
     jobs: ['marking.poll_order', 'marking.poll_document'],
   }),
