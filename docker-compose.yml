@@ -122,7 +122,7 @@ services:
 
   # Трекер доступен приложению через nginx (/stats/), панель — http://localhost:3100 (admin / umami — сразу смените пароль)
   umami:
-    image: ghcr.io/umami-software/umami:postgresql-v2.19.0 # версию закрепляем: обновление — осознанно, с чтением changelog
+    image: ghcr.io/umami-software/umami:3.5.1 # версию закрепляем: обновление — осознанно, с чтением changelog
     environment:
       DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-umami}@postgres:5432/umami
       APP_SECRET: ${UMAMI_APP_SECRET:-dev-only-umami-secret}

@@ -135,7 +135,7 @@ services:
 
   # Трекер доступен приложению через nginx (/stats/), панель — домен задаётся в Coolify у этого сервиса (порт 3000)
   umami:
-    image: ghcr.io/umami-software/umami:postgresql-v2.19.0 # версию закрепляем: обновление — осознанно, с чтением changelog
+    image: ghcr.io/umami-software/umami:3.5.1 # версию закрепляем: обновление — осознанно, с чтением changelog
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?задайте UMAMI_DB_PASSWORD (openssl rand -hex 24)}@postgres:5432/umami

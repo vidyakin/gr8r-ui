@@ -8,6 +8,13 @@ dist
 .pgtest
 .serena
 .playwright-mcp
+output
+
+.claude
+.claude-history
+.zcode
+
+Маркетинг/stories
 
 # Прод: переменные и данные на сервере
 .env.prod
@@ -15,4 +22,4 @@ backups/
 archives/
 graft
 graft.db*
-output
+output.claude-history/
