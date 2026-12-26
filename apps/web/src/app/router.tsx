@@ -38,6 +38,7 @@ const TeamPage = lazyPage(() => import('./pages/TeamPage'), 'TeamPage');
 const TeamsPage = lazyPage(() => import('./pages/TeamPage'), 'TeamsPage');
 const TotpEnrollmentPage = lazyPage(() => import('./settings/security'), 'TotpEnrollmentPage');
 const MarkingPage = lazyPage(() => import('./marking/MarkingPage'), 'MarkingPage');
+const MarkingScanQueuePage = lazyPage(() => import('./marking/MarkingScanQueuePage'), 'MarkingScanQueuePage');
 const EdoPage = lazyPage(() => import('./edo/EdoPage'), 'EdoPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const UpgradePage = lazyPage(() => import('./licensing/UpgradePage'), 'UpgradePage');
@@ -76,6 +77,7 @@ const PieceworkPage = lazyPage(() => import('./production/PieceworkPage'), 'Piec
 const ProductionWorkbenchPage = lazyPage(() => import('./production/ProductionWorkbenchPage'), 'ProductionWorkbenchPage');
 const ProductionNeedsPage = lazyPage(() => import('./production/ProductionNeedsPage'), 'ProductionNeedsPage');
 const ProductionPlansPage = lazyPage(() => import('./production/ProductionPlansPage'), 'ProductionPlansPage');
+const ScheduleCalcPage = lazyPage(() => import('./production/ScheduleCalcPage'), 'ScheduleCalcPage');
 const ProductionPlanPage = lazyPage(() => import('./production/ProductionPlanPage'), 'ProductionPlanPage');
 const PlanOrdersPage = lazyPage(() => import('./production/PlanOrdersPage'), 'PlanOrdersPage');
 const PlannerPage = lazyPage(() => import('./production/PlannerPage'), 'PlannerPage');
@@ -127,6 +129,8 @@ const PayrollReportsPage = lazyPage(() => import('./payroll/PayrollAdminPages'),
 const PayslipPage = lazyPage(() => import('./payroll/PayrollAdminPages'), 'PayslipPage');
 const BalancesPage = lazyPage(() => import('./money/ReportPages'), 'BalancesPage');
 const CashFlowPage = lazyPage(() => import('./money/ReportPages'), 'CashFlowPage');
+const PnlPage = lazyPage(() => import('./money/ManagementReportsPage'), 'PnlPage');
+const BalanceSheetPage = lazyPage(() => import('./money/ManagementReportsPage'), 'BalanceSheetPage');
 const DebtsPage = lazyPage(() => import('./money/ReportPages'), 'DebtsPage');
 const MoneyReferencesPage = lazyPage(() => import('./money/ReportPages'), 'MoneyReferencesPage');
 const PlanFactPage = lazyPage(() => import('./finance/PlanFactPage'), 'PlanFactPage');
@@ -187,7 +191,7 @@ const PublicDeliveryPage = lazyPage(() => import('./services/deliveries/PublicDe
 
 /* Hash-роутинг, как в оригинале: работает на любом статическом хостинге без настройки rewrite.
    Чтобы перенести раздел, замените PlaceholderPage на его компонент. */
-const PORTED = new Set([SECTIONS.home, SECTIONS.email, SECTIONS.inbox, SECTIONS.mytasks, SECTIONS.favorites, SECTIONS.notifications, SECTIONS.overview, SECTIONS.calendar, SECTIONS.projects, SECTIONS.tasks, SECTIONS.whiteboards, SECTIONS.documents, SECTIONS.chats, SECTIONS.weighings, SECTIONS.timeline, SECTIONS.activity, SECTIONS.members, SECTIONS.search, SECTIONS.archive, SECTIONS.crm, SECTIONS.crmLeads, SECTIONS.crmCases, SECTIONS.crmAiChats, SECTIONS.crmAds, SECTIONS.crmDeals, SECTIONS.crmFunnel, SECTIONS.crmCompanies, SECTIONS.crmContacts, SECTIONS.crmCalls, SECTIONS.crmActivities, SECTIONS.crmSalesPlan, SECTIONS.crmAppointments, SECTIONS.catalog, SECTIONS.production, SECTIONS.marking, SECTIONS.markingCodes, SECTIONS.plm, SECTIONS.productionOrders, SECTIONS.inwardSubcontract, SECTIONS.productionWorkbench, SECTIONS.suppliers, SECTIONS.productionStages, SECTIONS.workOrders, SECTIONS.serials, SECTIONS.batches, SECTIONS.stockAging, SECTIONS.wms, SECTIONS.landedCosts, SECTIONS.salesProfit, SECTIONS.repairItems, SECTIONS.servicesTimesheet, SECTIONS.servicesPlanner, SECTIONS.servicesReports, SECTIONS.workCenters, SECTIONS.defectReasons, SECTIONS.sales, SECTIONS.purchases, SECTIONS.supplierRatings, SECTIONS.stockDocs, SECTIONS.processingDocs, SECTIONS.inventory, SECTIONS.inUse, SECTIONS.automations, SECTIONS.settings, SECTIONS.system, SECTIONS.productionPiecework, SECTIONS.productionPlanner, SECTIONS.productionResources, SECTIONS.productionMachinery, SECTIONS.contracts, SECTIONS.approvals, SECTIONS.tariffPlans, SECTIONS.billing, SECTIONS.productionNeeds, SECTIONS.productionPlans, SECTIONS.productionPlanOrders, SECTIONS.productionClosing, SECTIONS.productionWip, SECTIONS.productionReports, SECTIONS.otherCosts, SECTIONS.deliveries, SECTIONS.myDeliveries, SECTIONS.fleet, SECTIONS.fleetVehicles, SECTIONS.fleetDrivers, SECTIONS.fleetDocuments, SECTIONS.fleetWaybills, SECTIONS.fleetFuel, SECTIONS.fleetService, SECTIONS.fleetFines, SECTIONS.trips, SECTIONS.transportOrders, SECTIONS.rateSchedules, SECTIONS.transportAnalytics, SECTIONS.dispatch, SECTIONS.driverWorkplace, SECTIONS.objects, SECTIONS.tenders, SECTIONS.objectsForecast, SECTIONS.shift, SECTIONS.brigades, SECTIONS.devTemplates].map(s => s.path));
+const PORTED = new Set([SECTIONS.home, SECTIONS.email, SECTIONS.inbox, SECTIONS.mytasks, SECTIONS.favorites, SECTIONS.notifications, SECTIONS.overview, SECTIONS.calendar, SECTIONS.projects, SECTIONS.tasks, SECTIONS.whiteboards, SECTIONS.documents, SECTIONS.chats, SECTIONS.weighings, SECTIONS.timeline, SECTIONS.activity, SECTIONS.members, SECTIONS.search, SECTIONS.archive, SECTIONS.crm, SECTIONS.crmLeads, SECTIONS.crmCases, SECTIONS.crmAiChats, SECTIONS.crmAds, SECTIONS.crmDeals, SECTIONS.crmFunnel, SECTIONS.crmCompanies, SECTIONS.crmContacts, SECTIONS.crmCalls, SECTIONS.crmActivities, SECTIONS.crmSalesPlan, SECTIONS.crmAppointments, SECTIONS.catalog, SECTIONS.production, SECTIONS.marking, SECTIONS.markingCodes, SECTIONS.markingScanQueue, SECTIONS.plm, SECTIONS.productionOrders, SECTIONS.inwardSubcontract, SECTIONS.productionWorkbench, SECTIONS.suppliers, SECTIONS.productionStages, SECTIONS.workOrders, SECTIONS.serials, SECTIONS.batches, SECTIONS.stockAging, SECTIONS.wms, SECTIONS.landedCosts, SECTIONS.salesProfit, SECTIONS.repairItems, SECTIONS.servicesTimesheet, SECTIONS.servicesPlanner, SECTIONS.servicesReports, SECTIONS.workCenters, SECTIONS.defectReasons, SECTIONS.sales, SECTIONS.purchases, SECTIONS.supplierRatings, SECTIONS.stockDocs, SECTIONS.processingDocs, SECTIONS.inventory, SECTIONS.inUse, SECTIONS.automations, SECTIONS.settings, SECTIONS.system, SECTIONS.productionPiecework, SECTIONS.productionPlanner, SECTIONS.productionResources, SECTIONS.productionMachinery, SECTIONS.contracts, SECTIONS.approvals, SECTIONS.tariffPlans, SECTIONS.billing, SECTIONS.productionNeeds, SECTIONS.productionPlans, SECTIONS.productionScheduleCalc, SECTIONS.productionPlanOrders, SECTIONS.productionClosing, SECTIONS.productionWip, SECTIONS.productionReports, SECTIONS.otherCosts, SECTIONS.deliveries, SECTIONS.myDeliveries, SECTIONS.fleet, SECTIONS.fleetVehicles, SECTIONS.fleetDrivers, SECTIONS.fleetDocuments, SECTIONS.fleetWaybills, SECTIONS.fleetFuel, SECTIONS.fleetService, SECTIONS.fleetFines, SECTIONS.trips, SECTIONS.transportOrders, SECTIONS.rateSchedules, SECTIONS.transportAnalytics, SECTIONS.dispatch, SECTIONS.driverWorkplace, SECTIONS.objects, SECTIONS.tenders, SECTIONS.objectsForecast, SECTIONS.shift, SECTIONS.brigades, SECTIONS.devTemplates].map(s => s.path));
 
 /** Личная настройка «Открывать при запуске»: один раз за загрузку приложения корень `/` ведёт на выбранный раздел, дальше — обычная «Главная» */
 let startHandled = false;
@@ -258,6 +262,7 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.production.path, element: <ProductionPage /> },
   { path: SECTIONS.marking.path, element: <MarkingPage /> },
   { path: SECTIONS.markingCodes.path, element: <MarkingPage /> },
+  { path: SECTIONS.markingScanQueue.path, element: <MarkingScanQueuePage /> },
   { path: SECTIONS.edo.path, element: <EdoPage /> },
   { path: SECTIONS.plm.path, element: <PlmPage /> },
   { path: SECTIONS.workCenters.path, element: <WorkCentersPage /> },
@@ -270,6 +275,7 @@ const shellPages: RouteObject[] = [
   { path: SECTIONS.productionWorkbench.path, element: <ProductionWorkbenchPage /> },
   { path: SECTIONS.productionNeeds.path, element: <ProductionNeedsPage /> },
   { path: SECTIONS.productionPlans.path, element: <ProductionPlansPage /> },
+  { path: SECTIONS.productionScheduleCalc.path, element: <ScheduleCalcPage /> },
   { path: `${SECTIONS.productionPlans.path}/:id`, element: <ProductionPlanPage /> },
   { path: SECTIONS.productionPlanOrders.path, element: <PlanOrdersPage /> },
   { path: SECTIONS.productionStages.path, element: <ProductionStagesPage /> },
@@ -309,6 +315,8 @@ const shellPages: RouteObject[] = [
   { path: `${SECTIONS.payroll.path}/:id`, element: <PayrollPage /> },
   { path: SECTIONS.moneyBalances.path, element: <BalancesPage /> },
   { path: SECTIONS.moneyCashFlow.path, element: <CashFlowPage /> },
+  { path: SECTIONS.moneyPnl.path, element: <PnlPage /> },
+  { path: SECTIONS.moneyBalance.path, element: <BalanceSheetPage /> },
   { path: SECTIONS.moneyReceivables.path, element: <DebtsPage side="customer" /> },
   { path: SECTIONS.moneyPayables.path, element: <DebtsPage side="supplier" /> },
   { path: SECTIONS.moneyBankImport.path, element: <BankImportPage /> },

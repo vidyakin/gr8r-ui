@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Link, useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { PackageX } from 'lucide-react';
+import { PackageX, ScanBarcode } from 'lucide-react';
 import { Button, EmptyState, Skeleton, Tab, Tabs, TabsList } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useIsAdmin } from '../catalog/data';
@@ -63,16 +63,22 @@ export function MarkingPage() {
         </EmptyState>
       ) : (
         <>
-          <Tabs value={tab} onValueChange={value => setTab(value as TabId)}>
-            <TabsList>
-              <Tab value="overview">{t('marking.tabs.overview')}</Tab>
-              <Tab value="orders">{t('marking.tabs.orders')}</Tab>
-              <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
-              <Tab value="documents">{t('marking.tabs.documents')}</Tab>
-              <Tab value="unintroduced">{t('marking.tabs.unintroduced')}</Tab>
-              <Tab value="sync">{t('marking.tabs.sync')}</Tab>
-            </TabsList>
-          </Tabs>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Tabs value={tab} onValueChange={value => setTab(value as TabId)}>
+              <TabsList>
+                <Tab value="overview">{t('marking.tabs.overview')}</Tab>
+                <Tab value="orders">{t('marking.tabs.orders')}</Tab>
+                <Tab value="codes" count={registry || undefined}>{t('marking.tabs.codes')}</Tab>
+                <Tab value="documents">{t('marking.tabs.documents')}</Tab>
+                <Tab value="unintroduced">{t('marking.tabs.unintroduced')}</Tab>
+                <Tab value="sync">{t('marking.tabs.sync')}</Tab>
+              </TabsList>
+            </Tabs>
+            <Link to={SECTIONS.markingScanQueue.path} className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <ScanBarcode size={14} />
+              {t('marking.scanQueue.title')}
+            </Link>
+          </div>
           <div style={{ marginTop: 14 }}>
             {tab === 'orders' ? <MarkingOrdersTab ws={ws} isAdmin={isAdmin} />
               : tab === 'codes' ? <MarkingCodesTab />

@@ -73,7 +73,7 @@ export const MODULES: readonly ModuleDef[] = [
     requires: ['trade'],
     paths: ['/work-centers', '/manufactured-items', '/bom-lines', '/production', '/production-orders', '/production-plans', '/order-calculations', '/other-costs', '/material-allocations', '/defect-reasons', '/inward-subcontract'],
     sections: [
-      'production', 'suppliers', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
+      'production', 'suppliers', 'productionOrders', 'productionWorkbench', 'productionNeeds', 'productionPlans', 'productionScheduleCalc', 'productionPlanOrders', 'productionStages', 'productionPiecework', 'productionPlanner',
       'productionResources', 'productionMachinery', 'productionClosing', 'productionWip', 'productionReports', 'otherCosts', 'materialAllocation', 'workCenters', 'defectReasons', 'inwardSubcontract',
     ],
     settings: ['production'],
@@ -106,7 +106,7 @@ export const MODULES: readonly ModuleDef[] = [
     id: 'marking',
     requires: ['production'],
     paths: ['/marking'],
-    sections: ['marking', 'markingOrders', 'markingCodes', 'markingDocs', 'markingSync'],
+    sections: ['marking', 'markingOrders', 'markingCodes', 'markingScanQueue', 'markingDocs', 'markingSync'],
     settings: ['marking'],
     jobs: ['marking.poll_order', 'marking.poll_document'],
   }),
@@ -129,7 +129,7 @@ export const MODULES: readonly ModuleDef[] = [
     id: 'money',
     requires: ['trade'],
     paths: ['/payments', '/payment-calendar', '/payment-requests', '/opening-balances', '/bank-import', '/cash-registers', '/cash-flow-items', '/investments'],
-    sections: ['money', 'moneyCalendar', 'moneyRequests', 'moneyOpening', 'moneyBalances', 'moneyCashFlow', 'moneyReceivables', 'moneyPayables', 'moneyBankImport', 'moneyReferences', 'investments', 'investmentsPlanFact'],
+    sections: ['money', 'moneyCalendar', 'moneyRequests', 'moneyOpening', 'moneyBalances', 'moneyCashFlow', 'moneyPnl', 'moneyBalance', 'moneyReceivables', 'moneyPayables', 'moneyBankImport', 'moneyReferences', 'investments', 'investmentsPlanFact'],
     nodes: ['trigger.payment_posted', 'trigger.document_paid'],
   }),
   def({

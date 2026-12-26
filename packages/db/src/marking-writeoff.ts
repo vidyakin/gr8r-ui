@@ -31,7 +31,136 @@ import { crptConnectionOf } from './marking';
 import { getCrptClient } from './marking/crpt';
 import { documentLines, documents, markingCodes, markingDocuments, markingEvents, markingSettings, organizations, products } from './schema';
 
-/** Шаги кода в журнале: привязка к списанию, снятие привязки, выбытие после отправки документа */
+export async function listWriteoffQueue(db: Db, workspaceId: string) {
+  const docs = await db
+    .select({
+      documentId: documents.id,
+      organizationId: documents.organizationId,
+      number: documents.number,
+      date: documents.date,
+      status: documents.status,
+      note: documents.comment,
+      neededTotal: sql<string>`coalesce(sum(ceil(${documentLines.qty})), 0)::text`,
+    })
+    .from(documents)
+    .innerJoin(documentLines, and(eq(documentLines.documentId, documents.id), eq(documentLines.workspaceId, workspaceId)))
+    .innerJoin(products, and(eq(products.id, documentLines.productId), eq(products.workspaceId, workspaceId)))
+    .where(
+      and(
+        eq(documents.workspaceId, workspaceId),
+        eq(documents.type, 'write_off'),
+        sql`${documents.status} <> 'cancelled'`,
+        sql`${products.markingGroup} is not null`,
+      ),
+    )
+    .groupBy(documents.id)
+    .orderBy(sql`${documents.date} desc`, sql`${documents.createdAt} desc`)
+    .limit(100);
+
+  if (!docs.length) return [];
+  const docIds = docs.map(d => d.documentId);
+  const [attachedRows, mdocRows] = await Promise.all([
+    db
+      .select({ docId: markingCodes.retireDocId, n: sql<number>`count(*)::int` })
+      .from(markingCodes)
+      .where(and(eq(markingCodes.workspaceId, workspaceId), inArray(markingCodes.retireDocId, docIds)))
+      .groupBy(markingCodes.retireDocId),
+    db
+      .select({ docId: markingDocuments.sourceDocId, status: markingDocuments.status })
+      .from(markingDocuments)
+      .where(and(eq(markingDocuments.workspaceId, workspaceId), inArray(markingDocuments.sourceDocId, docIds))),
+  ]);
+
+  const attachedMap = new Map(attachedRows.map(r => [r.docId!, r.n]));
+  const sentSet = new Set<string>();
+  const preparedSet = new Set<string>();
+  for (const m of mdocRows) {
+    if (!m.docId) continue;
+    if (m.status === 'sent' || m.status === 'accepted') sentSet.add(m.docId);
+    else preparedSet.add(m.docId);
+  }
+
+  return docs.map(d => {
+    const needed = Math.max(0, Math.round(Number(d.neededTotal)));
+    const attached = attachedMap.get(d.documentId) ?? 0;
+    const state: 'scanning' | 'ready' | 'sent' = sentSet.has(d.documentId)
+      ? 'sent'
+      : preparedSet.has(d.documentId) || (needed > 0 && attached >= needed)
+        ? 'ready'
+        : 'scanning';
+    return {
+      documentId: d.documentId,
+      organizationId: d.organizationId,
+      number: d.number,
+      date: d.date,
+      docStatus: d.status,
+      note: d.note,
+      needed,
+      attached,
+      state,
+    };
+  });
+}
+
+/** Подтверждение упаковки/отправки заказа с телефона: публикует исходящий вебхук `marking.shipment_confirmed`
+    со всеми отсканированными кодами DataMatrix, чтобы веб-магазин сам пробил 2-й чек «Полный расчёт»
+    (Ozon Pay / ЮKassa / CloudKassir / АТОЛ Онлайн) без хранения ключей эквайринга в ERP. */
+export async function confirmWriteoffShipment(db: Db, ctx: DocCtx, docId: string) {
+  const [doc] = await db
+    .select({ id: documents.id, number: documents.number, date: documents.date, comment: documents.comment })
+    .from(documents)
+    .where(and(eq(documents.workspaceId, ctx.workspaceId), eq(documents.id, docId), eq(documents.type, 'write_off')))
+    .limit(1);
+  if (!doc) throw new DomainError(404, 'document_not_found', 'Write-off document not found');
+
+  const rows = await db
+    .select({
+      codeId: markingCodes.id,
+      productId: markingCodes.productId,
+      markingGroup: markingCodes.markingGroup,
+      gtin: markingCodes.gtin,
+      shortCode: markingCodes.shortCode,
+      fullCode: markingCodes.fullCode,
+      sku: products.sku,
+      productName: products.name,
+    })
+    .from(markingCodes)
+    .innerJoin(products, and(eq(products.id, markingCodes.productId), eq(products.workspaceId, ctx.workspaceId)))
+    .where(and(eq(markingCodes.workspaceId, ctx.workspaceId), eq(markingCodes.retireDocId, docId)))
+    .orderBy(asc(products.name), asc(markingCodes.shortCode));
+
+  if (!rows.length) {
+    throw new DomainError(422, 'marking_codes_empty', 'Attach at least one marking code before confirming shipment');
+  }
+
+  const codes = rows.map(r => ({
+    productId: r.productId,
+    sku: r.sku,
+    productName: r.productName,
+    markingGroup: r.markingGroup,
+    gtin: r.gtin,
+    shortCode: r.shortCode,
+    code: r.fullCode,
+  }));
+
+  await recordEvent(db, {
+    workspaceId: ctx.workspaceId,
+    actorId: ctx.memberId,
+    entity: 'document',
+    recordId: doc.id,
+    type: 'marking.shipment_confirmed',
+    payload: {
+      documentId: doc.id,
+      documentNumber: doc.number,
+      documentDate: doc.date,
+      comment: doc.comment,
+      codesCount: codes.length,
+      codes,
+    },
+  });
+
+  return { documentId: doc.id, codesCount: codes.length, codes };
+}
 const ATTACH_EVENT = 'writeoff.attached';
 const DETACH_EVENT = 'writeoff.detached';
 const RETIRE_EVENT = 'retire.sent';

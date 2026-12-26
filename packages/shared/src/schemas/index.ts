@@ -41,6 +41,7 @@ export * from './routing';
 export * from './loyalty';
 export * from './objects';
 export * from './tenders';
+export * from './schedule-calc';
 export * from './estimates';
 export * from './object-shifts';
 export * from './object-forecast';
